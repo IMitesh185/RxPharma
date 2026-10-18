@@ -203,6 +203,25 @@ def test_the_list_of_unchecked_stock_and_the_review_prompt(container):
     assert qb.dispatch(Query(name="ledger.getProvisional", params={})).data["lots"][0]["concern"] == "hold"
 
 
+def test_sales_from_goods_that_are_returned_or_held_are_listed_even_after_the_check(container):
+    cb, qb = container["command_bus"], container["query_bus"]
+    _catalogue(cb)
+    _, (line,), rid = _bill(cb, "r", [_line(batch="BR1", qty=3)])
+    _sell(cb, "r", _lot(line), 4)
+    assert qb.dispatch(Query(name="ledger.getSalesAtRisk", params={})).data["count"] == 0
+    _check(cb, "r", rid, line, [{"batchNo": "BR1", "exp": EXP, "mrp": 11651, "receivedQty": 3}])
+    d = cb.dispatch(Command(name="receiving.raiseDiscrepancy", correlation="pv-r-raise", payload={
+        "receiptId": rid, "lineId": line, "kind": "damaged", "qty": 1})).result["discrepancyId"]
+    assert qb.dispatch(Query(name="ledger.getSalesAtRisk", params={})).data["count"] == 0      # raised, not decided
+    cb.dispatch(Command(name="receiving.decideDiscrepancy", correlation="pv-r-ret", payload={"discrepancyId": d, "outcome": "return"}))
+    risk = qb.dispatch(Query(name="ledger.getSalesAtRisk", params={})).data
+    [lot] = risk["lots"]
+    assert (lot["batchNo"], lot["outcome"], lot["soldUnits"], lot["invoiceNo"]) == ("BR1", "return", 4, "INV-r")
+    assert len(lot["sales"]) == 1
+    cb.dispatch(Command(name="receiving.decideDiscrepancy", correlation="pv-r-acc", payload={"discrepancyId": d, "outcome": "accept"}))
+    assert qb.dispatch(Query(name="ledger.getSalesAtRisk", params={})).data["count"] == 0      # the decision was replaced
+
+
 def test_a_bill_brought_in_from_the_mailbox_is_provisional(container, tmp_path):
     from test_bill_import_medica import _medica_in_receiving
     svc, fetch_id = _medica_in_receiving(container, tmp_path)

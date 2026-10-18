@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { prescriptionPhotoUrl, runQuery, type Rejection } from "../ipc";
 import type {
-  LedgerEvidence, LedgerRow, OfferHistoryRow, PrescriptionView, ProvisionalView, SaleReturnEvidence, UnmatchedName,
+  LedgerEvidence, LedgerRow, OfferHistoryRow, PrescriptionView, ProvisionalView, SaleReturnEvidence, SalesAtRiskView, UnmatchedName,
 } from "../types";
 
 const money = (paise: number) => "\u20b9" + (paise / 100).toFixed(2);
@@ -223,10 +223,25 @@ function Names() {
 
 function Provisional() {
   const [data, error, loaded] = useQuery<ProvisionalView>("ledger.getProvisional", {}, { lots: [], count: 0, soldUnits: 0, reviewDue: false });
+  const [risk] = useQuery<SalesAtRiskView>("ledger.getSalesAtRisk", {}, { count: 0, lots: [] });
   return (
     <div>
       <p className="trail__note">Goods that went on sale when their bill came in, before the bill was checked against the cartons.</p>
       {error && <div className="trail__err" role="alert">{error}</div>}
+      {risk.count > 0 && (
+        <div className="trail__risk" role="region" aria-label="Sold from goods being returned or held">
+          <b>Already sold from goods you are returning or holding</b>
+          <ul>
+            {risk.lots.map((l) => (
+              <li key={l.batchId + l.discrepancyId}>
+                {l.soldUnits} sold from batch {l.batchNo} ({l.distributor} &middot; {l.invoiceNo}), {l.outcome === "return" ? "being returned" : "on hold"}
+                {" "}&mdash; bills {l.sales.map((s) => s.billNo).join(", ")}
+              </li>
+            ))}
+          </ul>
+          <small>Nothing has been changed. Decide what to do about these customers.</small>
+        </div>
+      )}
       {data.reviewDue && (
         <div className="trail__review" role="status">
           Every other bill is checked. These {data.count} line{data.count === 1 ? "" : "s"} still stand on the bill alone &mdash; please look them over.

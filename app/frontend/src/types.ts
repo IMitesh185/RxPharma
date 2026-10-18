@@ -180,6 +180,14 @@ export type ProvisionalLot = {
 
 export type ProvisionalView = { lots: ProvisionalLot[]; count: number; soldUnits: number; reviewDue: boolean };
 
+// ledger.getSalesAtRisk: sales already made from goods whose bill line was decided Return or Hold.
+export type SaleAtRiskLot = {
+  batchId: string; productId: string; batchNo: string; invoiceNo: string; distributor: string;
+  discrepancyId: string; kind: string; outcome: "return" | "hold"; soldUnits: number;
+  sales: { saleId: string; lineId: string; billNo: string; qty: number }[];
+};
+export type SalesAtRiskView = { count: number; lots: SaleAtRiskLot[] };
+
 export type LedgerBill = { invoiceId: string; distributor: string; invoiceNo: string; qty: number; packs: number; at: string };
 
 // ledger.getBatchLedger: one row per product and batch, pooled across distributors.

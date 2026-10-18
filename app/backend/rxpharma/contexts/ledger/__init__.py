@@ -508,8 +508,48 @@ class GetProvisionalQuery:
                 "reviewDue": bool(out) and not (open_invoices - provisional_invoices)}
 
 
+class GetSalesAtRiskQuery:
+    """`ledger.getSalesAtRisk` - sales already made from goods whose bill line the pharmacist has decided to
+    Return or Hold (D3, task 5.5). Checked or not, provisional or not. It only shows; nothing is changed or
+    undone, because what to do about a customer who already has the medicine is the pharmacist's call."""
+    name = "ledger.getSalesAtRisk"
+
+    def read(self, params: dict, session: Session) -> dict:
+        from ..receiving.projectors import DiscrepancyRow, InvoiceLineRow, InvoiceRow, ReceiptRow, outcomes_for
+
+        found = session.execute(select(DiscrepancyRow, ReceiptRow, InvoiceLineRow)
+                                .join(ReceiptRow, ReceiptRow.receipt_id == DiscrepancyRow.receipt_id)
+                                .join(InvoiceLineRow, InvoiceLineRow.line_id == DiscrepancyRow.line_id)).all()
+        outcomes = outcomes_for(session, [d.discrepancy_id for d, _, _ in found])
+        out: list[dict] = []
+        seen: set[tuple[str, str]] = set()
+        for discrepancy, receipt, line in found:
+            outcome = outcomes.get(discrepancy.discrepancy_id)
+            if outcome is None or outcome.outcome not in ("return", "hold"):
+                continue
+            invoice = session.get(InvoiceRow, receipt.invoice_id)
+            lots = session.execute(select(BatchLotRow).where(
+                BatchLotRow.source_invoice_id == line.invoice_id, BatchLotRow.product_id == line.med_id)).scalars().all()
+            for lot in lots:
+                if lot.source_line_id != line.line_id and batch_key(lot.batch_no) != batch_key(line.batch_no):
+                    continue
+                key = (lot.batch_id, discrepancy.discrepancy_id)
+                sales = GetLotSalesQuery().read({"batchId": lot.batch_id}, session)
+                if key in seen or not sales:
+                    continue
+                seen.add(key)
+                out.append({
+                    "batchId": lot.batch_id, "productId": lot.product_id, "batchNo": lot.batch_no,
+                    "invoiceNo": invoice.invoice_no if invoice else "", "distributor": invoice.distributor if invoice else "",
+                    "discrepancyId": discrepancy.discrepancy_id, "kind": discrepancy.kind, "outcome": outcome.outcome,
+                    "soldUnits": sum(s["qty"] for s in sales), "sales": sales,
+                })
+        return {"count": len(out), "lots": out}
+
+
 def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001, ARG001
     for q in (GetBatchLedgerQuery(), GetBatchEvidenceQuery(), ResolveProductCodeQuery(), GetOfferHistoryQuery(),
-              GetUnmatchedNamesQuery(), GetSaleReturnEvidenceQuery(), GetLotSalesQuery(), GetProvisionalQuery()):
+              GetUnmatchedNamesQuery(), GetSaleReturnEvidenceQuery(), GetLotSalesQuery(), GetProvisionalQuery(),
+              GetSalesAtRiskQuery()):
         query_bus.register(q)
     projections.register(LedgerProjector())

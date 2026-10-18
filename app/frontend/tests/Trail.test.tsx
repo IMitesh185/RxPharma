@@ -63,13 +63,18 @@ test("names seen on bills but missing from the list are shown", async () => {
 });
 
 test("goods sold before checking are listed, and the review prompt shows once everything else is checked", async () => {
-  server({ "ledger.getProvisional": { count: 1, soldUnits: 4, reviewDue: true, lots: [{ batchId: "prov-1", lineId: "l1", productId: "dolo",
+  server({ "ledger.getSalesAtRisk": { count: 1, lots: [{ batchId: "b1", productId: "dolo", batchNo: "BR1", invoiceNo: "B-91", distributor: "Kamal Medico",
+    discrepancyId: "d1", kind: "damaged", outcome: "return", soldUnits: 4, sales: [{ saleId: "s1", lineId: "l1", billNo: "INV-12", qty: 4 }] }] },
+  "ledger.getProvisional": { count: 1, soldUnits: 4, reviewDue: true, lots: [{ batchId: "prov-1", lineId: "l1", productId: "dolo",
     brand: "Dolo 650", batchNo: "DL1", exp: "2028-04-30", mrp: 3360, invoiceId: "i1", invoiceNo: "B-90", distributor: "Kamal Medico",
     date: "2026-10-01", billedUnits: 30, soldUnits: 4, onHand: 26, lineChecked: false, concern: "hold" }] } });
   render(<Trail />);
   fireEvent.click(screen.getByRole("tab", { name: "Sold before checking" }));
   await screen.findByText(/Every other bill is checked/);
   screen.getByText("on hold with the distributor");
+  const region = screen.getByRole("region", { name: "Sold from goods being returned or held" });
+  within(region).getByText(/4 sold from batch BR1/);
+  within(region).getByText(/INV-12/);
 });
 
 test("a returned medicine is checked against the bill, the batch history and the customer's past, with the prescription", async () => {

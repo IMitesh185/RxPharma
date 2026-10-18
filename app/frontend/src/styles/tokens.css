@@ -765,6 +765,8 @@ input[type="number"] { border: 1px solid var(--line-2); border-radius: 0.5rem; p
 .trail__panel h4 { margin: 0.7rem 0 0.2rem; font-size: 0.76rem; }
 .trail__sum { font-size: 0.78rem; margin: 0.4rem 0; }
 .trail__review { border: 1px solid var(--amber); background: var(--amber-weak); border-radius: 10px; padding: 0.5rem 0.7rem; font-size: 0.78rem; }
+.trail__risk { border: 1px solid var(--amber); background: var(--amber-weak); border-radius: 10px; padding: 0.5rem 0.7rem; font-size: 0.78rem; margin-bottom: 0.6rem; }
+.trail__risk ul { margin: 0.3rem 0; padding-left: 1.1rem; }
 .trail__row { display: flex; gap: 0.4rem; }
 .trail__row input { padding: 0.35rem 0.5rem; }
 .trail__evidence { font-size: 0.78rem; line-height: 1.6; }
