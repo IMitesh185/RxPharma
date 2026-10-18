@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { prescriptionPhotoUrl, runQuery, type Rejection } from "../ipc";
 import type {
-  LedgerEvidence, LedgerRow, OfferHistoryRow, PrescriptionView, ProvisionalView, SaleReturnEvidence, SalesAtRiskView, UnmatchedName,
+  LedgerEvidence, LedgerRow, OfferHistoryRow, PrescriptionView, ProvisionalView, SaleReturnEvidence, SalesAtRiskView, UnmatchedName, VoiceMetrics,
 } from "../types";
 
 const money = (paise: number) => "\u20b9" + (paise / 100).toFixed(2);
@@ -15,7 +15,7 @@ function describe(e: unknown): string {
   return String(e);
 }
 
-type Tab = "batches" | "offers" | "names" | "provisional" | "customer";
+type Tab = "batches" | "offers" | "names" | "provisional" | "customer" | "voice";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "batches", label: "Batches" },
@@ -23,6 +23,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "names", label: "New names on bills" },
   { id: "provisional", label: "Sold before checking" },
   { id: "customer", label: "Customer brings back" },
+  { id: "voice", label: "Voice accuracy" },
 ];
 
 const CONCERN: Record<string, string> = {
@@ -53,6 +54,7 @@ export function Trail() {
       {tab === "names" && <Names />}
       {tab === "provisional" && <Provisional />}
       {tab === "customer" && <CustomerReturn />}
+      {tab === "voice" && <Voice />}
     </section>
   );
 }
@@ -216,6 +218,42 @@ function Names() {
             </tr>
           ))}</tbody>
         </table>
+      )}
+    </div>
+  );
+}
+
+const pct = (v: number | null) => (v === null ? "\u2014" : (v * 100).toFixed(0) + "%");
+
+function Voice() {
+  const empty: VoiceMetrics = { total: 0, added: 0, cancelled: 0, choseOther: 0, notFound: 0, corrections: 0, correctionRate: null,
+    notFoundRate: null, neededConfirmation: 0, medianMsToAdd: null, byLanguage: {}, mostCorrected: [] };
+  const [m, error, loaded] = useQuery<VoiceMetrics>("voice.getMetrics", {}, empty);
+  const names: Record<string, string> = { "hi-IN": "Hindi", "mr-IN": "Marathi", "en-IN": "English" };
+  return (
+    <div>
+      <p className="trail__note">How spoken requests at the counter went: what you accepted as understood, and what you had to correct. Nothing here decides anything.</p>
+      {error && <div className="trail__err" role="alert">{error}</div>}
+      {loaded && !error && m.total === 0 && <div className="trail__empty">No spoken requests yet.</div>}
+      {m.total > 0 && (
+        <>
+          <table className="trail__table">
+            <thead><tr><th>Language</th><th className="r">Requests</th><th className="r">Accepted</th><th className="r">Corrected</th><th className="r">Correction rate</th><th className="r">Not found</th><th className="r">Typical time to add</th></tr></thead>
+            <tbody>{[["All", m] as const, ...Object.entries(m.byLanguage).map(([k, v]) => [names[k] ?? k, v] as const)].map(([label, s]) => (
+              <tr key={label}>
+                <td>{label}</td><td className="r">{s.total}</td><td className="r">{s.added}</td><td className="r">{s.corrections}</td>
+                <td className="r">{pct(s.correctionRate)}</td><td className="r">{pct(s.notFoundRate)}</td>
+                <td className="r">{s.medianMsToAdd === null ? "\u2014" : (s.medianMsToAdd / 1000).toFixed(1) + " s"}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+          {m.mostCorrected.length > 0 && (
+            <div className="trail__rx">
+              <b>Most often corrected</b>
+              <ul>{m.mostCorrected.map((w) => <li key={w.heard}>&ldquo;{w.heard}&rdquo; &times; {w.times}</li>)}</ul>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

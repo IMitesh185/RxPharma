@@ -4,7 +4,7 @@
 //   3. open the window and load the built React UI.
 // No business logic lives here. IPC is HTTP/WebSocket on localhost only.
 
-const { app, BrowserWindow, ipcMain } = require("electron");
+const { app, BrowserWindow, ipcMain, session, globalShortcut } = require("electron");
 const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
@@ -168,6 +168,37 @@ function waitForHealth(retries = 80) {
   });
 }
 
+// Speech input. Only the app's own page may use the microphone, and nothing else (camera, location,
+// notifications, ...) is ever granted to any page.
+function isAppOrigin(url) {
+  try { return new URL(url).origin === BACKEND_URL; } catch { return false; }
+}
+
+function restrictPermissions(ses) {
+  ses.setPermissionRequestHandler((_contents, permission, callback, details) => {
+    const types = details && Array.isArray(details.mediaTypes) ? details.mediaTypes : [];
+    callback(permission === "media" && types.length > 0 && types.every(type => type === "audio")
+      && isAppOrigin(details.requestingUrl));
+  });
+  ses.setPermissionCheckHandler((_contents, permission, origin, details) =>
+    permission === "media" && Boolean(details) && details.mediaType === "audio" && isAppOrigin(origin));
+}
+
+// A headset's play/pause button is a media key. It is claimed only while the pharmacy window has
+// focus, so a music player elsewhere keeps its button the rest of the time. Pressing it starts
+// listening and pressing again sends what was said.
+const HEADSET_KEY = "MediaPlayPause";
+
+function wireHeadsetButton(win, shortcuts) {
+  const press = () => { if (!win.isDestroyed()) win.webContents.send("rxpharma:voice-toggle"); };
+  const claim = () => shortcuts.register(HEADSET_KEY, press);
+  const release = () => shortcuts.unregister(HEADSET_KEY);
+  win.on("focus", claim);
+  win.on("blur", release);
+  win.on("closed", release);
+  if (win.isFocused()) claim();
+}
+
 async function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
@@ -182,6 +213,8 @@ async function createWindow() {
       nodeIntegration: false,
     },
   });
+  restrictPermissions(session.defaultSession);
+  wireHeadsetButton(win, globalShortcut);
   await win.loadURL(rendererUrl);
 }
 
@@ -202,6 +235,8 @@ app.whenReady().then(async () => {
 function stopBackend() {
   if (backend && !backend.killed) backend.kill();
 }
+
+app.on("will-quit", () => globalShortcut.unregisterAll());
 
 app.on("window-all-closed", () => {
   stopBackend();

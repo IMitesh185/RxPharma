@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, SecretStr
 
 from .. import API_LEVEL, APP_VERSION, MIN_DEVICE_API
-from ..contexts import admin, billing, compliance, customer, delivery, doctors, inventory, ledger, mailbox, messaging, notifications, payments, prescriptions, printing, procurement, receiving, reporting, search
+from ..contexts import admin, billing, compliance, customer, delivery, doctors, inventory, ledger, mailbox, messaging, notifications, payments, prescriptions, printing, procurement, receiving, reporting, search, voice
 from ..contracts.envelopes import Command, Query, Rejection
 from ..contracts.errors import DomainRejection, ErrorCode, InfraError
 from ..contracts.printing import PreviewPrint
@@ -68,7 +68,7 @@ def build_container(db_url: str | None = None) -> dict:
     query_bus.register(GetLatencyQuery(latency))
     query_bus.register(GetIntegrityQuery(integrity))
 
-    for context in (admin, receiving, inventory, ledger, search, doctors, customer, compliance, billing, printing, notifications, procurement, payments, messaging, delivery, mailbox, reporting, prescriptions):
+    for context in (admin, receiving, inventory, ledger, search, doctors, customer, compliance, billing, printing, notifications, procurement, payments, messaging, delivery, mailbox, reporting, prescriptions, voice):
         context.register(command_bus, query_bus, projections)
 
     # HAL printer adapter + the print-outbox drain service — wired only here

@@ -6,7 +6,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test tests/printing.test.cjs tests/runtime.test.cjs"
+    "test": "node --test tests/printing.test.cjs tests/runtime.test.cjs tests/voice.test.cjs"
   },
   "devDependencies": {
     "electron": "43.7.9"

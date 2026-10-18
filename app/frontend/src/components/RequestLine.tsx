@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { runQuery } from "../ipc";
+import { newCorrelation, runQuery, sendCommand } from "../ipc";
 import { VOICE_LANGS, useSpeech, type VoiceLang } from "../hooks/useSpeech";
 import type { SpokenCandidate, SpokenResult } from "../types";
 
@@ -35,28 +35,56 @@ export function RequestLine({ disabled, onChoose, onMessage }: {
   const [choices, setChoices] = useState<SpokenResult | null>(null);
   const [preview, setPreview] = useState<{ result: SpokenResult; candidate: SpokenCandidate } | null>(null);
   const busy = useRef(false);
+  // What happened to the spoken request that is waiting for the pharmacist (task 12.2). Typed requests
+  // are not measured. Stock-outs are not either: the request was understood, the shelf was empty.
+  const spoken = useRef<{ id: string; heard: string; lang: string; at: number; suggestedId: string; close: boolean } | null>(null);
+
+  function record(outcome: "added" | "cancelled" | "chose_other" | "not_found", productId = "") {
+    const m = spoken.current;
+    if (!m) return;
+    spoken.current = null;
+    void sendCommand({ name: "voice.recordOutcome", correlation: m.id, payload: {
+      utteranceId: m.id, heard: m.heard, lang: m.lang, outcome, productId, suggestedId: m.suggestedId,
+      close: m.close, ms: Date.now() - m.at } }).catch(() => undefined);
+  }
+
+  function abandon() {
+    record("cancelled");
+    setChoices(null);
+    setPreview(null);
+  }
 
   function choose(candidate: SpokenCandidate, result: SpokenResult) {
     if (!candidate.inStock) { onMessage(`${candidate.brand} is not on your rack`); return; }
+    record(candidate.productId === spoken.current?.suggestedId ? "added" : "chose_other", candidate.productId);
     setChoices(null);
     setPreview(null);
     setText("");
     onChoose(candidate, result);
   }
 
-  async function interpret(heard: string, spoken: boolean) {
+  async function interpret(heard: string, isSpoken: boolean) {
     if (!heard || disabled || busy.current) return;
     busy.current = true;
+    if (isSpoken) {
+      record("cancelled");                                        // an earlier request still waiting is dropped by this one
+      spoken.current = { id: `utt-${newCorrelation()}`, heard, lang: speech.lang, at: Date.now(), suggestedId: "", close: false };
+    }
     try {
       const result = (await runQuery<SpokenResult>({ name: "inventory.interpretSpoken", params: { text: heard } })).data;
       setPreview(null);
+      if (spoken.current) {
+        spoken.current.suggestedId = result.candidates[0]?.productId ?? "";
+        spoken.current.close = result.decision === "add" && result.candidates[0].score < EXACT;
+      }
       if (result.decision === "add") {
-        if (spoken) setPreview({ result, candidate: result.candidates[0] });
+        if (isSpoken) setPreview({ result, candidate: result.candidates[0] });
         else choose(result.candidates[0], result);
       } else if (result.decision === "choose_product") { setChoices(result); onMessage("Which one?"); }
-      else if (result.decision === "out_of_stock") onMessage(`${result.candidates[0].brand} is not on your rack`);
-      else onMessage(`Nothing matches \u201c${heard}\u201d \u2014 say it again or type it`);
+      else if (result.decision === "out_of_stock") { spoken.current = null; onMessage(`${result.candidates[0].brand} is not on your rack`); }
+      else { record("not_found"); onMessage(`Nothing matches \u201c${heard}\u201d \u2014 say it again or type it`); }
     } catch {
+      spoken.current = null;
       onMessage("Could not read that request");
     } finally {
       busy.current = false;
@@ -82,13 +110,13 @@ export function RequestLine({ disabled, onChoose, onMessage }: {
       <label className="billing__field billing__field--request">
         <input aria-label="Say or type a request" placeholder="say it — “dolo 650 ten strips 2411”"
           value={speech.listening && speech.interim ? speech.interim : text} disabled={disabled}
-          onChange={(event) => { setText(event.target.value); setChoices(null); setPreview(null); }}
+          onChange={(event) => { setText(event.target.value); abandon(); }}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();
               if (preview && !close) choose(preview.candidate, preview.result);
               else if (!preview) void interpret(text.trim(), false);
-            } else if (event.key === "Escape") { setChoices(null); setPreview(null); setText(""); }
+            } else if (event.key === "Escape") { abandon(); setText(""); }
           }} />
       </label>
       {speech.supported && (
@@ -118,7 +146,7 @@ export function RequestLine({ disabled, onChoose, onMessage }: {
             <button type="button" className="btn btn--sm btn--primary" onClick={() => choose(preview.candidate, preview.result)}>
               {close ? "Yes, this one" : "Add"}
             </button>
-            <button type="button" className="btn btn--sm btn--ghost" onClick={() => { setPreview(null); setText(""); }}>Cancel</button>
+            <button type="button" className="btn btn--sm btn--ghost" onClick={() => { abandon(); setText(""); }}>Cancel</button>
           </div>
         </div>
       )}

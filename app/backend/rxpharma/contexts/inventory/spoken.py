@@ -397,7 +397,74 @@ def spoken_alnum(text: str) -> str:
     return "".join(out)
 
 
-def match_batch(heard: str, batches: list[dict]) -> dict:
+_MONTH_NAMES = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+                "november", "december")
+_MONTHS = {**{name: i for i, name in enumerate(_MONTH_NAMES, 1)},
+           **{name[:3]: i for i, name in enumerate(_MONTH_NAMES, 1)}, "sept": 9}
+_RUPEE_WORDS = {"rupees", "rupee", "rs", "rupaye", "rupaya"}
+_MRP_MARKERS = {"mrp", "rate", "price"}
+_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+
+
+def _year(token: str) -> int | None:
+    """A year said as 28 or 2028; anything else is not a year (it is part of a batch number)."""
+    if not token.isdigit():
+        return None
+    value = int(token)
+    if len(token) == 2 and 20 <= value <= 45:
+        return 2000 + value
+    return value if len(token) == 4 and 2000 <= value <= 2099 else None
+
+
+def batch_attributes(heard: str) -> dict:
+    """What was said about a batch other than its number: "mrp 35", "35 rupees", "april 2028", "04/28".
+    -> {"mrp": 35.0, "exp": (2028, 4), "rest": "what is left over"}. Only what was clearly said is returned."""
+    text = (heard or "").lower().replace("\u20b9", " rupees ")
+    out: dict = {}
+    m = re.search(r"(?<![\d.])(0?[1-9]|1[0-2])\s*[/-]\s*(\d{4}|\d{2})(?!\d)", text)
+    if m and _year(m.group(2)):
+        out["exp"] = (_year(m.group(2)), int(m.group(1)))
+        text = text[:m.start()] + " " + text[m.end():]
+    tokens = merge_numbers(re.findall(r"[a-z]+|\d+(?:\.\d+)?", text))
+    rest: list[str] = []
+    i = 0
+    while i < len(tokens):
+        t = tokens[i]
+        following = tokens[i + 1] if i + 1 < len(tokens) else ""
+        if t in _MONTHS and "exp" not in out and len(t) >= 3 and (t != "may" or _year(following)):
+            year = _year(following)
+            out["exp"] = (year, _MONTHS[t])
+            i += 2 if year else 1
+        elif t in _MRP_MARKERS | _RUPEE_WORDS and _NUMBER.fullmatch(following):
+            value = float(following)
+            i += 2
+            paise = tokens[i] if i < len(tokens) else ""
+            if "." not in following and paise.isdigit() and len(paise) == 2:      # "thirty five ninety two"
+                value += int(paise) / 100
+                i += 1
+            out["mrp"] = value
+        elif _NUMBER.fullmatch(t) and following in _RUPEE_WORDS:
+            out["mrp"] = float(t)
+            i += 2
+        elif t in _MRP_MARKERS | _RUPEE_WORDS | {"exp", "expiry", "expires", "expiring"}:
+            i += 1
+        else:
+            rest.append(t)
+            i += 1
+    out["rest"] = " ".join(rest)
+    return out
+
+
+def _mrp_fits(paise: int, said: float) -> bool:
+    rupees = paise / 100
+    return abs(rupees - said) < 0.005 or (said == int(said) and int(rupees) == int(said))
+
+
+def _exp_fits(exp: str, year: int | None, month: int) -> bool:
+    return len(exp) >= 7 and int(exp[5:7]) == month and (year is None or int(exp[:4]) == year)
+
+
+def _by_characters(heard: str, batches: list[dict]) -> dict:
     """The one batch whose number ends with (or contains) what was said, or the ones that all
     fit when it was not enough to tell them apart. Never guesses between two."""
     key = spoken_alnum(heard)
@@ -413,6 +480,27 @@ def match_batch(heard: str, batches: list[dict]) -> dict:
         if hits:
             return {"heard": key, "reason": "ambiguous", "batchId": None, "candidates": hits}
     return {"heard": key, "reason": "none", "batchId": None, "candidates": []}
+
+
+def match_batch(heard: str, batches: list[dict]) -> dict:
+    """Which batch was meant: by what is printed on the pack (MRP, expiry) when that was said, with any
+    characters of the number narrowing it further; otherwise by the end of the batch number. Where
+    several fit, all of them are returned and the pharmacist picks. Nothing is guessed."""
+    attrs = batch_attributes(heard)
+    if "mrp" in attrs or "exp" in attrs:
+        fit = [b for b in batches
+               if ("mrp" not in attrs or _mrp_fits(b["mrp"], attrs["mrp"]))
+               and ("exp" not in attrs or _exp_fits(b["exp"], *attrs["exp"]))]
+        if len(re.sub(r"[^A-Za-z0-9]", "", attrs["rest"])) >= 2 and fit:
+            narrowed = _by_characters(attrs["rest"], fit)
+            if narrowed["reason"] != "none":
+                return narrowed
+        if fit:
+            names = {re.sub(r"[^A-Z0-9]", "", b["batchNo"].upper()) for b in fit}
+            reason = "unique" if len(names) == 1 else "ambiguous"
+            return {"heard": str(heard), "reason": reason, "batchId": fit[0]["batchId"] if reason == "unique" else None,
+                    "candidates": fit}
+    return _by_characters(heard, batches)
 
 
 class MatchSpokenBatchQuery:

@@ -62,6 +62,18 @@ test("names seen on bills but missing from the list are shown", async () => {
   screen.getByText("Acme");
 });
 
+test("how spoken requests went is shown per language, with the words most often corrected", async () => {
+  const one = { total: 10, added: 7, cancelled: 2, choseOther: 1, notFound: 0, corrections: 3, correctionRate: 0.3, notFoundRate: 0, neededConfirmation: 2, medianMsToAdd: 2400 };
+  server({ "voice.getMetrics": { ...one, byLanguage: { "hi-IN": one, "mr-IN": { ...one, total: 0, correctionRate: null, notFoundRate: null, medianMsToAdd: null } },
+    mostCorrected: [{ heard: "dolo 6 50", times: 2 }] } });
+  render(<Trail />);
+  fireEvent.click(screen.getByRole("tab", { name: "Voice accuracy" }));
+  await screen.findByText("Hindi");
+  assert.equal(screen.getAllByText("30%").length, 2);        // overall and Hindi
+  assert.equal(screen.getAllByText("2.4 s").length, 2);
+  screen.getByText(/dolo 6 50/);
+});
+
 test("goods sold before checking are listed, and the review prompt shows once everything else is checked", async () => {
   server({ "ledger.getSalesAtRisk": { count: 1, lots: [{ batchId: "b1", productId: "dolo", batchNo: "BR1", invoiceNo: "B-91", distributor: "Kamal Medico",
     discrepancyId: "d1", kind: "damaged", outcome: "return", soldUnits: 4, sales: [{ saleId: "s1", lineId: "l1", billNo: "INV-12", qty: 4 }] }] },

@@ -161,3 +161,38 @@ def test_match_batch_on_real_world_numbers_that_share_a_prefix():
     assert match_batch("one one four two", batches)["batchId"] == "a"
     assert match_batch("ninety one", batches)["batchId"] == "b"
     assert match_batch("b e c one one", batches)["reason"] == "ambiguous"   # shared prefix alone cannot tell them apart
+
+
+_PACKS = [
+    {"batchId": "a", "batchNo": "BEC1142", "mrp": 3592, "exp": "2028-04-30"},
+    {"batchId": "b", "batchNo": "BEC1191", "mrp": 3592, "exp": "2028-06-30"},
+    {"batchId": "c", "batchNo": "XYZ7777", "mrp": 4100, "exp": "2027-04-30"},
+]
+
+
+def test_a_batch_can_be_named_by_what_is_printed_on_the_pack():
+    assert match_batch("mrp forty one", _PACKS)["batchId"] == "c"
+    assert match_batch("41 rupees", _PACKS)["batchId"] == "c"
+    assert match_batch("\u20b941", _PACKS)["batchId"] == "c"
+    assert match_batch("expiry june 2028", _PACKS)["batchId"] == "b"
+    assert match_batch("06/28", _PACKS)["batchId"] == "b"
+    assert match_batch("exp 06-2028", _PACKS)["batchId"] == "b"
+    assert match_batch("mrp 35.92 exp april 28", _PACKS)["batchId"] == "a"
+    assert match_batch("mrp thirty five ninety two june 28", _PACKS)["batchId"] == "b"
+
+
+def test_when_the_pack_details_fit_several_batches_they_are_all_offered():
+    got = match_batch("mrp 35", _PACKS)
+    assert got["reason"] == "ambiguous" and {b["batchId"] for b in got["candidates"]} == {"a", "b"}
+    both = match_batch("april", _PACKS)                  # a month with no year fits two batches, one in each year
+    assert both["reason"] == "ambiguous" and {b["batchId"] for b in both["candidates"]} == {"a", "c"}
+    assert match_batch("mrp 35 and the last digits eleven forty two", _PACKS)["batchId"] == "a"
+
+
+def test_pack_details_that_fit_nothing_fall_back_to_the_batch_number_and_never_guess():
+    assert match_batch("mrp 99", _PACKS)["reason"] == "none"
+    assert match_batch("may 2031", _PACKS)["reason"] == "none"
+    # a spoken batch number that begins like a month is still a batch number
+    marched = [{"batchId": "m", "batchNo": "MAR1234", "mrp": 100, "exp": "2028-04-30"}]
+    assert match_batch("mar 1234", marched)["batchId"] == "m"
+    assert match_batch("one two three four", marched)["batchId"] == "m"

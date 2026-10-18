@@ -10,3 +10,11 @@ contextBridge.exposeInMainWorld("RXPHARMA_PRINTER", {
 	print: jobId => ipcRenderer.invoke("rxpharma:print", jobId),
 	test: (settings, mode) => ipcRenderer.invoke("rxpharma:test-print", settings, mode),
 });
+// The headset's play/pause button, relayed by the shell while the pharmacy window has focus.
+contextBridge.exposeInMainWorld("RXPHARMA_VOICE", {
+	onToggle: callback => {
+		const listener = () => callback();
+		ipcRenderer.on("rxpharma:voice-toggle", listener);
+		return () => ipcRenderer.removeListener("rxpharma:voice-toggle", listener);
+	},
+});

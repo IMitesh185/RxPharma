@@ -188,6 +188,13 @@ export type SaleAtRiskLot = {
 };
 export type SalesAtRiskView = { count: number; lots: SaleAtRiskLot[] };
 
+// voice.getMetrics: what the pharmacist did with spoken counter requests.
+export type VoiceSummary = {
+  total: number; added: number; cancelled: number; choseOther: number; notFound: number; corrections: number;
+  correctionRate: number | null; notFoundRate: number | null; neededConfirmation: number; medianMsToAdd: number | null;
+};
+export type VoiceMetrics = VoiceSummary & { byLanguage: Record<string, VoiceSummary>; mostCorrected: { heard: string; times: number }[] };
+
 export type LedgerBill = { invoiceId: string; distributor: string; invoiceNo: string; qty: number; packs: number; at: string };
 
 // ledger.getBatchLedger: one row per product and batch, pooled across distributors.

@@ -96,7 +96,7 @@ export function BatchPicker({ medId, title, batches, pack = 1, onPick, onCancel 
         ))}
       </div>
       <label className="billing__batchsay">
-        <input aria-label="Say or type the batch" placeholder="or say the last digits — “eleven forty two”" value={said}
+        <input aria-label="Say or type the batch" placeholder="or say the last digits, the MRP or the expiry — “eleven forty two”, “mrp thirty five”, “june 28”" value={said}
           onChange={(event) => setSaid(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void say(); } }} />
       </label>

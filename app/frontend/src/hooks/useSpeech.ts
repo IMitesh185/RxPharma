@@ -24,11 +24,16 @@ function engine(): (new () => Recognition) | null {
 
 const MESSAGES: Record<string, string> = {
   "not-allowed": "The microphone is blocked. Allow it for this app.",
-  "service-not-allowed": "Speech recognition is not available on this PC.",
+  "service-not-allowed": "Speech recognition is not available in this app on this PC. Type the request, or try Windows voice typing (Win+H) in the box.",
   "audio-capture": "No microphone was found.",
-  network: "Speech recognition needs a connection here. Type the request instead.",
+  network: "Speech recognition is not available in this app on this PC. Type the request, or try Windows voice typing (Win+H) in the box.",
   "no-speech": "Nothing was heard.",
 };
+
+// An engine that is not there at all on this PC: stop offering the mic once it has said so.
+const UNAVAILABLE = new Set(["service-not-allowed", "network", "language-not-supported"]);
+
+type Bridge = { onToggle(callback: () => void): () => void };
 
 /** Push-to-talk speech input. The recogniser is whatever the browser engine offers; when it
  *  offers none (or cannot work offline) `supported` is false and the typed line still works. */
@@ -40,10 +45,11 @@ export function useSpeech(onFinal: (text: string) => void) {
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
   const [error, setError] = useState("");
+  const [unavailable, setUnavailable] = useState(false);
   const active = useRef<Recognition | null>(null);
   const finalHandler = useRef(onFinal);
   finalHandler.current = onFinal;
-  const supported = engine() !== null;
+  const supported = engine() !== null && !unavailable;
 
   const setLang = useCallback((next: VoiceLang) => {
     setLangState(next);
@@ -71,7 +77,10 @@ export function useSpeech(onFinal: (text: string) => void) {
       heard = text.trim();
       if (done) setInterim(""); else setInterim(heard);
     };
-    rec.onerror = (event) => { setError(MESSAGES[event.error] ?? `Speech recognition failed (${event.error}).`); };
+    rec.onerror = (event) => {
+      setError(MESSAGES[event.error] ?? `Speech recognition failed (${event.error}).`);
+      if (UNAVAILABLE.has(event.error)) setUnavailable(true);
+    };
     rec.onend = () => {
       active.current = null;
       setListening(false);
@@ -85,6 +94,13 @@ export function useSpeech(onFinal: (text: string) => void) {
   }, [lang]);
 
   useEffect(() => () => { active.current?.abort(); }, []);
+
+  // The headset's play/pause button (relayed by the desktop shell): once to listen, again to send.
+  const toggle = useCallback(() => { if (active.current) stop(); else start(); }, [start, stop]);
+  useEffect(() => {
+    const bridge = (window as unknown as { RXPHARMA_VOICE?: Bridge }).RXPHARMA_VOICE;
+    return bridge && supported ? bridge.onToggle(toggle) : undefined;
+  }, [toggle, supported]);
 
   return { supported, listening, interim, error, lang, setLang, start, stop };
 }
