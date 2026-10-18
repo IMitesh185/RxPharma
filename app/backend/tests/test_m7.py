@@ -34,6 +34,15 @@ def _upsert(cb, cid, name, phone, opt_in) -> None:  # noqa: ANN001
     }, correlation=f"up-{cid}"))
 
 
+def test_two_customers_made_in_the_same_instant_are_two_customers(container):
+    cb, qb = container["command_bus"], container["query_bus"]
+    ids = {cb.dispatch(Command(name="customer.upsert", correlation=f"same-ms-{i}", payload={
+        "name": f"Customer {i}", "phone": f"98200000{i:02d}", "remindOptIn": True})).result["customerId"] for i in range(25)}
+    assert len(ids) == 25                                    # none shared an id, so none overwrote another
+    names = {c["name"] for c in qb.dispatch(Query(name="customer.list", params={})).data}
+    assert {f"Customer {i}" for i in range(25)} <= names
+
+
 def test_udhar_ageing_and_fifo_repayment(container):
     cb, qb = container["command_bus"], container["query_bus"]
     today = date.fromisoformat(container["clock"].wall_iso()[:10])

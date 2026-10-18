@@ -441,7 +441,12 @@ export type ExpiringBatchView = {
 
 // ---- M4 Compliance & Readiness / recall -------------------------------------
 
-export type RecallBuyer = { saleId: string; customerId: string | null; qty: number };
+export type RecallBuyer = {
+  saleId: string; customerId: string | null; qty: number;
+  billNo: string; soldAt: string; customerName: string; phone: string | null; optIn: boolean; lotId: string;
+  told: "" | "queued" | "not_opted_in" | "no_phone" | "no_customer" | string;   // what the message round did for them
+  contacted: "" | "phone" | "in_person" | "message" | "returned" | string;      // how the pharmacist reached them otherwise
+};
 
 export type RecallView = {
   recallId: string;
@@ -449,13 +454,19 @@ export type RecallView = {
   reason: string;
   status: string;
   buyerCount: number;
+  batchNo: string;
+  brand: string;
+  lotCount: number;              // every lot of the batch number is recalled together
 };
+
+export type RecallSummary = { buyers: number; messaged: number; toCall: number; noRecord: number; reached: number; unreached: number };
 
 export type RecallExposureView = {
   recallId: string;
   batchId: string;
   status: string;
   buyers: RecallBuyer[];
+  summary: RecallSummary;
 };
 
 export type LicenceView = { number: string; holder: string; validTill: string; status: string };

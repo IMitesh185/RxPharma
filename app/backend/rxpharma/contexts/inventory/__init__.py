@@ -41,8 +41,11 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
     from .recall import (
         GetExposureQuery,
         GetRecallsQuery,
+        GetSiblingLotsQuery,
         RecallComputeExposureHandler,
+        RecallContactedHandler,
         RecallIssueHandler,
+        RecallNotifyHandler,
         RecallProjector,
         RecallWithdrawHandler,
     )
@@ -60,13 +63,14 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
         MarkShortDatedHandler(), MarkExpiredHandler(),
         RecordReadingHandler(), ConfirmIntactHandler(), DispositionHandler(),
         RecallIssueHandler(), RecallComputeExposureHandler(), RecallWithdrawHandler(),
+        RecallNotifyHandler(), RecallContactedHandler(),
         PrepareReturnHandler(), DispatchReturnHandler(), AcceptReturnHandler(), DisposeHandler(),
     ):
         command_bus.register(h)
     for q in (FindSaleableBatchQuery(), GetBatchQuery(), GetProductQuery(), ResolveProductQuery(),
               GetExpiringQuery(), GetRunningLowQuery(), ListProductsQuery(), GetProductBatchesQuery(),
               IdentifyFromTextQuery(), GetCountFlagsQuery(), InterpretSpokenQuery(), MatchSpokenBatchQuery(),
-              AllocateBatchQuery(),
+              AllocateBatchQuery(), GetSiblingLotsQuery(),
               GetColdStateQuery(), GetRecallsQuery(), GetExposureQuery(),
               GetReturnsQuery()):
         query_bus.register(q)

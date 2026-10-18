@@ -835,6 +835,7 @@ input[type="number"] { border: 1px solid var(--line-2); border-radius: 0.5rem; p
 .cmp__recall { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; }
 .cmp__recallhead { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .cmp__recallbtns { display: flex; gap: 6px; flex-wrap: wrap; }
+.cmp__unreached { color: var(--amber); font-weight: 700; }
 .cmp__exposure { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--red); background: var(--red-weak); border-radius: 10px; display: flex; flex-direction: column; gap: 3px; }
 .cmp__licence { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line-2); border-left: 3px solid var(--green); border-radius: 10px; margin-bottom: 12px; }
 .cmp__licence--near_expiry { border-left-color: var(--amber); }

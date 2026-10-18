@@ -117,7 +117,9 @@ class CustomerUpsertHandler:
 
     def handle(self, payload: dict, ctx: HandlerContext) -> HandlerResult:
         data = CustomerUpsertInput(**payload)
-        cid = data.customerId or f"cust-{ctx.idgen.uuid7()[:12]}"
+        # the first 12 hex digits of a uuid7 are only its millisecond clock: two customers made in the same
+        # millisecond would share an id and the second would overwrite the first, so the random part is used too
+        cid = data.customerId or f"cust-{ctx.idgen.uuid7().replace('-', '')[:24]}"
         ev = NewEvent(_CUSTOMER, cid, "CustomerUpserted", {
             "customerId": cid, "name": data.name, "phone": data.phone,
             "address": data.address, "isPatient": data.isPatient,

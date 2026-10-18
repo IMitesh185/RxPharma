@@ -48,12 +48,12 @@ class MessagingOutboxProjector:
     version = 1
 
     def handles(self, event_type: str) -> bool:
-        return event_type in ("UdharReminded", "DeliveryDispatched", "CustomerOrderArrived")
+        return event_type in ("UdharReminded", "DeliveryDispatched", "CustomerOrderArrived", "RecallCustomerNotified")
 
     def apply(self, session: Session, ev: EventRow) -> None:
         p = json.loads(ev.payload)
         phone = p.get("phone")
-        if ev.type in ("UdharReminded", "CustomerOrderArrived") and p.get("outcome") != "queued":
+        if ev.type in ("UdharReminded", "CustomerOrderArrived", "RecallCustomerNotified") and p.get("outcome") != "queued":
             return  # in_person / not_opted_in -> nothing to send (O-16)
         if not phone:
             return

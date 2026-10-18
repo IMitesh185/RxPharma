@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { newCorrelation, runQuery, sendCommand, type Rejection } from "../ipc";
+import { RecallBuyers } from "../components/RecallBuyers";
 import type {
   ExpiringBatchView,
   InspectionView,
@@ -117,7 +118,8 @@ export function Compliance() {
             {recalls.map((r) => (
               <div key={r.recallId} className="cmp__recall">
                 <div className="cmp__recallhead">
-                  <span className="mono">{r.batchId.slice(0, 12)}…</span>
+                  <b>{r.brand || "Batch"} {r.batchNo}</b>
+                  {r.lotCount > 1 && <span className="muted">{r.lotCount} lots</span>}
                   <span className={"pill pill--" + r.status}>{r.status.replace(/_/g, " ")}</span>
                   <span className="muted">{r.buyerCount} buyer(s)</span>
                 </div>
@@ -133,13 +135,18 @@ export function Compliance() {
           </div>
 
           {exposure && (
-            <div className="cmp__exposure">
-              <b>Buyer trace — {exposure.batchId.slice(0, 12)}…</b>
-              {exposure.buyers.length === 0 && <span className="muted">No buyers on record for this lot.</span>}
-              {exposure.buyers.map((b, i) => (
-                <div key={i} className="muted">{b.customerId ?? "walk-in"} · qty {b.qty} · sale {b.saleId.slice(0, 8)}</div>
-              ))}
-            </div>
+            <RecallBuyers
+              exposure={exposure}
+              onNotify={() => {
+                void run("recall.notifyCustomers", { recallId: exposure.recallId }, "messages queued for the customers who agreed")
+                  .then(() => loadExposure(exposure.recallId));
+              }}
+              onContacted={(buyer, how) => {
+                void run("recall.markContacted", buyer.customerId
+                  ? { recallId: exposure.recallId, customerId: buyer.customerId, how }
+                  : { recallId: exposure.recallId, saleId: buyer.saleId, how }, "noted")
+                  .then(() => loadExposure(exposure.recallId));
+              }} />
           )}
         </section>
 
