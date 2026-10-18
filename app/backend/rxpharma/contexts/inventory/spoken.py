@@ -312,10 +312,35 @@ def plan_lines(segments: list[Segment], pack: int, per_box: int, batches: list[d
 
 
 class InterpretSpokenQuery:
+    """`inventory.interpretSpoken {text, alternatives?}`. A speech engine offers several readings of what it heard;
+    when they are given, each is tried and the engine's first is kept unless another matches stock clearly better
+    (`alternative` says which one was used, 0 being the first)."""
     name = "inventory.interpretSpoken"
+
+    _CLEARLY_BETTER = 0.05
 
     def read(self, params: dict, session: Session) -> dict:
         text = str(params.get("text") or "").strip()
+        others = params.get("alternatives")
+        readings = [str(a).strip() for a in others[:5]] if isinstance(others, list) else []
+        readings = [a for a in dict.fromkeys(readings) if a and a != text]
+        first = self._interpret(text, session)
+        first["alternative"] = 0
+        if not readings:
+            return first
+        best, best_score = first, self._best_score(first)
+        for i, reading in enumerate(readings, start=1):
+            result = self._interpret(reading, session)
+            score = self._best_score(result)
+            if score >= best_score + self._CLEARLY_BETTER - 1e-9:
+                best, best_score = {**result, "alternative": i}, score
+        return best
+
+    @staticmethod
+    def _best_score(result: dict) -> float:
+        return max((c["score"] for c in result["candidates"]), default=0.0)
+
+    def _interpret(self, text: str, session: Session) -> dict:
         empty = {"heard": text, "qty": 1, "unit": None, "decision": "no_match", "candidates": []}
         req = parse_request(text)
         if not req.name:

@@ -26,6 +26,7 @@ from ..kernel.devices import SCANNER_COMMANDS, SCANNER_QUERIES, DeviceRegistry, 
 from ..kernel.event_store import EventStore
 from ..kernel.projection import ProjectionRegistry
 from ..kernel.stations import StationBoard, StationLinks
+from ..kernel.voice_inbox import VoiceInbox
 from .lan import LanListener
 
 FRONTEND_DIR = Path(__file__).resolve().parents[3] / "frontend" / "dist"
@@ -149,6 +150,7 @@ def build_container(db_url: str | None = None) -> dict:
         "pair_limiter": access.AttemptLimiter(),
         "tls_dir": os.environ.get("RXPHARMA_TLS_DIR", os.path.join(os.getcwd(), "tls")),
         "stations": stations,
+        "voice_inbox": VoiceInbox(),
         "station_links": StationLinks(db),
         "rx_dir": os.environ.get("RXPHARMA_RX_DIR", os.path.join(os.getcwd(), "prescriptions_in")),
     }
@@ -327,10 +329,12 @@ def create_app(db_url: str | None = None) -> FastAPI:
     from .events_api import mount as mount_event_routes
     from .prescriptions_api import mount as mount_prescription_routes
     from .station_api import mount as mount_station_routes
+    from .voice_api import mount as mount_voice_routes
     mount_device_routes(app, container)
     mount_event_routes(app, container)
     mount_prescription_routes(app, container)
     mount_station_routes(app, container)
+    mount_voice_routes(app, container)
 
     if FRONTEND_DIR.is_dir():
         app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="desktop")

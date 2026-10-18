@@ -115,6 +115,12 @@ export async function reportStation(mode: "idle" | "counter", saleId = "", name 
   } catch { /* phones then ask for a bill number */ }
 }
 export const listDevices = () => get<PairedDevice[]>("/devices");
+
+/** Words a paired phone heard, waiting for this counter. */
+export type PhoneWords = { utteranceId: string; text: string; lang: string; alternatives: string[]; device: string };
+
+/** The oldest words a phone sent that nobody has taken yet, or null. Taken once. */
+export const takePhoneWords = () => get<{ item: PhoneWords | null }>("/voice/next").then((r) => r.item);
 export const revokeDevice = (deviceId: string) =>
   post<{ ok: boolean; revoked: boolean }>(`/devices/${encodeURIComponent(deviceId)}/revoke`, {});
 

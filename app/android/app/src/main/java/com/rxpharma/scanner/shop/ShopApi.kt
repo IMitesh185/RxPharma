@@ -83,6 +83,15 @@ class ShopApi(
     fun postPrescription(item: QueuedPrescription): PrescriptionAnswer =
         Parse.prescriptionAnswer(post("/prescriptions", item.body()) as JSONObject)
 
+    // ---- voice ---------------------------------------------------------------
+
+    /**
+     * Words this phone heard, for the shop PC's counter to show and the pharmacist to confirm. Sent live, never
+     * queued: words that reach the counter minutes later would be acted on at the wrong moment. Safe to repeat -
+     * the shop PC answers "duplicate" for an utterance id it already has.
+     */
+    fun sendHeard(heard: Heard): HeardAnswer = Parse.heardAnswer(post("/voice/heard", heard.body()) as JSONObject)
+
     // ---- plumbing ------------------------------------------------------------
 
     private fun authorized(builder: Request.Builder): Request.Builder {

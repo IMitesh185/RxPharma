@@ -41,5 +41,7 @@ object Parse {
         prescriptionId = o.optString("prescriptionId"), billNo = o.optString("billNo"), replayed = o.optBoolean("replayed"),
     )
 
+    fun heardAnswer(o: JSONObject): HeardAnswer = HeardAnswer(state = o.optString("state"))
+
     fun array(value: Any?): JSONArray = value as? JSONArray ?: JSONArray()
 }

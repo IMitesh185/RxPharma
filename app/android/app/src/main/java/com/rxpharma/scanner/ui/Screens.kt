@@ -128,7 +128,8 @@ private fun HomeScreen(state: UiState, vm: MainViewModel) {
         StationBanner(state)
         state.connection?.let { Banner(it, BAD) }
         if (state.waiting > 0) Banner(PrescriptionText.waiting(state.waiting), WARN)
-        Column(Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            VoiceCard(state, vm)
             Text("Prescription", style = MaterialTheme.typography.titleMedium)
             Text("Take a photo of a prescription and attach it to the bill on the shop PC. The photo is only kept with the bill. It is not read.")
             Text(PrescriptionText.billHint(state.saleId), style = MaterialTheme.typography.bodySmall)

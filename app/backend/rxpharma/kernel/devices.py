@@ -36,7 +36,7 @@ SCANNER_QUERIES = frozenset({
 })
 # Non-command endpoints a phone may call (path prefixes). A phone only attaches
 # prescription photos: it asks what the PC is doing and posts the photo.
-SCANNER_PATHS = ("/me", "/health", "/query", "/events", "/station/current", "/prescriptions")
+SCANNER_PATHS = ("/me", "/health", "/query", "/events", "/station/current", "/prescriptions", "/voice/heard")
 
 SCOPES = {"phone": "scanner", "pc": "station"}
 

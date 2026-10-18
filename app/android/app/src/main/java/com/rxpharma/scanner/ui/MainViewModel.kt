@@ -1,10 +1,14 @@
 package com.rxpharma.scanner.ui
 
 import android.app.Application
+import android.content.Context
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rxpharma.scanner.ScannerApp
+import com.rxpharma.scanner.device.Dictation
+import com.rxpharma.scanner.device.DictationListener
+import com.rxpharma.scanner.shop.DictationError
 import com.rxpharma.scanner.shop.OutboxSender
 import com.rxpharma.scanner.shop.PairingQr
 import com.rxpharma.scanner.shop.PrescriptionRules
@@ -13,6 +17,9 @@ import com.rxpharma.scanner.shop.SendResult
 import com.rxpharma.scanner.shop.ShopError
 import com.rxpharma.scanner.shop.ShopServer
 import com.rxpharma.scanner.shop.StationState
+import com.rxpharma.scanner.shop.VoiceLang
+import com.rxpharma.scanner.shop.VoiceRules
+import com.rxpharma.scanner.shop.VoiceText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -45,6 +52,19 @@ data class PrescriptionUi(
     val outcome: Outcome? = null,
 )
 
+/** The voice card: what is being heard, what was last sent to the shop PC, and anything the person must fix. */
+data class VoiceUi(
+    val lang: VoiceLang = VoiceLang.HINDI,
+    val listening: Boolean = false,
+    /** The words so far, while speaking. */
+    val partial: String = "",
+    val sending: Boolean = false,
+    /** The words last sent to the shop PC, so the person can see what it was given. */
+    val last: String? = null,
+    val note: String? = null,
+    val problem: String? = null,
+)
+
 data class UiState(
     val server: ShopServer? = null,
     val pairingQr: PairingQr? = null,
@@ -55,6 +75,7 @@ data class UiState(
     val message: String? = null,
     val busy: Boolean = false,
     val prescription: PrescriptionUi? = null,
+    val voice: VoiceUi = VoiceUi(),
 ) {
     /** The sale the PC screen is on now; "" when it is not at a counter sale (or cannot be reached). */
     val saleId: String get() = if (stationOnline) station?.currentSaleId.orEmpty() else ""
@@ -62,11 +83,19 @@ data class UiState(
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val shop = app as ScannerApp
-    private val _state = MutableStateFlow(UiState(server = shop.server.value))
+    private val prefs = app.getSharedPreferences("voice", Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(UiState(server = shop.server.value, voice = VoiceUi(lang = VoiceLang.of(prefs.getString("lang", null)))))
     val state: StateFlow<UiState> = _state
 
     @Volatile private var foreground = true
     private var stationJob: Job? = null
+
+    private val dictation = Dictation(app, object : DictationListener {
+        override fun onListening() = voice { it.copy(listening = true, partial = "", problem = null, note = null) }
+        override fun onPartial(text: String) = voice { it.copy(partial = text) }
+        override fun onReadings(readings: List<String>) = sendHeard(readings)
+        override fun onFailed(error: DictationError) = voice { it.copy(listening = false, partial = "", problem = error.message) }
+    })
 
     init {
         viewModelScope.launch { shop.server.collect { s -> _state.update { if (s == null) it.copy(server = null, prescription = null) else it.copy(server = s) } } }
@@ -145,6 +174,51 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(stationOnline = false) }
         } catch (e: Exception) {
             _state.update { it.copy(stationOnline = false) }
+        }
+    }
+
+    // ---- voice: this phone as the microphone -------------------------------------
+
+    private fun voice(change: (VoiceUi) -> VoiceUi) = _state.update { it.copy(voice = change(it.voice)) }
+
+    fun setVoiceLang(lang: VoiceLang) {
+        prefs.edit().putString("lang", lang.tag).apply()
+        voice { it.copy(lang = lang, problem = null) }
+    }
+
+    /** The button went down: start listening. */
+    fun voiceStart() {
+        if (shop.server.value == null || _state.value.voice.sending) return
+        voice { it.copy(listening = true, partial = "", problem = null, note = null) }
+        dictation.start(_state.value.voice.lang)
+    }
+
+    /** The button was let go: finish what was heard. The result arrives through the listener. */
+    fun voiceStop() = dictation.stop()
+
+    fun voiceDenied() = voice { it.copy(listening = false, problem = DictationError.NO_PERMISSION.message) }
+
+    fun voiceAvailable(): Boolean = dictation.available()
+
+    /** Send what was heard to the shop PC to confirm. Live only: nothing is kept to send later. */
+    private fun sendHeard(readings: List<String>) {
+        val heard = VoiceRules.heard(_state.value.voice.lang, readings)
+        if (heard == null) {
+            voice { it.copy(listening = false, partial = "", problem = DictationError.NO_SPEECH.message) }
+            return
+        }
+        voice { it.copy(listening = false, partial = "", sending = true, last = VoiceText.heard(heard), problem = null, note = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val answer = shop.api.sendHeard(heard)
+                voice { it.copy(sending = false, note = if (answer.accepted) VoiceText.SENT else null,
+                    problem = if (answer.accepted) null else "The shop PC did not take that.") }
+            } catch (e: ShopError) {
+                if (e.kind == ShopError.Kind.UNPAIRED) shop.unpair()
+                voice { it.copy(sending = false, problem = e.message) }
+            } catch (e: Exception) {
+                voice { it.copy(sending = false, problem = e.message ?: "Something went wrong.") }
+            }
         }
     }
 
@@ -227,6 +301,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         stationJob?.cancel()
+        dictation.cancel()
         super.onCleared()
     }
 

@@ -93,6 +93,34 @@ test("words the pharmacist already confirmed are previewed as before, with a pla
   assert.equal(chosen.length, 1);
 });
 
+test("words a phone heard are previewed like spoken ones, with its other readings tried, and nothing is added by themselves", async () => {
+  (window as unknown as Record<string, unknown>).SpeechRecognition = undefined;
+  commands.length = 0;
+  const asked: Record<string, unknown>[] = [];
+  let delivered = false;
+  globalThis.fetch = mock.fn(async (url: string | URL, init?: RequestInit) => {
+    if (String(url).endsWith("/voice/next")) {
+      const item = delivered ? null : { utteranceId: "utt-phone-0001", text: "ditor 5", lang: "mr-IN", alternatives: ["dolo 650"], device: "ph-1" };
+      delivered = true;
+      return new Response(JSON.stringify({ item }));
+    }
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (body?.name === "voice.recordOutcome") commands.push(body);
+    if (body?.name === "inventory.interpretSpoken") asked.push(body.params);
+    return new Response(JSON.stringify({ data: result(1) }));
+  }) as typeof fetch;
+  const chosen: SpokenCandidate[] = [];
+  render(<RequestLine onChoose={(c) => chosen.push(c)} onMessage={() => undefined} />);
+  const preview = await screen.findByRole("group", { name: "What was understood" });
+  assert.match(preview.textContent ?? "", /Dolo 650/);
+  assert.deepEqual(asked[0], { text: "ditor 5", alternatives: ["dolo 650"] });
+  assert.equal(chosen.length, 0);
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  assert.equal(chosen.length, 1);
+  await waitFor(() => assert.equal(commands.length, 1));
+  assert.equal((commands[0].payload as { lang: string }).lang, "mr-IN");     // the language the phone heard, for the measurements
+});
+
 test("Cancel drops what was heard and adds nothing", async () => {
   const chosen = setup(result(1));
   await talk();

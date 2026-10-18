@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { newCorrelation, runQuery, sendCommand } from "../ipc";
 import { VOICE_LANGS, useSpeech, type VoiceLang } from "../hooks/useSpeech";
+import { usePhoneVoice } from "../hooks/usePhoneVoice";
 import type { SpokenCandidate, SpokenResult } from "../types";
 
 // A name this close counts as exact; anything less is shown with a warning before it is added.
@@ -63,15 +64,21 @@ export function RequestLine({ disabled, onChoose, onMessage }: {
     onChoose(candidate, result);
   }
 
-  async function interpret(heard: string, isSpoken: boolean) {
-    if (!heard || disabled || busy.current) return;
+  async function interpret(heard: string, isSpoken: boolean, phone?: { lang: string; alternatives: string[] }) {
+    if (!heard || disabled) return;
+    if (busy.current) {
+      if (!phone) return;
+      for (let i = 0; i < 40 && busy.current; i += 1) await new Promise((r) => setTimeout(r, 50));   // a phone's words wait their turn
+      if (busy.current) return;
+    }
     busy.current = true;
     if (isSpoken) {
       record("cancelled");                                        // an earlier request still waiting is dropped by this one
-      spoken.current = { id: `utt-${newCorrelation()}`, heard, lang: speech.lang, at: Date.now(), suggestedId: "", close: false };
+      spoken.current = { id: `utt-${newCorrelation()}`, heard, lang: phone?.lang ?? speech.lang, at: Date.now(), suggestedId: "", close: false };
     }
     try {
-      const result = (await runQuery<SpokenResult>({ name: "inventory.interpretSpoken", params: { text: heard } })).data;
+      const alternatives = phone?.alternatives.length ? { alternatives: phone.alternatives } : {};
+      const result = (await runQuery<SpokenResult>({ name: "inventory.interpretSpoken", params: { text: heard, ...alternatives } })).data;
       setPreview(null);
       if (spoken.current) {
         spoken.current.suggestedId = result.candidates[0]?.productId ?? "";
@@ -92,6 +99,7 @@ export function RequestLine({ disabled, onChoose, onMessage }: {
   }
 
   const speech = useSpeech((heard) => { setText(heard); setChoices(null); void interpret(heard, true); });
+  usePhoneVoice((words) => { setText(words.text); setChoices(null); void interpret(words.text, true, { lang: words.lang, alternatives: words.alternatives }); }, !disabled);
 
   // F9 is the headset-less hotkey: hold it to talk, let go to send.
   useEffect(() => {
