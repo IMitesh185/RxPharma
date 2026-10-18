@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { newCorrelation, runQuery, sendCommand, type Rejection } from "../ipc";
+import { ArrivedOrders } from "../components/ArrivedOrders";
+import { OrderLine } from "../components/OrderLine";
 import type { MedView, PlacedOrder, ResolveResult, SupplierOption, SuppliersView, ToOrderRow, ToOrderView } from "../types";
 
 function describe(e: unknown): string {
@@ -182,10 +184,10 @@ export function Buying() {
 
   // "Catch" = a medicine the pharmacist typed in (e.g. a phone/WhatsApp request)
   // that isn't otherwise on the list. medId blank = a not-yet-catalogued name.
-  async function addCatch(medId: string, name: string) {
+  async function addCatch(medId: string, name: string, units = 1) {
     if (!name.trim()) return;
     try {
-      await sendCommand({ name: "custorder.place", payload: { medId, medName: name.trim(), qty: 1, kind: "catch" }, correlation: newCorrelation() });
+      await sendCommand({ name: "custorder.place", payload: { medId, medName: name.trim(), qty: units, kind: "catch" }, correlation: newCorrelation() });
       setSearch(""); setResults(null); setSearchOpen(false); setFilter("catch");
       setMsg(`${name.trim()} added to today's list.`);
       await refresh();
@@ -250,6 +252,10 @@ export function Buying() {
         </div>
         <button className="btn btn--sm btn--primary" onClick={() => setAddOpen((o) => !o)}>+ Customer order</button>
       </header>
+
+      <ArrivedOrders version={data} />
+
+      <OrderLine onMessage={setMsg} onAdd={(candidate, units) => addCatch(candidate.productId, candidate.brand, units)} />
 
       {addOpen && (
         <div className="buy__add">
@@ -428,7 +434,7 @@ export function Buying() {
                 : (
                   <table className="tbl">
                     <thead><tr>
-                      <th>Distributor</th><th>Scheme</th><th className="ta-right">Per strip cost</th>
+                      <th>Distributor</th><th>Scheme</th><th className="ta-right">List rate</th><th className="ta-right">Cost on their bills</th>
                       <th className="ta-right">MRP</th><th className="ta-center">Qty</th><th className="ta-right">Total</th><th></th>
                     </tr></thead>
                     <tbody>
@@ -439,6 +445,12 @@ export function Buying() {
                             <td><b>{s.distributor}</b></td>
                             <td>{s.schemeText ? <span className="buy__scheme">&#10022; {s.schemeText}</span> : <span className="buy__dash">&mdash;</span>}</td>
                             <td className="ta-right">{money(s.perStripCost)}</td>
+                            <td className="ta-right">
+                              {s.billNetPerStrip
+                                ? <><b>{money(s.billNetPerStrip)}</b><small className="muted" style={{ display: "block" }}>
+                                    {s.billFreePacks ? `${s.billFreePacks} free \u00b7 ` : ""}bill of {s.billedOn}{s.billCount > 1 ? ` (${s.billCount} bills)` : ""}</small></>
+                                : <span className="buy__dash">&mdash;</span>}
+                            </td>
                             <td className="ta-right">{money(s.mrp)}</td>
                             <td className="ta-center">
                               <div className="buy__qty">

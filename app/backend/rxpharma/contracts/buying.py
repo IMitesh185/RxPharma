@@ -23,7 +23,7 @@ class CustomerOrderInput(BaseModel):
 
 class CustomerOrderCloseInput(BaseModel):
     orderId: str
-    outcome: str = "ordered"     # ordered | cancelled
+    outcome: str = Field(default="ordered", pattern="^(ordered|cancelled|collected)$")   # ordered | cancelled | collected
 
 
 class PlacedOrderLine(BaseModel):
@@ -54,6 +54,12 @@ class SupplierOption(BaseModel):
     schemeFreeQty: int = 0
     schemeText: str = ""         # e.g. "10 + 1 free"; blank when no scheme
     lastDate: str = ""
+    # from the distributor's own bills (ledger offer history): what a strip really cost after free packs and cash discount
+    billNetPerStrip: int = 0     # paise; 0 when no bill of theirs has a taxable value to work it out from
+    billFreePacks: int = 0
+    billDiscountBps: Optional[int] = None
+    billedOn: str = ""           # date of the bill the figures above come from
+    billCount: int = 0
 
 
 class SuppliersView(BaseModel):
@@ -96,8 +102,15 @@ class CustomerOrderView(BaseModel):
     note: str = ""
     createdAt: str = ""
     kind: str = "customer"
-
-
+    # set when the goods have arrived: what was set aside, in which batch, and how the customer was told
+    status: str = "open"                  # open | ordered | arrived | collected | cancelled
+    reservedUnits: int = 0                # base units (tablets, or whole items) set aside
+    reservedPacks: int = 0
+    wantedPacks: int = 0                  # what was asked for, in strips (rounded up)
+    reservedBatchId: str = ""
+    reservedBatchNo: str = ""
+    arrivedAt: str = ""
+    told: str = ""                        # queued | in_person | not_opted_in
 class ToOrderRow(BaseModel):
     productId: str = ""          # blank when a customer asked for an uncatalogued med
     name: str

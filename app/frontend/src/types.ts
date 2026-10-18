@@ -279,6 +279,8 @@ export type HeldBatch = {
   label?: string;
   empty?: boolean;               // the record shows none left (only listed when asked for)
   provisional?: boolean;         // on sale from a bill line not yet checked against the goods
+  reservedUnits?: number;        // set aside in this batch for customers waiting for an order (a note, not a lock)
+  reservedFor?: string[];
 };
 
 export type SpokenBatchMatch = {
@@ -573,6 +575,13 @@ export type ToOrderView = {
   catchCount: number;
 };
 
+// custorder.getArrived: a customer's order whose goods are in and set aside, waiting to be collected.
+export type ArrivedOrder = {
+  orderId: string; customerId: string | null; customerName: string; medId: string | null; medName: string;
+  qty: number; status: string; reservedUnits: number; reservedPacks: number; wantedPacks: number; reservedBatchId: string;
+  reservedBatchNo: string; arrivedAt: string; told: "queued" | "in_person" | "not_opted_in" | string;
+};
+
 // Distributor/scheme comparison for one medicine (order.getSuppliers).
 export type SupplierOption = {
   distributor: string;
@@ -583,6 +592,11 @@ export type SupplierOption = {
   schemeFreeQty: number;
   schemeText: string;          // "10 + 1 free"; blank when no scheme
   lastDate: string;
+  billNetPerStrip: number;     // paise per strip after free packs and cash discount, from their latest bill; 0 when unknown
+  billFreePacks: number;
+  billDiscountBps: number | null;
+  billedOn: string;
+  billCount: number;
 };
 export type SuppliersView = {
   medId: string;

@@ -846,6 +846,14 @@ input[type="number"] { border: 1px solid var(--line-2); border-radius: 0.5rem; p
 .buy__head > div:first-child { margin-right: auto; }
 
 .buy__add { flex: none; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem; padding: 0.75rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--sh-1); }
+.buy__arrived { flex: none; padding: 0.6rem 0.75rem; background: var(--amber-weak); border: 1px solid var(--amber); border-radius: var(--r-lg); font-size: 0.78rem; }
+.buy__arrived h3 { margin: 0 0 0.3rem; font-size: 0.82rem; }
+.buy__arrived ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.buy__arrived li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.buy__arrived li small { color: var(--ink-2); flex: 1; }
+.buy__arrivedacts { display: inline-flex; gap: 0.4rem; }
+.buy__orderline { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.buy__orderline .buy__search { flex: 1; min-width: 16rem; }
 .buy__field { display: flex; flex-direction: column; gap: 0.2rem; }
 .buy__field > span { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 700; }
 .buy__field input { min-height: 2rem; padding: 0.3rem 0.55rem; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 0.5rem; color: var(--ink); font-size: 0.85rem; }

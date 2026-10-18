@@ -44,6 +44,7 @@ from ...contracts.m5 import (
 from ...kernel.buses import HandlerContext, HandlerResult
 from ...kernel.db import Base
 from ...kernel.event_store import EventRow, NewEvent
+from ...kernel.names import party_key
 
 _PO = "purchaseorder"
 _SCHEME = "scheme"
@@ -111,7 +112,12 @@ class ProcCustomerOrderRow(Base):
     status: Mapped[str] = mapped_column(String, default="open")   # open | ordered | cancelled
     created_at: Mapped[str] = mapped_column(String, default="")
     kind: Mapped[str] = mapped_column(String, default="customer")   # customer | catch
-
+    # when the goods arrive (task 7.2): what was set aside for this order and how the customer was told
+    reserved_units: Mapped[int] = mapped_column(Integer, default=0)
+    reserved_batch_id: Mapped[str] = mapped_column(String, default="")
+    reserved_batch_no: Mapped[str] = mapped_column(String, default="")
+    arrived_at: Mapped[str] = mapped_column(String, default="")
+    told: Mapped[str] = mapped_column(String, default="")
 
 @dataclass
 class POState:
@@ -292,7 +298,7 @@ class CloseCustomerOrderHandler:
         row = ctx.session.get(ProcCustomerOrderRow, data.orderId)
         if row is None:
             raise DomainRejection(ErrorCode.NOT_FOUND, "customerOrder", "no such customer order")
-        if row.status != "open":
+        if row.status not in ("open", "ordered", "arrived"):
             raise DomainRejection(ErrorCode.ILLEGAL_TRANSITION, "customerOrder.status", f"order is {row.status}")
         ev = NewEvent(_CUSTORDER, data.orderId, "CustomerOrderClosed", {
             "orderId": data.orderId, "outcome": data.outcome,
@@ -419,10 +425,20 @@ class ProcCustomerOrderProjector:
     version = 1
 
     def handles(self, event_type: str) -> bool:
-        return event_type in ("CustomerOrderPlaced", "CustomerOrderClosed")
+        return event_type in ("CustomerOrderPlaced", "CustomerOrderClosed", "CustomerOrderArrived")
 
     def apply(self, session: Session, ev: EventRow) -> None:
         p = json.loads(ev.payload)
+        if ev.type == "CustomerOrderArrived":
+            row = session.get(ProcCustomerOrderRow, p["orderId"])
+            if row is not None and row.status in ("open", "ordered", "arrived"):
+                row.status = "arrived"
+                row.reserved_units = int(p.get("units", 0))
+                row.reserved_batch_id = p.get("batchId", "")
+                row.reserved_batch_no = p.get("batchNo", "")
+                row.arrived_at = ev.wall
+                row.told = p.get("outcome", "")
+            return
         if ev.type == "CustomerOrderPlaced":
             if session.get(ProcCustomerOrderRow, p["orderId"]) is None:
                 session.add(ProcCustomerOrderRow(
@@ -494,6 +510,18 @@ class GetActiveSchemesQuery:
         return [_scheme_view(r).model_dump() for r in rows]
 
 
+def _order_view(r: ProcCustomerOrderRow, pack: int = 0) -> dict:
+    return CustomerOrderView(
+        orderId=r.order_id, customerId=r.customer_id or None, customerName=r.customer_name,
+        medId=r.med_id or None, medName=r.med_name, qty=r.qty, neededBy=r.needed_by,
+        note=r.note, createdAt=r.created_at, kind=r.kind, status=r.status,
+        reservedUnits=r.reserved_units, reservedPacks=(r.reserved_units // pack) if pack > 0 else 0,
+        wantedPacks=(-(-r.qty // pack)) if pack > 0 else 0,
+        reservedBatchId=r.reserved_batch_id, reservedBatchNo=r.reserved_batch_no,
+        arrivedAt=r.arrived_at, told=r.told,
+    ).model_dump()
+
+
 class GetOpenCustomerOrdersQuery:
     name = "custorder.getOpen"
 
@@ -502,14 +530,50 @@ class GetOpenCustomerOrdersQuery:
             select(ProcCustomerOrderRow).where(ProcCustomerOrderRow.status == "open")
             .order_by(ProcCustomerOrderRow.created_at)
         ).scalars()
-        return [
-            CustomerOrderView(
-                orderId=r.order_id, customerId=r.customer_id or None, customerName=r.customer_name,
-                medId=r.med_id or None, medName=r.med_name, qty=r.qty, neededBy=r.needed_by,
-                note=r.note, createdAt=r.created_at, kind=r.kind,
-            ).model_dump()
-            for r in rows
-        ]
+        return [_order_view(r) for r in rows]
+
+
+class GetAwaitingCustomerOrdersQuery:
+    """`custorder.getAwaiting` - orders whose goods have not arrived yet (asked for, or ordered from a
+    distributor), oldest first. What receiving matches a bill against when the goods are accepted."""
+    name = "custorder.getAwaiting"
+
+    def read(self, params: dict, session: Session) -> list[dict]:
+        rows = session.execute(
+            select(ProcCustomerOrderRow).where(ProcCustomerOrderRow.status.in_(("open", "ordered")),
+                                               ProcCustomerOrderRow.med_id != "")
+            .order_by(ProcCustomerOrderRow.created_at, ProcCustomerOrderRow.order_id)).scalars()
+        return [_order_view(r) for r in rows]
+
+
+class GetArrivedCustomerOrdersQuery:
+    """`custorder.getArrived` - orders whose goods are in and set aside, waiting for the customer to collect.
+    The pack size is the product's, so the set-aside quantity can be said in strips."""
+    name = "custorder.getArrived"
+
+    def read(self, params: dict, session: Session) -> list[dict]:
+        from ..inventory.projectors import ProductRow
+
+        rows = list(session.execute(
+            select(ProcCustomerOrderRow).where(ProcCustomerOrderRow.status == "arrived")
+            .order_by(ProcCustomerOrderRow.arrived_at, ProcCustomerOrderRow.order_id)).scalars())
+        packs = {p.product_id: max(int(p.pack_size or 1), 1) for p in session.execute(
+            select(ProductRow).where(ProductRow.product_id.in_({r.med_id for r in rows}))).scalars()} if rows else {}
+        return [_order_view(r, packs.get(r.med_id, 1)) for r in rows]
+
+
+def reservations(session: Session, batch_ids: list[str]) -> dict[str, dict]:
+    """What is set aside for waiting customers, per batch: {batchId: {"units": n, "for": [names]}}.
+    Shown at the counter as a note. It is never enforced (plan D4)."""
+    if not batch_ids:
+        return {}
+    out: dict[str, dict] = {}
+    for r in session.execute(select(ProcCustomerOrderRow).where(
+            ProcCustomerOrderRow.status == "arrived", ProcCustomerOrderRow.reserved_batch_id.in_(batch_ids))).scalars():
+        entry = out.setdefault(r.reserved_batch_id, {"units": 0, "for": []})
+        entry["units"] += r.reserved_units
+        entry["for"].append(r.customer_name or "a customer")
+    return out
 
 
 class _Composed:
@@ -749,18 +813,27 @@ class GetSuppliersQuery(_Composed):
         for s in (self._q("scheme.getActive") or []):
             if s.get("medId") == med_id:
                 scheme_by_dist[s["distributor"]] = s          # latest evaluated wins
+        # what each distributor's own bills say a strip really cost (after free packs and cash discount)
+        history = {party_key(h["distributor"]): h for h in (self._q("ledger.getOfferHistory", {"productId": med_id}) or [])} if med_id else {}
+        known = {party_key(s["distributor"]) for s in suppliers}
+        suppliers = suppliers + [{"distributor": h["distributor"], "rate": h["latest"]["rate"], "mrp": h["latest"]["mrp"],
+                                  "date": h["latest"]["date"]} for k, h in history.items() if k not in known]
         rows = []
         for sup in suppliers:
             dist = sup["distributor"]
             rate = int(sup.get("rate") or 0)
             mrp = int(sup.get("mrp") or 0)
             sc = scheme_by_dist.get(dist)
-            effective = int(sc["effectiveCost"]) if (sc and sc.get("effectiveCost")) else rate
+            bill = (history.get(party_key(dist)) or {}).get("latest") or {}
+            net = int(bill.get("netPerPack") or 0)
+            effective = int(sc["effectiveCost"]) if (sc and sc.get("effectiveCost")) else (net or rate)
             rows.append(SupplierOption(
                 distributor=dist, perStripCost=rate, mrp=mrp, effectiveCost=effective,
                 schemeBuyQty=int((sc or {}).get("buyQty", 0)), schemeFreeQty=int((sc or {}).get("freeQty", 0)),
                 schemeText=(f"{sc['buyQty']} + {sc['freeQty']} free" if sc else ""),
                 lastDate=sup.get("date", ""),
+                billNetPerStrip=net, billFreePacks=int(bill.get("freePacks") or 0), billDiscountBps=bill.get("discountBps"),
+                billedOn=bill.get("date", ""), billCount=len((history.get(party_key(dist)) or {}).get("entries") or []),
             ).model_dump())
         rows.sort(key=lambda r: (r["effectiveCost"] or r["perStripCost"], r["distributor"]))
         return SuppliersView(
@@ -811,7 +884,7 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
         command_bus.register(h)
     for q in (
         GetIncomingQuery(), GetOrderQuery(), GetDistributorMasterQuery(), GetActiveSchemesQuery(),
-        GetOpenCustomerOrdersQuery(), GetPlacedOrdersQuery(),
+        GetOpenCustomerOrdersQuery(), GetPlacedOrdersQuery(), GetAwaitingCustomerOrdersQuery(), GetArrivedCustomerOrdersQuery(),
         GetDistributorDirectoryQuery(query_bus), GetDistributorAccountQuery(query_bus),
         GetToOrderQuery(query_bus), GetSuppliersQuery(query_bus),
     ):

@@ -215,6 +215,38 @@ def test_offer_history_compares_distributors_by_net_cost(container):
     assert by["Mahavir Agencies"]["netPerPack"] == 1467 and by["Mahavir Agencies"]["freePacks"] == 1
 
 
+def test_ordering_compares_distributors_on_what_their_bills_say_a_strip_really_cost(container):
+    cb, qb = container["command_bus"], container["query_bus"]
+    _catalogue(cb)
+    _bill(cb, "a", "Kamal Medico", billed=3, free=0, received=3, taxable=6600, batch_no="AB-123")          # 2200 a strip
+    _bill(cb, "b", "Mahavir Agencies", billed=2, free=1, received=3, taxable=4400, batch_no="CD-456")      # 1467 a strip, one free
+    view = qb.dispatch(Query(name="order.getSuppliers", params={"medId": MED})).data
+    assert [r["distributor"] for r in view["rows"]] == ["Mahavir Agencies", "Kamal Medico"]                 # cheapest real cost first
+    mahavir, kamal = view["rows"]
+    assert (mahavir["billNetPerStrip"], mahavir["billFreePacks"], mahavir["effectiveCost"]) == (1467, 1, 1467)
+    assert (kamal["billNetPerStrip"], kamal["perStripCost"], kamal["effectiveCost"]) == (2200, 8877, 2200)    # the list rate is not what was paid
+    assert mahavir["billedOn"] == "2026-10-12" and mahavir["billCount"] == 1 and mahavir["billDiscountBps"] > 0
+
+
+def test_a_bill_with_no_taxable_value_leaves_the_list_rate_in_charge(container):
+    cb, qb = container["command_bus"], container["query_bus"]
+    _catalogue(cb)
+    _bill(cb, "a", "Kamal Medico", billed=2, free=0, received=2, taxable=0, batch_no="AB-123")
+    [row] = qb.dispatch(Query(name="order.getSuppliers", params={"medId": MED})).data["rows"]
+    assert (row["billNetPerStrip"], row["effectiveCost"], row["perStripCost"]) == (0, 8877, 8877)
+
+
+def test_a_distributor_known_only_from_an_imported_bill_is_still_offered(container):
+    cb, qb = container["command_bus"], container["query_bus"]
+    _catalogue(cb)
+    cb.dispatch(Command(name="receiving.importInvoice", correlation="ldg-imp-only", payload={
+        "distributor": "Imported Only", "invoiceNo": "IO-1", "date": "2026-10-10", "provisional": False,
+        "lines": [{"medId": MED, "medName": "Dytor 10", "orderedQty": 4, "batchNo": "X1", "exp": EXP,
+                   "mrp": 11651, "rate": 8877, "taxable": 20000}]}))
+    rows = qb.dispatch(Query(name="order.getSuppliers", params={"medId": MED})).data["rows"]
+    assert [(r["distributor"], r["billNetPerStrip"]) for r in rows] == [("Imported Only", 5000)]
+
+
 def test_names_seen_on_bills_but_not_in_the_catalogue_are_listed(container):
     cb, qb = container["command_bus"], container["query_bus"]
     _catalogue(cb)

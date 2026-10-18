@@ -282,7 +282,20 @@ class GetProductBatchesQuery:
             }
             for batch, holding in session.execute(stmt).all()
         ]
+        _with_reservations(session, rows)
         return merge_lots(rows) if params.get("merge") else rows
+
+
+def _with_reservations(session: Session, rows: list[dict]) -> None:
+    """Note on each batch what is set aside in it for customers waiting for their order (task 7.2).
+    A note only: the counter can still sell from the batch."""
+    from ..procurement import reservations
+
+    held = reservations(session, [r["batchId"] for r in rows])
+    for row in rows:
+        r = held.get(row["batchId"])
+        row["reservedUnits"] = r["units"] if r else 0
+        row["reservedFor"] = list(r["for"]) if r else []
 
 
 def merge_lots(rows: list[dict]) -> list[dict]:
@@ -298,6 +311,8 @@ def merge_lots(rows: list[dict]) -> list[dict]:
         first = lots[0]
         merged.append({**first, "qty": sum(l["qty"] for l in lots), "empty": all(l["empty"] for l in lots),
                        "provisional": any(l["provisional"] for l in lots),
+                       "reservedUnits": sum(l.get("reservedUnits", 0) for l in lots),
+                       "reservedFor": [n for l in lots for n in l.get("reservedFor", [])],
                        "lots": [{"batchId": l["batchId"], "qty": l["qty"], "exp": l["exp"], "provisional": l["provisional"]}
                                 for l in lots]})
     return sorted(merged, key=lambda m: (m["exp"], m["batchNo"]))

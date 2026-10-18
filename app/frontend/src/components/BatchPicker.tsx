@@ -90,6 +90,11 @@ export function BatchPicker({ medId, title, batches, pack = 1, onPick, onCancel 
             <span className="billing__batchmeta">
               exp {expLabel(batch.exp)} · {batch.empty ? "record shows none" : `${stockLabel(batch.qty, pack)} left`} · ₹{(batch.mrp / 100).toFixed(2)}
               {batch.provisional && <em className="billing__batchtag" title="Not yet checked against the goods"> · unverified</em>}
+              {!!batch.reservedUnits && (
+                <em className="billing__batchtag" title="A note only: you can still sell it">
+                  {" "}· {stockLabel(batch.reservedUnits, pack)} set aside for {(batch.reservedFor ?? []).join(", ") || "a customer"}
+                </em>
+              )}
             </span>
             <span className="billing__batchfull">{batch.batchNo}</span>
           </button>

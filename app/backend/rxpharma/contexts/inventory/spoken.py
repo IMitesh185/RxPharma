@@ -236,6 +236,14 @@ def saleable_batches(session: Session, product_ids: list[str], include_empty: bo
         stmt = stmt.where(HoldingRow.qty > 0)
     for batch, holding in session.execute(stmt).all():
         out[batch.product_id].append(_batch_dict(batch, holding))
+    from ..procurement import reservations        # imported here: procurement reads inventory tables too
+
+    held = reservations(session, [b["batchId"] for lots in out.values() for b in lots])
+    for lots in out.values():
+        for b in lots:
+            r = held.get(b["batchId"])
+            b["reservedUnits"] = r["units"] if r else 0
+            b["reservedFor"] = list(r["for"]) if r else []
     return out
 
 

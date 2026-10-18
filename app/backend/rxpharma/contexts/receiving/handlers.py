@@ -32,7 +32,7 @@ from ...kernel.buses import HandlerContext, HandlerResult
 from ...kernel.event_store import EventStore, NewEvent
 from ...kernel.names import party_key
 from .aggregate import fold_discrepancy, fold_invoice, fold_receipt
-from . import provisional
+from . import arrivals, provisional
 from .projectors import DiscrepancyRow, InvoiceLineRow, InvoiceRow, ReceiptRow, outcomes_for
 
 _INVOICE = "invoice"
@@ -332,6 +332,7 @@ class AcceptGoodsHandler:
             if rec is not None and rec.matched is not None:
                 events.extend(rec.confirm)
                 batches.append({"lineId": line_id, "batchId": rec.batch_id, "medId": line.medId,
+                                "batchNo": rec.matched["batchNo"],
                                 "qty": rec.matched["receivedQty"] * pack, "packs": rec.matched["receivedQty"],
                                 "packSize": pack})
                 line_batches = [b for b in line_batches if b is not rec.matched]
@@ -354,7 +355,7 @@ class AcceptGoodsHandler:
                 sellable.append(NewEvent(_BATCHLOT, batch_id, "BatchMarkedSaleable", {
                     "batchId": batch_id, "locationId": None,
                 }))
-                batches.append({"lineId": line_id, "batchId": batch_id,
+                batches.append({"lineId": line_id, "batchId": batch_id, "batchNo": v["batchNo"],
                                 "medId": line.medId, "qty": v["receivedQty"] * pack,
                                 "packs": v["receivedQty"], "packSize": pack})
             if rec is not None and rec.matched is None:        # the batch on the bill is not the batch that came
@@ -368,7 +369,7 @@ class AcceptGoodsHandler:
         for rec, made in closing:
             events.extend(rec.finish(ctx, made, "the goods were checked: " + ("another batch arrived" if made else "nothing arrived")))
         events.extend(sellable)
-
+        events.extend(arrivals.customer_arrivals(ctx, batches))
         discrepancies = ctx.query("receiving.getDiscrepancies", {"receiptId": data.receiptId})
         with_discrepancy = bool(discrepancies)
         gross = sum(line.rate * line.orderedQty for line in inv.lines.values())  # what the invoice bills (payable)

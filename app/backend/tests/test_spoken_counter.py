@@ -96,6 +96,19 @@ def test_out_of_stock_brand_is_not_added(seeded):
     assert res["candidates"][0]["inStock"] is False
 
 
+def test_an_order_line_for_something_out_of_stock_still_reads_its_quantity(seeded):
+    """Ordering uses the same reading as selling, and what is out of stock is just what is ordered."""
+    bare = _interpret(seeded, "calpol")["candidates"][0]
+    pack = bare["packSize"]
+    res = _interpret(seeded, "calpol ten strips")
+    assert res["decision"] == "out_of_stock"
+    [line] = res["candidates"][0]["plan"]["lines"]
+    assert (line["qty"], line["unit"], line["base"], line["error"]) == (10, "strip", 10 * pack, None)
+    assert _interpret(seeded, "calpol twenty tablets")["candidates"][0]["plan"]["lines"][0]["base"] == 20
+    assert _interpret(seeded, "calpol")["candidates"][0]["plan"]["lines"][0]["base"] == pack       # no quantity said: one strip
+    assert _interpret(seeded, "calpol 3 boxes")["candidates"][0]["plan"]["lines"][0]["error"]      # a box of an unknown size is refused
+
+
 def test_nothing_recognisable_is_no_match(seeded):
     assert _interpret(seeded, "")["decision"] == "no_match"
     assert _interpret(seeded, "xyzzy")["decision"] == "no_match"

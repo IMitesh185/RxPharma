@@ -293,6 +293,17 @@ test("the batch in the pharmacist's hand can be one the record shows as finished
   assert.equal(s.added[0].batchId, "batch-old");
 });
 
+test("a batch with goods set aside for a customer says so, and can still be picked", async () => {
+  const reserved = { ...batchA, reservedUnits: 20, reservedFor: ["Ramesh"] };
+  const s = server({ held: [reserved, batchB] });
+  render(<Counter />);
+  await typeAndChooseDolo();
+  await screen.findByText(/set aside for Ramesh/);
+  fireEvent.click(screen.getByText("1142").closest("button")!);
+  await waitFor(() => assert.equal(s.added.length, 1));
+  assert.equal(s.added[0].batchId, "batch-a");                  // a note only: nothing is refused
+});
+
 test("saying a batch that fits both narrows the list and adds nothing", async () => {
   const s = server({ held: [batchA, batchB, { ...batchB, batchId: "batch-c", batchNo: "XYZ9999" }],
     batchMatch: { heard: "BEC11", reason: "ambiguous", batchId: null, candidates: [batchA, batchB] } });
