@@ -186,6 +186,16 @@ export type SaleAtRiskLot = {
   discrepancyId: string; kind: string; outcome: "return" | "hold"; soldUnits: number;
   sales: { saleId: string; lineId: string; billNo: string; qty: number }[];
 };
+// prescription.getLedger: a prescription, with what was dispensed against it so far (task 8.2/8.3).
+export type RxFill = { billNo: string; saleId: string; at: string; qty: number; status: "open" | "settled" | string };
+export type RxLedgerItem = {
+  medId: string; medName: string; packSize: number; prescribed: number; sold: number; inOpenBills: number;
+  remaining: number; overFilled: boolean; fills: RxFill[];
+};
+export type RxLedgerEntry = {
+  prescriptionId: string; patient: string; prescriber: string; issuedOn: string; note: string; hasPhoto: boolean; items: RxLedgerItem[];
+};
+
 export type SalesAtRiskView = { count: number; lots: SaleAtRiskLot[] };
 
 // voice.getMetrics: what the pharmacist did with spoken counter requests.

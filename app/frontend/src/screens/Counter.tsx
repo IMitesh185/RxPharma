@@ -4,6 +4,7 @@ import { BillPrintDialog } from "../components/BillPrintDialog";
 import { BatchPicker } from "../components/BatchPicker";
 import { ShortfallPrompt } from "../components/ShortfallPrompt";
 import { RequestLine } from "../components/RequestLine";
+import { NO_RX, PrescriptionPanel, type RxChoice } from "../components/PrescriptionPanel";
 import { describeQty, lineFromBase, type SaleUnit } from "../units";
 import { newCorrelation, reportStation, runQuery, sendCommand, type Rejection, type ScanBatchOption } from "../ipc";
 import type { PaperMode, ShopSettings } from "../printing";
@@ -22,7 +23,7 @@ import type {
 const SLOTS = 10;
 const BUYLIST_KEY = "rx.buylist.v1";
 
-type AddOptions = { batchId?: string; qty?: number; unit?: SaleUnit };
+type AddOptions = { batchId?: string; qty?: number; unit?: SaleUnit; prescriptionId?: string };
 type PendingBatch = { medicine: MedView; batches: HeldBatch[]; patient?: string; prescriber?: string; options: AddOptions };
 type Shortfall = { medicine: MedView; candidate: SpokenCandidate };
 const money = (paise: number) => "₹" + (Math.abs(paise) / 100).toFixed(2);
@@ -192,6 +193,7 @@ export function Counter() {
   const [shortfall, setShortfall] = useState<Shortfall | null>(null);
   const [pickedRequest, setPickedRequest] = useState<AddOptions | null>(null);
   const [patient, setPatient] = useState("");
+  const [rxChoice, setRxChoice] = useState<RxChoice>(NO_RX);
   const [prescriber, setPrescriber] = useState("");
   const [discountMode, setDiscountMode] = useState<"amount" | "percent">("amount");
   const [discountDraft, setDiscountDraft] = useState("0");
@@ -449,6 +451,24 @@ export function Counter() {
     finally { choosingMedicine.current = false; }
   }
 
+  /** An H1 line: patient and prescriber go to the register as before. If the pharmacist chose an earlier prescription the
+   *  line is dispensed against it; if they chose to record a new one, it is recorded first. Neither is required. */
+  async function addScheduled() {
+    if (!picked) return;
+    let prescriptionId = rxChoice.prescriptionId ?? undefined;
+    if (!prescriptionId && rxChoice.draft) {
+      const id = `rx-${newCorrelation()}`;
+      try {
+        await sendCommand({ name: "prescription.record", correlation: `rec-${id}`, payload: {
+          prescriptionId: id, patient: patient.trim(), prescriber: prescriber.trim(), issuedOn: rxChoice.draft.issuedOn,
+          items: [{ medId: picked.productId, qty: rxChoice.draft.qty, unit: rxChoice.draft.unit }] } });
+      } catch (error) { setMessage("rejected: " + describe(error)); return; }
+      prescriptionId = id;
+    }
+    setRxChoice(NO_RX);
+    await addMedicine(picked, patient, prescriber, { ...(pickedRequest ?? {}), prescriptionId });
+  }
+
   async function addMedicine(medicine: MedView, enteredPatient?: string, enteredPrescriber?: string, options: AddOptions = {}) {
     if (!activeId) return;
     if (isScheduled(medicine.schedule) && (!enteredPatient || !enteredPrescriber)) {
@@ -497,6 +517,7 @@ export function Counter() {
           unit,
           patient: enteredPatient,
           prescriber: enteredPrescriber,
+          prescriptionId: options.prescriptionId,
         },
         correlation: newCorrelation(),
       });
@@ -933,7 +954,8 @@ export function Counter() {
           <b>H1 register · {picked.brand}</b>
           <input placeholder="patient" value={patient} onChange={(event) => setPatient(event.target.value)} />
           <input placeholder="prescriber" value={prescriber} onChange={(event) => setPrescriber(event.target.value)} />
-          <button disabled={!patient || !prescriber} onClick={() => addMedicine(picked, patient, prescriber, pickedRequest ?? {})}>Add to register and bill</button>
+          <PrescriptionPanel patient={patient} med={picked} choice={rxChoice} onChoice={setRxChoice} />
+          <button disabled={!patient || !prescriber} onClick={() => { void addScheduled(); }}>Add to register and bill</button>
         </div>}
 
         {pendingBatch && <BatchPicker

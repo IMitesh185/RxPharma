@@ -363,6 +363,18 @@ input[type="number"] { border: 1px solid var(--line-2); border-radius: 0.5rem; p
 .billing__capture b { flex: none; font-size: 0.72rem; }
 .billing__capture input { min-width: 0; flex: 1; padding: 0.3125rem 0.5rem; background: var(--surface); border: 1px solid var(--line-2); border-radius: 0.375rem; }
 .billing__capture button { padding: 0.375rem 0.625rem; color: #fff; background: var(--brand); border: 0; border-radius: 0.375rem; font-weight: 650; }
+.rx { flex: 1 1 100%; margin: 0; padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 0.5rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.75rem; }
+.rx legend { padding: 0 0.3rem; font-weight: 700; }
+.rx legend small { font-weight: 400; color: var(--ink-3); }
+.rx__earlier { color: var(--ink-2); }
+.rx__card { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.3rem 0.4rem; border-radius: 0.4rem; cursor: pointer; }
+.rx__card--on { background: var(--brand-weak); }
+.rx__card small { display: block; color: var(--ink-2); }
+.rx__warn { color: var(--amber) !important; font-weight: 700; }
+.rx__err { color: #b3261e; }
+.rx__draft { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; padding-left: 1.4rem; }
+.billing__capture .rx input[type="radio"] { flex: none; min-width: 0; width: auto; padding: 0; margin-top: 0.15rem; }
+.billing__capture .rx__draft input { flex: none; width: 7rem; }
 
 .billing__gridwrap {
   display: flex;

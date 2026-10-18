@@ -44,6 +44,8 @@ class AddLineInput(BaseModel):
     # Scheduled register capture (INV-2), required when the product is H1:
     patient: Optional[str] = None
     prescriber: Optional[str] = None
+    # The prescription this is being dispensed against (task 8.2). Optional, never required.
+    prescriptionId: Optional[str] = Field(default=None, max_length=64)
 
 
 class AddLineBody(BaseModel):
@@ -53,6 +55,7 @@ class AddLineBody(BaseModel):
     unit: Literal["strip", "tab", "unit", "box"] = "tab"
     patient: Optional[str] = None
     prescriber: Optional[str] = None
+    prescriptionId: Optional[str] = Field(default=None, max_length=64)
 
 
 class AddLinesInput(BaseModel):

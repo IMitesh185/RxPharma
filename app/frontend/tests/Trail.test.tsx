@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Trail } from "../src/screens/Trail";
 
 const row = (over: Record<string, unknown> = {}) => ({
@@ -72,6 +72,20 @@ test("how spoken requests went is shown per language, with the words most often 
   assert.equal(screen.getAllByText("30%").length, 2);        // overall and Hindi
   assert.equal(screen.getAllByText("2.4 s").length, 2);
   screen.getByText(/dolo 6 50/);
+});
+
+test("prescriptions are listed with what was dispensed, and can be found by the patient's name", async () => {
+  const asked = server({ "prescription.getLedger": () => [{
+    prescriptionId: "rx-1", patient: "Sunita Rao", prescriber: "Dr Shah", issuedOn: "2026-10-10", note: "", hasPhoto: true,
+    items: [{ medId: "alp", medName: "Alprax 0.5", packSize: 10, prescribed: 30, sold: 10, inOpenBills: 0, remaining: 20, overFilled: false,
+      fills: [{ billNo: "INV-7", saleId: "s7", at: "2026-10-12T10:00:00", qty: 10, status: "settled" }] }] }] });
+  render(<Trail />);
+  fireEvent.click(screen.getByRole("tab", { name: "Prescriptions" }));
+  await screen.findByText("Sunita Rao");
+  screen.getByText(/prescribed 3 strips · sold so far 1 strip \(bill INV-7, 2026-10-12\) · 2 strips left/);
+  screen.getByText("photo kept");
+  fireEvent.change(screen.getByLabelText("Patient name"), { target: { value: "sunita" } });
+  await waitFor(() => assert.deepEqual(asked.at(-1)?.params, { patient: "sunita" }));
 });
 
 test("goods sold before checking are listed, and the review prompt shows once everything else is checked", async () => {

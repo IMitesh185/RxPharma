@@ -72,12 +72,14 @@ def _boxes_to_strips(ctx: HandlerContext, med_id: str, qty: int, unit: str) -> t
     return qty * per_box, "strip"
 
 
-def _line_events(ctx: HandlerContext, sale_id, med_id, qty, patient, prescriber, batch_id=None, unit="tab"):
+def _line_events(ctx: HandlerContext, sale_id, med_id, qty, patient, prescriber, batch_id=None, unit="tab", prescription_id=None):
     """Shared by addLine + confirmSubstitute: resolve product + FEFO batch, price
     at the batch MRP (INV-14), and open the register if scheduled (INV-2)."""
     product = ctx.query("inventory.getProduct", {"id": med_id})
     if product is None:
         raise DomainRejection(ErrorCode.NOT_FOUND, "product", "unknown product")
+    if prescription_id and not ctx.query("prescription.getLedger", {"prescriptionId": prescription_id}):
+        raise DomainRejection(ErrorCode.NOT_FOUND, "prescription", "no such prescription - record it first")
     batch = ctx.query("inventory.getBatch", {"id": batch_id}) if batch_id else ctx.query("inventory.findSaleableBatch", {"medId": med_id})
     if batch is None:
         raise DomainRejection(ErrorCode.NOT_FOUND, "batch", "no saleable batch for product")
@@ -94,7 +96,7 @@ def _line_events(ctx: HandlerContext, sale_id, med_id, qty, patient, prescriber,
         NewEvent(_SALE, sale_id, "LineAdded", {
             "saleId": sale_id, "lineId": line_id, "medId": med_id, "medName": product["brand"],
             "batchId": batch["batchId"], "qty": base_qty, "price": price, "mrp": batch["mrp"],
-            "packSize": pack, "saleUnit": sale_unit, "scheduled": scheduled,
+            "packSize": pack, "saleUnit": sale_unit, "scheduled": scheduled, "prescriptionId": prescription_id or "",
         }),
         NewEvent(_SALE, sale_id, "BatchSelected", {"saleId": sale_id, "lineId": line_id, "batchId": batch["batchId"]}),
     ]
@@ -192,9 +194,10 @@ def _add_line(ctx: HandlerContext, st, data: AddLineInput) -> HandlerResult:
     # The same OTC medicine added again bumps the existing row's quantity
     # rather than splitting into a second line (one row per medicine, POS-style).
     # Scheduled (H1) items keep a line each -- every dispensing is its own
-    # register entry, so they must not merge.
+    # register entry, so they must not merge. A line dispensed against a prescription does not merge either:
+    # its quantity is that prescription's fill.
     product = ctx.query("inventory.getProduct", {"id": data.medId})
-    if product is not None and not requires_register(product["schedule"]):
+    if product is not None and not requires_register(product["schedule"]) and not data.prescriptionId:
         pack = product.get("packSize", 1) or 1
         sale_unit = _sale_unit(pack, unit)
         add_qty = _base_qty(qty, pack, sale_unit)
@@ -210,7 +213,7 @@ def _add_line(ctx: HandlerContext, st, data: AddLineInput) -> HandlerResult:
                     })
                     return HandlerResult(events=[ev], result={"lineId": ln.lineId, "merged": True})
     events, line_id = _line_events(
-        ctx, data.saleId, data.medId, qty, data.patient, data.prescriber, data.batchId, unit,
+        ctx, data.saleId, data.medId, qty, data.patient, data.prescriber, data.batchId, unit, data.prescriptionId,
     )
     return HandlerResult(events=events, result={"lineId": line_id})
 

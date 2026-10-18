@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { prescriptionPhotoUrl, runQuery, type Rejection } from "../ipc";
+import { describeRxItem } from "../components/PrescriptionPanel";
 import type {
-  LedgerEvidence, LedgerRow, OfferHistoryRow, PrescriptionView, ProvisionalView, SaleReturnEvidence, SalesAtRiskView, UnmatchedName, VoiceMetrics,
+  LedgerEvidence, LedgerRow, OfferHistoryRow, PrescriptionView, ProvisionalView, RxLedgerEntry, SaleReturnEvidence, SalesAtRiskView, UnmatchedName, VoiceMetrics,
 } from "../types";
 
 const money = (paise: number) => "\u20b9" + (paise / 100).toFixed(2);
@@ -15,7 +16,7 @@ function describe(e: unknown): string {
   return String(e);
 }
 
-type Tab = "batches" | "offers" | "names" | "provisional" | "customer" | "voice";
+type Tab = "batches" | "offers" | "names" | "provisional" | "customer" | "prescriptions" | "voice";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "batches", label: "Batches" },
@@ -23,6 +24,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "names", label: "New names on bills" },
   { id: "provisional", label: "Sold before checking" },
   { id: "customer", label: "Customer brings back" },
+  { id: "prescriptions", label: "Prescriptions" },
   { id: "voice", label: "Voice accuracy" },
 ];
 
@@ -54,6 +56,7 @@ export function Trail() {
       {tab === "names" && <Names />}
       {tab === "provisional" && <Provisional />}
       {tab === "customer" && <CustomerReturn />}
+      {tab === "prescriptions" && <Prescriptions />}
       {tab === "voice" && <Voice />}
     </section>
   );
@@ -215,6 +218,36 @@ function Names() {
             <tr key={r.distributor + r.name}>
               <td>{r.name}</td><td>{r.distributor}</td><td>{r.mfr || "\u2014"}</td>
               <td className="r">{money(r.lastMrp)}</td><td className="r">{r.bills}</td><td>{r.lastSeen}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function Prescriptions() {
+  const [patient, setPatient] = useState("");
+  const params = patient.trim().length >= 2 ? { patient: patient.trim() } : {};
+  const [rows, error, loaded] = useQuery<RxLedgerEntry[]>("prescription.getLedger", params, []);
+  return (
+    <div>
+      <p className="trail__note">Prescriptions written into the shop's records, and what has been dispensed against each. Search by the patient's name.</p>
+      <div className="trail__row">
+        <input aria-label="Patient name" placeholder="Patient name (blank shows all)" value={patient} onChange={(e) => setPatient(e.target.value)} />
+      </div>
+      {error && <div className="trail__err" role="alert">{error}</div>}
+      {loaded && !error && rows.length === 0 && <div className="trail__empty">No prescriptions recorded{patient.trim() ? " for that patient" : " yet"}.</div>}
+      {rows.length > 0 && (
+        <table className="trail__table">
+          <thead><tr><th>Patient</th><th>Prescriber</th><th>Written</th><th>Medicine and what has been dispensed</th><th /></tr></thead>
+          <tbody>{rows.map((r) => (
+            <tr key={r.prescriptionId}>
+              <td>{r.patient || "\u2014"}</td><td>{r.prescriber || "\u2014"}</td><td>{r.issuedOn || "\u2014"}</td>
+              <td>{r.items.map((i) => (
+                <div key={i.medId + i.medName}><b>{i.medName}</b> <small className={i.overFilled ? "rx__warn" : ""}>{describeRxItem(i)}</small></div>
+              ))}</td>
+              <td>{r.hasPhoto ? "photo kept" : ""}</td>
             </tr>
           ))}</tbody>
         </table>
