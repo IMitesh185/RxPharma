@@ -37,6 +37,21 @@ test("a batch opens its trail: where it came from, what was sold, and the sum", 
   within(panel).getByText(/Received 60, sold 15/);
 });
 
+test("stock that no bill supports is marked as opening stock, in the list and in the batch's own trail", async () => {
+  server({
+    "ledger.getBatchLedger": [row({ batchNo: "OLD77", batchKey: "OLD77", openingUnits: 45, hasBill: false, bills: [] }),
+      row({ productId: "x", brand: "Azithral", batchNo: "AB1", batchKey: "AB1", openingUnits: 10, hasBill: true })],
+    "ledger.getBatchEvidence": { ...row({ openingUnits: 45, hasBill: false }), purchases: [], sales: [], adjustments: [] },
+  });
+  render(<Trail />);
+  await screen.findByText("\u00b7 opening stock");
+  screen.getByText("\u00b7 includes 10 opening");
+  fireEvent.click(screen.getByRole("button", { name: "Trail of Dolo 650 batch OLD77" }));
+  const panel = await screen.findByRole("dialog", { name: "Trail of Dolo 650 batch OLD77" });
+  await within(panel).findByText(/45 of what was received is opening stock: no bill supports it/);
+  within(panel).getByText(/No bill line is recorded for this batch \(opening stock\)/);
+});
+
 test("distributor offers show the latest net cost and the history on click", async () => {
   server({ "ledger.getOfferHistory": [{
     distributor: "Kamal Medico", productId: "dolo", brand: "Dolo 650", productCode: "123",

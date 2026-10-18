@@ -785,6 +785,7 @@ input[type="number"] { border: 1px solid var(--line-2); border-radius: 0.5rem; p
 .names__form { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.5rem; align-items: end; }
 .names__form label { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.7rem; color: var(--ink-2); }
 .names__acts { display: flex; gap: 0.5rem; }
+.trail__opening { color: var(--ink-2); font-style: italic; }
 .trail__risk { border: 1px solid var(--amber); background: var(--amber-weak); border-radius: 10px; padding: 0.5rem 0.7rem; font-size: 0.78rem; margin-bottom: 0.6rem; }
 .trail__risk ul { margin: 0.3rem 0; padding-left: 1.1rem; }
 .trail__row { display: flex; gap: 0.4rem; }

@@ -247,15 +247,20 @@ def _row(session: Session, product: ProductRow | None, moves: list[MovementRow])
     bills: dict[str, dict] = {}
     for m in received:
         b = bills.setdefault(m.ref_id or m.batch_id, {"invoiceId": m.ref_id, "distributor": m.party,
-                                                      "invoiceNo": m.doc, "qty": 0, "packs": 0, "at": m.at})
+                                                      "invoiceNo": m.doc, "qty": 0, "packs": 0, "at": m.at,
+                                                      "opening": not m.ref_id})
         b["qty"] += m.qty
         b["packs"] += m.packs
+    opening = sum(m.qty for m in received if not m.ref_id)
     cost = _cost(session, received, first.product_id)
     return {
         "productId": first.product_id, "brand": product.brand if product else "", "batchKey": first.batch_key,
         "batchNo": first.batch_no, "packSize": pack,
         "exp": min((l.exp for l in lot_rows), default=""), "mrp": max((l.mrp for l in lot_rows), default=0),
         "received": got, "sold": sold, "adjusted": adjusted, "withdrawn": withdrawn, "onHand": on_hand,
+        # stock that came in with no bill behind it (it was on the shelf before the shop began to keep bills here):
+        # it is counted, and said to be opening stock, rather than passed off as something a bill supports
+        "openingUnits": opening, "hasBill": opening < got,
         "strips": on_hand // pack if on_hand > 0 else 0, "looseUnits": on_hand % pack if on_hand > 0 else 0,
         "needsCount": on_hand < 0, "holdingOnHand": held, "agreesWithShelf": held == on_hand,
         "lots": lots, "bills": sorted(bills.values(), key=lambda b: b["at"]),
@@ -275,8 +280,8 @@ def _grouped(session: Session, product_id: str | None) -> dict[tuple[str, str], 
 
 
 class GetBatchLedgerQuery:
-    """`ledger.getBatchLedger {productId?, onlyOnHand?}` - one row per product and batch,
-    pooled across distributors."""
+    """`ledger.getBatchLedger {productId?, onlyOnHand?, openingOnly?}` - one row per product and batch,
+    pooled across distributors. ``openingOnly`` lists just the batches that hold stock no bill supports."""
     name = "ledger.getBatchLedger"
 
     def read(self, params: dict, session: Session) -> list[dict]:
@@ -286,6 +291,8 @@ class GetBatchLedgerQuery:
         rows = [_row(session, products.get(pid), moves) for (pid, _), moves in groups.items()]
         if params.get("onlyOnHand"):
             rows = [r for r in rows if r["onHand"] != 0]
+        if params.get("openingOnly"):
+            rows = [r for r in rows if r["openingUnits"] > 0]
         return sorted(rows, key=lambda r: (r["brand"].lower(), r["exp"], r["batchKey"]))
 
 

@@ -247,6 +247,53 @@ def test_a_distributor_known_only_from_an_imported_bill_is_still_offered(contain
     assert [(r["distributor"], r["billNetPerStrip"]) for r in rows] == [("Imported Only", 5000)]
 
 
+def _rebuild_all(container):  # noqa: ANN001
+    """Refold every read model from the events, the way a shop upgrading to this version has it done for it."""
+    from sqlalchemy import false, text, update
+    from rxpharma.kernel.projection import CheckpointRow
+    with container["db"].begin() as s:
+        s.execute(update(CheckpointRow).where(false()).values(version=CheckpointRow.version))
+        s.execute(text("PRAGMA defer_foreign_keys = ON"))
+        for p in container["projections"].projectors:
+            container["projections"].rebuild(s, p)
+
+
+def test_stock_with_no_bill_behind_it_is_marked_as_opening_stock_and_counted(container):
+    """Stock that was on the shelf before bills were kept here is not passed off as something a bill supports."""
+    from rxpharma.kernel.event_store import NewEvent
+    cb, qb, db, es, projections = (container[k] for k in ("command_bus", "query_bus", "db", "event_store", "projections"))
+    _catalogue(cb)
+    _bill(cb, "a", "Kamal Medico", billed=2, free=0, received=2, taxable=4000, batch_no="AB-123")
+    with db.begin() as s:                              # a lot with no invoice: it was simply on the shelf
+        es.append(s, [NewEvent("batchlot", "lot-opening", "BatchLotReceived", {
+            "batchId": "lot-opening", "productId": MED, "batchNo": "OLD-77", "mfg": "", "exp": EXP, "mrp": 11651, "qty": 45})],
+            correlation="ldg-open")
+        es.append(s, [NewEvent("batchlot", "lot-opening", "BatchMarkedSaleable", {"batchId": "lot-opening", "locationId": None})],
+                  correlation="ldg-open-sale")
+    _rebuild_all(container)
+    rows = {r["batchKey"]: r for r in _ledger(qb)}
+    opening, billed = rows["OLD77"], rows["AB123"]
+    assert (opening["openingUnits"], opening["hasBill"], opening["onHand"]) == (45, False, 45)
+    assert [b["opening"] for b in opening["bills"]] == [True] and opening["bills"][0]["distributor"] == ""
+    assert (billed["openingUnits"], billed["hasBill"]) == (0, True)
+    assert [r["batchKey"] for r in _ledger(qb, openingOnly=True)] == ["OLD77"]
+    _sell(cb, "o", 5)                                  # selling from it works as ever; the arithmetic still holds
+    assert {r["batchKey"]: r["agreesWithShelf"] for r in _ledger(qb)} == {"OLD77": True, "AB123": True}
+
+
+def test_a_batch_part_billed_and_part_opening_says_how_much_is_which(container):
+    from rxpharma.kernel.event_store import NewEvent
+    cb, qb, db, es, projections = (container[k] for k in ("command_bus", "query_bus", "db", "event_store", "projections"))
+    _catalogue(cb)
+    _bill(cb, "a", "Kamal Medico", billed=2, free=0, received=2, taxable=4000, batch_no="AB-123")        # 30 tablets, billed
+    with db.begin() as s:
+        es.append(s, [NewEvent("batchlot", "lot-open2", "BatchLotReceived", {
+            "batchId": "lot-open2", "productId": MED, "batchNo": "ab123", "mfg": "", "exp": EXP, "mrp": 11651, "qty": 10})], correlation="ldg-open2")
+    _rebuild_all(container)
+    [row] = _ledger(qb)
+    assert (row["received"], row["openingUnits"], row["hasBill"]) == (40, 10, True)
+
+
 def test_names_seen_on_bills_but_not_in_the_catalogue_are_listed(container):
     cb, qb = container["command_bus"], container["query_bus"]
     _catalogue(cb)

@@ -205,13 +205,15 @@ export type VoiceSummary = {
 };
 export type VoiceMetrics = VoiceSummary & { byLanguage: Record<string, VoiceSummary>; mostCorrected: { heard: string; times: number }[] };
 
-export type LedgerBill = { invoiceId: string; distributor: string; invoiceNo: string; qty: number; packs: number; at: string };
+export type LedgerBill = { invoiceId: string; distributor: string; invoiceNo: string; qty: number; packs: number; at: string; opening?: boolean };
 
 // ledger.getBatchLedger: one row per product and batch, pooled across distributors.
 export type LedgerRow = {
   productId: string; brand: string; batchKey: string; batchNo: string; packSize: number; exp: string; mrp: number;
   received: number; sold: number; adjusted: number; withdrawn: number; onHand: number; strips: number; looseUnits: number;
   needsCount: boolean; holdingOnHand: number; agreesWithShelf: boolean; bills: LedgerBill[];
+  openingUnits?: number;           // stock with no bill behind it: it was on the shelf before bills were kept here
+  hasBill?: boolean;               // some of the batch is supported by a bill
   costPerPack: number | null; costBasis: string; costPerUnit: number | null;
 };
 

@@ -17,7 +17,7 @@
 | ADR | Title | Status | Group |
 |---|---|---|---|
 | **001** | Local‑first & offline‑first; the premises device is the system of record | Accepted | Platform |
-| **002** | Tauri 2 desktop shell (Rust core + web UI) | Accepted | Platform |
+| **002** | Tauri 2 desktop shell (Rust core + web UI) | Superseded by ADR‑031 | Platform |
 | **003** | Pure, deterministic Rust domain core, isolated from UI and I/O | Accepted | Platform |
 | **004** | Typed vanilla component kit (frozen design system) over an SPA framework | Accepted | Platform |
 | **005** | SQLite (WAL) as the single embedded datastore | Accepted | Data |
@@ -32,17 +32,23 @@
 | **014** | Conflict resolution: single‑writer + union/fold merge; LWW only for trivial fields | Accepted | Distribution |
 | **015** | Hardware Abstraction Layer via ports & adapters | Accepted | Integration |
 | **016** | Human‑in‑the‑loop at every safety boundary (propose, never dispose) | Accepted | Integration |
-| **017** | Offline OCR with a human‑verify gate for invoice ingestion | Accepted | Integration |
-| **018** | Barcode via HID keyboard‑wedge + camera decode; loose/cut identity flagged, never guessed | Accepted | Integration |
+| **017** | Offline OCR with a human‑verify gate for invoice ingestion | Accepted · scanned‑PDF reading only is retained (ADR‑026) | Integration |
+| **018** | Barcode via HID keyboard‑wedge + camera decode; loose/cut identity flagged, never guessed | Accepted · camera decode superseded (ADR‑026) | Integration |
 | **019** | WhatsApp Cloud API courier — opt‑in, offline‑queued, no‑phone honest | Accepted | Integration |
 | **020** | Payment capture: record‑and‑reconcile, no payment‑gateway integration in v1 | Accepted | Integration |
 | **021** | Future robot‑arm as a no‑op HAL port consuming `BatchPickRequested` | Accepted | Integration |
 | **022** | Security: Tauri capability model, at‑rest encryption, accountable‑pharmacist identity | Accepted | Security |
 | **023** | Backup & integrity: encrypted local snapshots + per‑event checksums + loud failure | Accepted | Security |
 | **024** | One shop server for every PC and phone in the shop; real‑time clients on the shop network | Accepted | Distribution |
-| **025** | Phones are paired scanners that read strips on the device; the server only matches and records | Accepted | Integration |
+| **025** | Phones are paired scanners that read strips on the device; the server only matches and records | Superseded by ADR‑026 (pairing and per‑device attribution are kept; strip reading is removed) | Integration |
+| **026** | Receiving is driven by the distributor's bill; no camera, no strip reading | Accepted | Integration |
+| **027** | Provisional stock: unchecked bill lines are sellable and corrected by compensating events | Accepted | Data |
+| **028** | Nothing is enforced at the counter; the app shows evidence and records the pharmacist's choice | Accepted | Integration |
+| **029** | Voice is assistive: push‑to‑talk, a parsed preview, never an automatic commit | Accepted | Integration |
+| **030** | One pooled batch ledger across distributors, with weighted‑average cost from net taxable value | Accepted | Data |
+| **031** | Windows 10+ desktop shell on Electron with a bundled Python, installed per user | Accepted | Platform |
 
-*ADR‑001 to ADR‑023 Accepted · 2026‑07‑23. ADR‑024 and ADR‑025 Accepted · 2026‑10‑08.*
+*ADR‑001 to ADR‑023 Accepted · 2026‑07‑23. ADR‑024 and ADR‑025 Accepted · 2026‑10‑08. ADR‑026 to ADR‑031 Accepted · 2026‑10‑18.*
 
 ---
 
@@ -418,8 +424,92 @@
 - **Risks.** Accuracy varies by phone model — tracked per device in trials; a weak phone can be set so that every reading needs review.
 - **Future Reconsideration Criteria.** If phones cannot match the PC reader's accuracy on real strips, or a dedicated scanner device proves better, revisit via a superseding ADR — the human‑confirm gate stays.
 
+## ADR‑026 · Receiving is driven by the distributor's bill; no camera, no strip reading
+**Status:** Accepted · 2026‑10‑18. **Supersedes:** ADR‑025; the camera decode of ADR‑018; the strip‑reading part of ADR‑017. **Drivers:** D1, D2, D14, D17 (the voice rebuild plan); 2 GB shop PCs; ADR‑016. **Related:** 017, 024, 027.
+
+- **Context.** Strip reading by camera and OCR cost ~0.6 GB and a separate worker process on every PC and phone, and still needed a person to confirm every line. Every consignment arrives with a paper or electronic bill that already lists product, batch, expiry, quantity, rate and MRP.
+- **Problem.** What is the expected list when goods arrive, and how is the goods‑in check made cheap and still honest?
+- **Constraints.** Offline. 2–4 GB PCs. A person checks the goods against the bill. Distributors use different billing software (120+ locally), so no per‑distributor adapters.
+- **Options Considered.** (a) **Keep the camera and OCR reading of strips** — rejected: the cost and reader parity (ADR‑025) for a result a bill already gives. (b) **Per‑distributor bill adapters** — rejected: cannot be collected for thousands of distributors. (c) **Import the bill (CSV, XLS, PDF text layer) with a generic column mapper, and have the pharmacist check the goods against it by eye** — chosen.
+- **Decision.** The bill is the expected list. Import reads it by header synonyms and by content, flags a guessed mapping for confirmation and saves a confirmed mapping per distributor. The pharmacist verifies by eye ("check all as billed", then edit any line that differs), records Accept, Amend, Return or Hold on any discrepancy, and marks the bill Verified. The verify gate of ADR‑017 stays; the only reading that remains is OCR of a scanned (image‑only) PDF bill, an optional install. The camera, mat, strip and trial code is removed; old events stay replayable. Pairing and per‑device attribution from ADR‑025 are kept: a phone's only job is attaching a prescription photo.
+- **Rationale.** The bill carries more than a strip does (free packs, GST, net taxable value), and checking against it is a glance, not a scan.
+- **Consequences.** A bill that does not arrive as data needs typing; an unknown layout is mapped once. No OCR packages in the default install.
+- **Tradeoffs.** Goods without a bill are not expected (D2: they do not occur).
+- **Risks.** A distributor's export in an unseen layout needs one confirmation before it imports cleanly; a wrong confirmation is shown in the preview before anything is bound.
+- **Future Reconsideration Criteria.** A structured e‑invoice feed would replace the column mapper, not the verify gate.
+
+## ADR‑027 · Provisional stock: unchecked bill lines are sellable and corrected by compensating events
+**Status:** Accepted · 2026‑10‑18. **Drivers:** D8, D10; the counter must not wait for receiving. **Related:** 007, 016, 026. **Reverses** the "never provisional stock" consequence recorded in ADR‑025.
+
+- **Context.** Goods are on the shelf before the pharmacist has checked every line of the bill.
+- **Problem.** May an unchecked line be sold, and what happens to those sales when the check disagrees with the bill?
+- **Constraints.** Stock truth is never rewritten (ADR‑007). Nothing at the counter is blocked (ADR‑028).
+- **Options Considered.** (a) **Hold unchecked goods back until verified** — rejected: stops selling goods that are physically there. (b) **Sell from the bill's batch and fix later** — chosen.
+- **Decision.** Each sellable bill line becomes a provisional lot tagged unverified, offered in the batch picker. A sale is recorded against the printed batch at once. Checking the line unchanged confirms the lot and the sales stand. If another batch arrived, the sales are re‑pointed to it by a compensating event; if nothing arrived the sale stands and the shelf is flagged for a count. A printed bill from an unverified line says so, without blocking. Sales from goods later returned or held are listed, and no action is taken for the pharmacist.
+- **Rationale.** The shop sells what is on the shelf; the ledger corrects itself on the record, the way ADR‑007 says corrections are made.
+- **Consequences.** Recall must find the customer sold the printed batch when the real batch differs (done by provenance following the re‑point). A list of unverified lines is kept and the pharmacist is asked to review it when everything else is verified.
+- **Tradeoffs.** For a while a customer's bill may name a batch the goods turn out not to be.
+- **Risks.** A bill never verified leaves its lines provisional; the review list is the control.
+- **Future Reconsideration Criteria.** If bills are not being verified in practice, add an age limit, not a block.
+
+## ADR‑028 · Nothing is enforced at the counter; the app shows evidence and records the pharmacist's choice
+**Status:** Accepted · 2026‑10‑18. **Drivers:** D3, D4, D5, D6. **Related:** 016, 027.
+
+- **Context.** The pharmacist, not the software, answers for what is sold, returned and kept. A rule that blocks a sale the pharmacist knows is right is bypassed or the app is abandoned.
+- **Problem.** Where does the app stop and the pharmacist begin?
+- **Constraints.** The register, prescription and recall obligations still have to be met and recorded.
+- **Options Considered.** (a) **Enforce FEFO, quantity limits and prescription quantity** — rejected: wrong in loose‑tablet and split‑batch practice. (b) **Show the evidence and record the choice** — chosen.
+- **Decision.** FEFO is only a default order. A sale may exceed a batch's recorded quantity (the batch is flagged for a count) or a prescription's prescribed quantity (said plainly, with the bills already filled). Discrepancies are Accept, Amend, Return or Hold, recorded as the pharmacist chose. A sale return shows our bill, this customer's history and whether the batch was ever received here, and decides nothing. Reservations for a customer's order and recall notices are notes and lists, not locks. The mandatory H1 register fields (patient, prescriber) remain.
+- **Rationale.** Evidence changes behaviour without taking the decision away; refusals do not survive a busy counter.
+- **Consequences.** Every view must say what it knows and leave the action to the person; reports flag, never block.
+- **Tradeoffs.** A mistake the software could have stopped can be made.
+- **Risks.** Flags ignored. Mitigated by lists that stay visible until cleared (unreached recall buyers, unverified lines).
+- **Future Reconsideration Criteria.** A regulator's rule that must be enforced (not only recorded) is a superseding ADR for that rule alone.
+
+## ADR‑029 · Voice is assistive: push‑to‑talk, a parsed preview, never an automatic commit
+**Status:** Accepted · 2026‑10‑18 (the speech engine is not yet chosen; see below). **Drivers:** D12; R3 (a speech engine can be wrong with confidence). **Related:** 016, 028.
+
+- **Context.** Hindi and Marathi mostly, Hinglish rarely; a phone and a headset under ₹500; 2–4 GB PCs; look‑alike medicine names.
+- **Problem.** How does speech reach the counter and ordering without a wrong medicine being committed?
+- **Constraints.** No automatic commit; offline behaviour must degrade to typing; the engine must fit the PC.
+- **Options Considered.** (a) **Speech commits what it hears** — rejected: wrong‑product risk. (b) **Speech fills the typed request line and shows what was understood** — chosen.
+- **Decision.** Hold to talk (button, F9 or the headset play/pause key while the window has focus). The transcript goes through the same interpreter as typing (`inventory.interpretSpoken`, with Hindi and Marathi numbers and Devanagari), and is shown as "heard → understood" with the plan (quantity, batch). A spoken line is added only on confirmation; a name that is only close needs an explicit "Yes, this one". A batch is named by its last characters, MRP or expiry; several fits are offered, never guessed. Each decision (added, cancelled, another chosen, not found) is recorded without audio, so the correction rate is measured live and by replaying recorded transcripts (`voice_replay`). The shell grants the microphone to the app's own page only.
+- **Rationale.** The cost of a wrong spoken add is a customer; the cost of one extra tap is a second.
+- **Consequences.** The engine is a swappable input. Electron exposes the browser speech API but normally cannot use it, so the installed app may have no engine until one is chosen: typing stays complete and the mic hides itself after the engine reports it cannot work.
+- **Tradeoffs.** One confirmation per spoken line.
+- **Risks.** Hindi and Marathi spellings are a starting set not yet checked against recordings.
+- **Future Reconsideration Criteria.** Choose the engine by running 50 recorded utterances per candidate (phone keyboard microphone, Windows voice typing, a small offline engine) through the replay harness: wrong‑committed near zero, useful rate highest, memory within the 2 GB budget. Record the choice in a superseding ADR.
+
+## ADR‑030 · One pooled batch ledger across distributors, with weighted‑average cost from net taxable value
+**Status:** Accepted · 2026‑10‑18. **Drivers:** D2, D9, D18; evidence for returns, recalls and inspections. **Related:** 006, 007, 026.
+
+- **Context.** The same batch can arrive from several distributors on several bills, and each bill has its own free packs, GST and cash discount. Goods never arrive without a bill.
+- **Problem.** What is the single source for "received, sold, on hand" and for cost?
+- **Constraints.** Rebuildable from events; a shop with history must not lose it.
+- **Options Considered.** (a) **A ledger per distributor** — rejected: the shelf does not separate them. (b) **Pooled by product and batch (letters and digits only)** — chosen.
+- **Decision.** A read‑side ledger (own tables only) pools movements per product and batch: received (every bill), sold, adjusted, withdrawn, with the supporting bill lines, and a check that it agrees with the shelf record. Stock with no bill behind it is marked opening stock. Cost per batch is the weighted average of net taxable value per pack (billed plus free), recalculated when a bill is amended, falling back to the listed rate and saying so. Per distributor and product, every bill's listed rate, MRP, free packs and net cost per pack is kept (offer history), and ordering reads it. The ledger fills itself once from the shop's existing history.
+- **Rationale.** One place where the arithmetic can be checked by eye, and a cost that reflects what was really paid.
+- **Consequences.** The same batch received twice is two stock lots but one row in the ledger and one entry in the batch picker; a quantity draws from the earliest‑expiring lot and spills into the next. A recall takes every lot of the batch number.
+- **Tradeoffs.** Batch numbers are assumed unique per product.
+- **Risks.** Two real batches that normalise to the same key; shown as one, noticed at the count.
+- **Future Reconsideration Criteria.** Per‑lot costing if a shop needs it, as a view, not a change of the ledger.
+
+## ADR‑031 · Windows 10+ desktop shell on Electron with a bundled Python, installed per user
+**Status:** Accepted · 2026‑10‑18. **Supersedes:** ADR‑002. **Drivers:** D11 (superseded by D16), D12, D16. **Related:** 001, 011, 026.
+
+- **Context.** The shell that was built is Electron, not Tauri; the backend is Python 3.12. Shop PCs are Windows, 2–4 GB, and the pharmacist must never install Python, pick a version or edit environment variables. Electron 22 is the last release for Windows 8.1 but no longer receives security fixes.
+- **Problem.** Which platform floor, and how is the backend delivered?
+- **Constraints.** No administrator password for the pharmacist; data must survive an upgrade and an uninstall.
+- **Options Considered.** (a) **Keep Windows 8.1 on Electron 22** — rejected: unmaintained runtime. (b) **Windows 10+ on current Electron, Python installed by the shop** — rejected: the pharmacist would install Python. (c) **Windows 10+ on current Electron with the Python the app ships** — chosen.
+- **Decision.** Electron 43, Windows 10 and newer. The installer ships an embeddable Python 3.12 (checksum pinned) with the backend's packages already installed, the backend, and the built UI; the shell prefers that Python and ignores anything the pharmacist installed. It is a per‑user NSIS installer (no administrator), and the shop's data lives in the user's profile, not the install folder. Optional OCR is not in the default install.
+- **Rationale.** A single installer that runs with no prerequisites and a runtime that is still patched.
+- **Consequences.** The installer is about 130 MB. It must be rebuilt to take a Python or Electron security release. It is unsigned until a code‑signing certificate is bought, so Windows SmartScreen will warn on first run.
+- **Tradeoffs.** Windows 8.1 and 32‑bit machines are out (a 32‑bit build is possible with `--arch win32`; Electron 43 is the last release that has one).
+- **Risks.** An unseen antivirus quarantining the embedded Python.
+- **Future Reconsideration Criteria.** A code‑signing certificate; or a move to a single frozen executable if the embedded Python becomes a support burden.
+
 ---
 
 ## Closing note
 
-These 25 decisions are the **irreversible walls** of RxPharma. Everything else — screens, rules, workflows, terminology — is either frozen product (which ADRs must never contradict) or reversible implementation detail (which needs no ADR). When reality resists one of these walls, the response is a **new, superseding ADR** that preserves the frozen product and the North Star (Law I integrity‑first, Law II human‑last‑checkpoint, Law IV reconciliation‑not‑storage, and offline‑first). This register is append‑only, exactly like the system it describes.
+These 31 decisions are the **irreversible walls** of RxPharma. Everything else — screens, rules, workflows, terminology — is either frozen product (which ADRs must never contradict) or reversible implementation detail (which needs no ADR). When reality resists one of these walls, the response is a **new, superseding ADR** that preserves the frozen product and the North Star (Law I integrity‑first, Law II human‑last‑checkpoint, Law IV reconciliation‑not‑storage, and offline‑first). This register is append‑only, exactly like the system it describes.

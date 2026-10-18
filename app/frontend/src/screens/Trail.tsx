@@ -96,7 +96,10 @@ function Batches() {
             {shown.map((r) => (
               <tr key={r.productId + r.batchKey}>
                 <td><button className="trail__link" onClick={() => setOpen(r)} aria-label={`Trail of ${r.brand} batch ${r.batchNo}`}>{r.brand || r.productId}</button></td>
-                <td>{r.batchNo}</td>
+                <td>{r.batchNo}{!!r.openingUnits && (
+                  <small className="trail__opening" title="No bill supports this stock: it was on the shelf before bills were kept here">
+                    {" "}{r.hasBill ? `\u00b7 includes ${r.openingUnits} opening` : "\u00b7 opening stock"}
+                  </small>)}</td>
                 <td>{r.exp || "\u2014"}</td>
                 <td className="r">{r.packSize > 1 ? `${r.strips} strips + ${r.looseUnits}` : r.onHand}</td>
                 <td className="r">{r.costPerPack === null ? "\u2014" : money(r.costPerPack)}{r.costBasis === "rate" && <small> listed</small>}</td>
@@ -126,6 +129,7 @@ function Evidence({ row, onClose }: { row: LedgerRow; onClose: () => void }) {
           <p className="trail__sum">
             Received {data.received}, sold {data.sold}, adjusted {data.adjusted}, withdrawn {data.withdrawn}
             {" "}= <b>{data.onHand}</b> in stock{data.agreesWithShelf ? "" : ` (the shelf record says ${data.holdingOnHand})`}.
+            {!!data.openingUnits && ` ${data.openingUnits} of what was received is opening stock: no bill supports it.`}
           </p>
           <h4>Bought on</h4>
           <table className="trail__table">
