@@ -25,6 +25,7 @@ from ...kernel.db import Base
 from ...kernel.event_store import EventRow
 from ...kernel.names import batch_key, party_key
 from ..inventory.projectors import BatchLotRow, HoldingRow, ProductRow
+from . import catalogue  # noqa: E402,F401  (defines the ldg_name_aliases table: it must exist before the database is created)
 
 RECEIVED, SOLD, ADJUSTED, WITHDRAWN = "received", "sold", "adjusted", "withdrawn"
 
