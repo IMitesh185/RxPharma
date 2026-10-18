@@ -82,6 +82,17 @@ test("a name that is only close needs an explicit Yes, and Enter does not take i
   assert.equal(chosen.length, 1);
 });
 
+test("words the pharmacist already confirmed are previewed as before, with a plain Add and no 'is this the one' question", async () => {
+  const learned = { ...result(0.92), candidates: [{ ...candidate(0.92), learned: true }] };
+  const chosen = setup(learned);
+  await talk();
+  await screen.findByText(/As you chose before/);
+  assert.equal(screen.queryByText(/Not an exact name/), null);
+  assert.equal(chosen.length, 0);                              // still previewed: nothing is added by itself
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  assert.equal(chosen.length, 1);
+});
+
 test("Cancel drops what was heard and adds nothing", async () => {
   const chosen = setup(result(1));
   await talk();

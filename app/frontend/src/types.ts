@@ -343,6 +343,8 @@ export type SpokenCandidate = {
   batches: HeldBatch[];
   batchChoice: "none" | "single" | "choose";
   plan: SpokenPlan;
+  /** The pharmacist already confirmed this medicine for these very words. */
+  learned?: boolean;
 };
 
 export type SpokenResult = {

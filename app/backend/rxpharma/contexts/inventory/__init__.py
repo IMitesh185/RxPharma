@@ -7,6 +7,7 @@ from . import recall as recall  # noqa: F401  (registers inv_recalls / inv_recal
 from . import returns as returns  # noqa: F401  (registers inv_returns)
 from . import projectors as projectors  # noqa: F401  (registers inv_* tables)
 from . import handlers as handlers  # noqa: F401
+from . import heard_names as heard_names  # noqa: F401  (registers inv_heard_names; before the database is created)
 
 
 def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
@@ -36,6 +37,7 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
         PlaceHandler,
         ResolveProductQuery,
     )
+    from .heard_names import HeardNameProjector
     from .projectors import BatchLotProjector, CatalogueProjector, HoldingProjector
     from .spoken import InterpretSpokenQuery, MatchSpokenBatchQuery
     from .recall import (
@@ -75,5 +77,5 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
               GetReturnsQuery()):
         query_bus.register(q)
     for p in (CatalogueProjector(), BatchLotProjector(), HoldingProjector(),
-              ColdChainProjector(), RecallProjector(), ReturnProjector()):
+              ColdChainProjector(), RecallProjector(), ReturnProjector(), HeardNameProjector()):
         projections.register(p)

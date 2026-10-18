@@ -21,7 +21,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .identity import brand_root, pack_known, score_match, strengths, strips_per_box
+from . import name_index
 from .indic import NUMBER_WORDS, fold_hundreds, has_devanagari, to_latin_tokens
+from .name_index import phonetic, skeleton
 from .projectors import BatchLotRow, HoldingRow, ProductRow
 
 # ---- words -> numbers -----------------------------------------------------------------------
@@ -174,18 +176,6 @@ def parse_request(text: str) -> Request:
 
 # ---- matching to the catalogue ---------------------------------------------------------------
 
-_PHONETIC = (("ph", "f"), ("ck", "k"), ("ee", "i"), ("oo", "u"), ("ou", "u"), ("ai", "e"), ("ay", "e"),
-             ("th", "t"), ("sh", "s"), ("kh", "k"), ("gh", "g"), ("dh", "d"), ("bh", "b"))
-
-
-def _phonetic(s: str) -> str:
-    s = re.sub(r"[^a-z]", "", s.lower())
-    for a, b in _PHONETIC:
-        s = s.replace(a, b)
-    s = s.translate(str.maketrans("qwzyc", "kvsik"))
-    return re.sub(r"(.)\1+", r"\1", s)
-
-
 def _score(query: str, p) -> float:  # noqa: ANN001
     """0..1. 0.9+ only for the exact brand; fuzzy and phonetic neighbours stay below 0.8, so a
     mis-heard name is a suggestion and can never add itself."""
@@ -196,7 +186,10 @@ def _score(query: str, p) -> float:  # noqa: ANN001
     if len(qroot) < 3 or not broot:
         return 0.0
     ratio = max(SequenceMatcher(None, qroot, broot).ratio(),
-                SequenceMatcher(None, _phonetic(qroot), _phonetic(broot)).ratio())
+                SequenceMatcher(None, phonetic(qroot), phonetic(broot)).ratio())
+    qk, bk = skeleton(qroot), skeleton(broot)
+    if len(qk) >= 3 and len(bk) >= 3:                              # same consonants, vowels differ ("डायटर" for Dytor)
+        ratio = max(ratio, SequenceMatcher(None, qk, bk).ratio() * 0.88)
     if len(qroot) >= 4 and broot.startswith(qroot):
         ratio = max(ratio, 0.85)                                   # a brand clipped short
     if ratio < 0.72:
@@ -327,20 +320,33 @@ class InterpretSpokenQuery:
         req = parse_request(text)
         if not req.name:
             return empty
-        products = list(session.execute(select(ProductRow)).scalars())
+        index = name_index.get_index(session)
 
-        ranked = _rank(req.name, products)
+        def shortlist(name: str) -> list:
+            return index.products if index.size <= name_index.SCORE_ALL_UP_TO else index.candidates(name)
+
+        name_read = req.name
+        ranked = _rank(name_read, shortlist(name_read))
         qty = req.qty
         segments = req.segments
         if req.maybe_qty is not None:
             # "dolo 650" -- the 650 is a strength; "dolo 2" -- the 2 is how many. Whichever
             # reading names a stocked medicine better wins; a tie goes to the quantity.
-            without = _rank(re.sub(rf"\b{req.maybe_qty}\b\s*$", "", req.name).strip(), products)
+            name_less = re.sub(rf"\b{req.maybe_qty}\b\s*$", "", req.name).strip()
+            without = _rank(name_less, shortlist(name_less))
             kept_top = ranked[0][0] if ranked else 0.0
             dropped_top = without[0][0] if without else 0.0
             if dropped_top > 0 and kept_top < dropped_top + 0.05:
-                ranked, qty = without, req.maybe_qty
+                ranked, qty, name_read = without, req.maybe_qty, name_less
                 segments = [Segment(qty=qty)]
+        from .heard_names import learned_product_id          # lazily: it reads this module's parser
+        learned_id = learned_product_id(session, name_read)
+        if learned_id:
+            # What the pharmacist confirmed for these very words before: shown as a sure match, still previewed
+            known = index.get(learned_id)
+            if known is not None:
+                ranked = sorted([(s, p) for s, p in ranked if p.product_id != learned_id] + [(0.92, known)],
+                                key=lambda sp: (-sp[0], sp[1].product_id))
         if not ranked:
             return {**empty, "qty": qty, "unit": req.unit}
 
@@ -356,6 +362,7 @@ class InterpretSpokenQuery:
                 "inStock": bool(bl), "batches": bl,
                 "batchChoice": "none" if not bl else "single" if len(bl) == 1 else "choose",
                 "plan": plan_lines(segments, p.pack_size, strips_per_box(p.form, p.pack), bl),
+                "learned": p.product_id == learned_id,
             })
         second = candidates[1]["score"] if len(candidates) > 1 else 0.0
         if candidates[0]["score"] >= 0.9 and candidates[0]["score"] - second >= 0.1:

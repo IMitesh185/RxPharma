@@ -75,7 +75,7 @@ export function RequestLine({ disabled, onChoose, onMessage }: {
       setPreview(null);
       if (spoken.current) {
         spoken.current.suggestedId = result.candidates[0]?.productId ?? "";
-        spoken.current.close = result.decision === "add" && result.candidates[0].score < EXACT;
+        spoken.current.close = result.decision === "add" && result.candidates[0].score < EXACT && !result.candidates[0].learned;
       }
       if (result.decision === "add") {
         if (isSpoken) setPreview({ result, candidate: result.candidates[0] });
@@ -103,7 +103,7 @@ export function RequestLine({ disabled, onChoose, onMessage }: {
     return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
   }, [speech.supported, speech.start, speech.stop, disabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const close = preview ? preview.candidate.score < EXACT : false;
+  const close = preview ? preview.candidate.score < EXACT && !preview.candidate.learned : false;
 
   return (
     <div className="billing__request">
@@ -141,6 +141,7 @@ export function RequestLine({ disabled, onChoose, onMessage }: {
             <b>{preview.candidate.brand}</b> {preview.candidate.strength} &middot; {describePlan(preview.candidate)}
             {preview.candidate.schedule === "h1" && <> &middot; <b>H1 - needs patient and prescriber</b></>}
           </div>
+          {preview.candidate.learned && <div className="billing__heardnote">As you chose before for these words.</div>}
           {close && <div className="billing__heardwarn">Not an exact name &mdash; is this the one you meant?</div>}
           <div className="billing__heardacts">
             <button type="button" className="btn btn--sm btn--primary" onClick={() => choose(preview.candidate, preview.result)}>
