@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { prescriptionPhotoUrl, runQuery, type Rejection } from "../ipc";
 import { describeRxItem } from "../components/PrescriptionPanel";
+import { NamesToConfirm } from "../components/NamesToConfirm";
 import type {
-  LedgerEvidence, LedgerRow, OfferHistoryRow, PrescriptionView, ProvisionalView, RxLedgerEntry, SaleReturnEvidence, SalesAtRiskView, UnmatchedName, VoiceMetrics,
+  LedgerEvidence, LedgerRow, OfferHistoryRow, PrescriptionView, ProvisionalView, RxLedgerEntry, SaleReturnEvidence, SalesAtRiskView, VoiceMetrics,
 } from "../types";
 
 const money = (paise: number) => "\u20b9" + (paise / 100).toFixed(2);
@@ -205,25 +206,7 @@ function Offers() {
 }
 
 function Names() {
-  const [rows, error, loaded] = useQuery<UnmatchedName[]>("ledger.getUnmatchedNames", {}, []);
-  return (
-    <div>
-      <p className="trail__note">Medicines named on bills that are not in your list yet. Add them when you check the bill; this is the list of what is still missing.</p>
-      {error && <div className="trail__err" role="alert">{error}</div>}
-      {loaded && !error && rows.length === 0 && <div className="trail__empty">Every medicine on your bills is in your list.</div>}
-      {rows.length > 0 && (
-        <table className="trail__table">
-          <thead><tr><th>Name on the bill</th><th>Distributor</th><th>Maker</th><th className="r">MRP</th><th className="r">Bills</th><th>Last seen</th></tr></thead>
-          <tbody>{rows.map((r) => (
-            <tr key={r.distributor + r.name}>
-              <td>{r.name}</td><td>{r.distributor}</td><td>{r.mfr || "\u2014"}</td>
-              <td className="r">{money(r.lastMrp)}</td><td className="r">{r.bills}</td><td>{r.lastSeen}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-      )}
-    </div>
-  );
+  return <NamesToConfirm />;
 }
 
 function Prescriptions() {

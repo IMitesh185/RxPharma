@@ -777,6 +777,14 @@ input[type="number"] { border: 1px solid var(--line-2); border-radius: 0.5rem; p
 .trail__panel h4 { margin: 0.7rem 0 0.2rem; font-size: 0.76rem; }
 .trail__sum { font-size: 0.78rem; margin: 0.4rem 0; }
 .trail__review { border: 1px solid var(--amber); background: var(--amber-weak); border-radius: 10px; padding: 0.5rem 0.7rem; font-size: 0.78rem; }
+.names { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.names__card { border: 1px solid var(--line); border-radius: 10px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.78rem; }
+.names__head { display: flex; flex-direction: column; gap: 0.1rem; }
+.names__head small { color: var(--ink-2); }
+.names__maybe { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; color: var(--ink-2); }
+.names__form { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.5rem; align-items: end; }
+.names__form label { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.7rem; color: var(--ink-2); }
+.names__acts { display: flex; gap: 0.5rem; }
 .trail__risk { border: 1px solid var(--amber); background: var(--amber-weak); border-radius: 10px; padding: 0.5rem 0.7rem; font-size: 0.78rem; margin-bottom: 0.6rem; }
 .trail__risk ul { margin: 0.3rem 0; padding-left: 1.1rem; }
 .trail__row { display: flex; gap: 0.4rem; }

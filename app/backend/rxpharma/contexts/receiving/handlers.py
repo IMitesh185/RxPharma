@@ -66,6 +66,10 @@ def _bind_line(ctx: HandlerContext, ln, distributor: str = "") -> tuple[str, str
         if product:
             return learned["productId"], product.get("brand", "")
     if ln.medName:
+        alias = ctx.query("ledger.resolveName", {"name": ln.medName})     # a spelling the pharmacist has already settled
+        product = ctx.query("inventory.getProduct", {"id": alias["productId"]}) if alias else None
+        if product:
+            return alias["productId"], product.get("brand", "")
         res = ctx.query("inventory.resolveProduct", {"name": ln.medName})
         best = (res or {}).get("best")
         if best:

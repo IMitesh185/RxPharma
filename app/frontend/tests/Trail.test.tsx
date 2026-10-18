@@ -60,6 +60,7 @@ test("names seen on bills but missing from the list are shown", async () => {
   fireEvent.click(screen.getByRole("tab", { name: "New names on bills" }));
   await screen.findByText("NEWMED 10MG");
   screen.getByText("Acme");
+  screen.getByRole("button", { name: "Add NEWMED 10MG as a new medicine" });         // each one is settled right here
 });
 
 test("how spoken requests went is shown per language, with the words most often corrected", async () => {

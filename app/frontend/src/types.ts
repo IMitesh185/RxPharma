@@ -233,9 +233,13 @@ export type OfferHistoryRow = {
   distributor: string; productId: string; brand: string; productCode: string; latest: OfferEntry; entries: OfferEntry[];
 };
 
+export type NameSuggestion = { productId: string; brand: string; strength: string; form: string; score: number };
 export type UnmatchedName = {
   name: string; distributor: string; productCode: string; hsn: string; mfr: string;
   lastRate: number; lastMrp: number; lastSeen: string; bills: number;
+  orders?: number; distributors?: string[]; sources?: string[];
+  draft?: { brand: string; molecule: string; strength: string; form: string; pack: string; schedule: string };
+  suggestions?: NameSuggestion[];
 };
 
 export type SaleReturnEvidence = {

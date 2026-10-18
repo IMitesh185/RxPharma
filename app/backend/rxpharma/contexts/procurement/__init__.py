@@ -277,6 +277,10 @@ class PlaceCustomerOrderHandler:
         data = CustomerOrderInput(**payload)
         med_id = data.medId
         if not med_id and data.medName:
+            alias = ctx.query("ledger.resolveName", {"name": data.medName})
+            if alias:
+                med_id = alias["productId"]
+        if not med_id and data.medName:
             best = (ctx.query("inventory.resolveProduct", {"name": data.medName}) or {}).get("best")
             if best:
                 med_id = best["productId"]
@@ -425,10 +429,15 @@ class ProcCustomerOrderProjector:
     version = 1
 
     def handles(self, event_type: str) -> bool:
-        return event_type in ("CustomerOrderPlaced", "CustomerOrderClosed", "CustomerOrderArrived")
+        return event_type in ("CustomerOrderPlaced", "CustomerOrderClosed", "CustomerOrderArrived", "CustomerOrderMatched")
 
     def apply(self, session: Session, ev: EventRow) -> None:
         p = json.loads(ev.payload)
+        if ev.type == "CustomerOrderMatched":              # the name on the order was settled as a catalogue product
+            row = session.get(ProcCustomerOrderRow, p["orderId"])
+            if row is not None and not row.med_id:
+                row.med_id = p["medId"]
+            return
         if ev.type == "CustomerOrderArrived":
             row = session.get(ProcCustomerOrderRow, p["orderId"])
             if row is not None and row.status in ("open", "ordered", "arrived"):

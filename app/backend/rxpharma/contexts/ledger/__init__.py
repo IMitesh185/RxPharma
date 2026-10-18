@@ -376,19 +376,15 @@ class GetOfferHistoryQuery:
 
 
 class GetUnmatchedNamesQuery:
-    """`ledger.getUnmatchedNames` - names seen on bills that match no catalogue product. These are
-    the candidates for growing the catalogue from real purchases; a person confirms each one."""
+    """`ledger.getUnmatchedNames` - names seen on bills and customers' orders that match no catalogue product and
+    have not been settled yet, each with a draft product and the existing products it looks like. These are the
+    candidates for growing the catalogue from real purchases; a person confirms each one (`catalogue.confirmName`)."""
     name = "ledger.getUnmatchedNames"
 
     def read(self, params: dict, session: Session) -> list[dict]:
-        seen: dict[tuple[str, str], dict] = {}
-        for l in session.execute(select(PurchaseLineRow).where(PurchaseLineRow.med_id == "")
-                                 .order_by(PurchaseLineRow.invoice_date.desc())).scalars():
-            row = seen.setdefault((l.party_key, l.med_name.upper()), {
-                "name": l.med_name, "distributor": l.distributor, "productCode": l.product_code, "hsn": l.hsn,
-                "mfr": l.mfr, "lastRate": l.rate, "lastMrp": l.mrp, "lastSeen": l.invoice_date, "bills": 0})
-            row["bills"] += 1
-        return sorted(seen.values(), key=lambda r: (-r["bills"], r["name"].lower()))
+        from .catalogue import names_to_confirm
+
+        return names_to_confirm(session)
 
 
 class GetSaleReturnEvidenceQuery:
@@ -552,4 +548,11 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001, ARG0
               GetUnmatchedNamesQuery(), GetSaleReturnEvidenceQuery(), GetLotSalesQuery(), GetProvisionalQuery(),
               GetSalesAtRiskQuery()):
         query_bus.register(q)
+    from .catalogue import AliasProjector, BindWaitingHandler, ConfirmNameHandler, GetNameVariantsQuery, ResolveNameQuery
+
+    command_bus.register(ConfirmNameHandler())
+    command_bus.register(BindWaitingHandler())
+    query_bus.register(ResolveNameQuery())
+    query_bus.register(GetNameVariantsQuery())
     projections.register(LedgerProjector())
+    projections.register(AliasProjector())
