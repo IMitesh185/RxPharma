@@ -36,6 +36,7 @@ class InvoiceState:
     date: str = ""
     source: str = "manual"
     status: str = "imported"
+    provisional: bool = False        # its lines were put on sale before the goods were checked
     lines: dict[str, InvoiceLineState] = field(default_factory=dict)
 
 
@@ -53,6 +54,7 @@ def fold_invoice(events: list[EventRow]) -> InvoiceState:
             st.invoiceNo = p["invoiceNo"]
             st.date = p["date"]
             st.source = p.get("source", "manual")
+            st.provisional = bool(p.get("provisional", False))
             st.status = "imported"
             for ln in p["lines"]:
                 st.lines[ln["lineId"]] = InvoiceLineState(
@@ -72,6 +74,42 @@ def fold_invoice(events: list[EventRow]) -> InvoiceState:
                 for key, value in p.get("actual", {}).items():
                     if key in _AMENDABLE:
                         setattr(line, key, value)
+    return st
+
+
+@dataclass
+class LotState:
+    """A provisional stock lot, folded from its own events."""
+    exists: bool = False
+    batchNo: str = ""
+    exp: str = ""
+    mrp: int = 0
+    received: int = 0            # units the bill said, plus corrections made since
+    packSize: int = 1
+    confirmed: bool = False
+    closed: bool = False
+
+    @property
+    def open(self) -> bool:
+        return self.exists and not self.confirmed and not self.closed
+
+
+def fold_lot(events: list[EventRow]) -> LotState:
+    st = LotState()
+    for ev in events:
+        p = json.loads(ev.payload)
+        if ev.type == "BatchLotReceived":
+            st.exists, st.batchNo, st.exp, st.mrp = True, p["batchNo"], p["exp"], p["mrp"]
+            st.received, st.packSize = int(p["qty"]), int(p.get("packSize", 1) or 1)
+            st.confirmed = not p.get("provisional", False)
+        elif ev.type == "BatchLotCorrected":
+            st.batchNo, st.exp, st.mrp = p.get("batchNo", st.batchNo), p.get("exp", st.exp), p.get("mrp", st.mrp)
+        elif ev.type == "LotQuantityCorrected":
+            st.received += int(p["delta"])
+        elif ev.type == "BatchLotConfirmed":
+            st.confirmed = True
+        elif ev.type == "ProvisionalLotClosed":
+            st.closed = True
     return st
 
 

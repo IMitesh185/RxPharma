@@ -1,12 +1,8 @@
 package com.rxpharma.scanner
 
 import android.app.Application
-import com.rxpharma.scanner.device.Feedback
 import com.rxpharma.scanner.device.SecureStore
 import com.rxpharma.scanner.device.ShopDiscovery
-import com.rxpharma.scanner.device.StripScanner
-import com.rxpharma.scanner.mat.MatOutbox
-import com.rxpharma.scanner.mat.MatUploader
 import com.rxpharma.scanner.shop.Outbox
 import com.rxpharma.scanner.shop.OutboxSender
 import com.rxpharma.scanner.shop.SendResult
@@ -23,17 +19,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
-/** The app's long-lived parts: pairing, the shop API, the reader and the scan outbox. */
+/** The app's long-lived parts: pairing, the shop API and the prescription outbox. */
 class ScannerApp : Application() {
     lateinit var store: SecureStore
     lateinit var discovery: ShopDiscovery
-    lateinit var scanner: StripScanner
-    lateinit var feedback: Feedback
     lateinit var outbox: Outbox
     lateinit var api: ShopApi
-    lateinit var sender: ScanSender
-    lateinit var matOutbox: MatOutbox
-    lateinit var matUploader: MatUploader
+    lateinit var sender: PrescriptionSender
     val server = MutableStateFlow<ShopServer?>(null)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -42,8 +34,6 @@ class ScannerApp : Application() {
         store = SecureStore(this)
         server.value = store.load()
         discovery = ShopDiscovery(this)
-        scanner = StripScanner(this)
-        feedback = Feedback(this)
         outbox = Outbox(File(filesDir, "outbox"))
         api = ShopApi(
             server = { server.value },
@@ -54,11 +44,8 @@ class ScannerApp : Application() {
             },
             discovered = { discovery.recent() },
         )
-        sender = ScanSender(outbox, api, discovery, server, scope, onQueued = { SendWorker.schedule(this) })
-        matOutbox = MatOutbox(File(cacheDir, "mat-outbox"))     // photos of mats not yet uploaded; kept until the PC has them
-        matUploader = MatUploader(matOutbox, api)
-        if (outbox.count() > 0) SendWorker.schedule(this)       // scans left from before the app was stopped
-        scope.launch { runCatching { scanner.warmUp() } }       // load the reading models now, not on the first scan
+        sender = PrescriptionSender(outbox, api, discovery, server, scope, onQueued = { SendWorker.schedule(this) })
+        if (outbox.count() > 0) SendWorker.schedule(this)       // photos left from before the app was stopped
     }
 
     fun paired(server: ShopServer) {
@@ -74,11 +61,11 @@ class ScannerApp : Application() {
 }
 
 /**
- * Delivers queued scans in the background, oldest first: at once when a scan is
+ * Delivers queued prescription photos in the background, oldest first: at once when one is
  * added, otherwise with growing waits while the shop PC is out of reach - and looks
  * for the PC by name when its address may have changed.
  */
-class ScanSender(
+class PrescriptionSender(
     private val outbox: Outbox,
     private val api: ShopApi,
     private val discovery: ShopDiscovery,

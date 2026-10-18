@@ -70,6 +70,10 @@ def fold_sale(events: list[EventRow]) -> SaleState:
             for ln in st.lines:
                 if ln.lineId == p["lineId"]:
                     ln.batchId = p["batchId"]
+        elif t == "SaleBatchCorrected":            # the goods turned out to be another batch: the record follows
+            for ln in st.lines:
+                if ln.lineId == p["lineId"]:
+                    ln.batchId = p["toBatchId"]
         elif t == "LineQuantityIncreased":
             for ln in st.lines:
                 if ln.lineId == p["lineId"]:

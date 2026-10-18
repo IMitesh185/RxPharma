@@ -156,6 +156,8 @@ class BatchRef(BaseModel):
     # More was sold than the record held (two counters sold the last strip): the
     # shelf must be counted. The sales stand; the record waits for the count.
     needsCount: bool = False
+    # On sale from an unchecked bill line; confirmed when the goods are checked.
+    provisional: bool = False
 
 
 class ProductView(BaseModel):

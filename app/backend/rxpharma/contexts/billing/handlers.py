@@ -540,6 +540,16 @@ class SettleHandler:
             }))
 
         result = {"billId": data.saleId, "billNo": document["billNo"], "total": total}
+        # Stock on sale from a bill line nobody has checked against the goods yet: the bill is made
+        # regardless, but the counter says so, so a customer who wants a printed bill can have it
+        # verified first.
+        unverified = []
+        for ln in st.lines:
+            batch = ctx.query("inventory.getBatch", {"id": ln.batchId}) if ln.batchId else None
+            if batch and batch.get("provisional"):
+                unverified.append({"medName": ln.medName, "batchNo": batch["batchNo"], "batchId": ln.batchId})
+        if unverified:
+            result["unverified"] = unverified
         if data.method == "udhar":  # knot 4: extend udhar (Billing -> Customer, same tx)
             if not st.customerId:
                 raise DomainRejection(ErrorCode.NO_ACCOUNT, "udhar", "udhar settlement needs a customer")

@@ -12,6 +12,7 @@ line that differs and marks it checked. These commands are the shortcuts and the
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date
 
 from sqlalchemy import select
@@ -21,7 +22,8 @@ from ...contracts.errors import DomainRejection, ErrorCode
 from ...contracts.m2 import AmendLineInput, DecideDiscrepancyInput, VerifyAllInput
 from ...kernel.buses import HandlerContext, HandlerResult
 from ...kernel.event_store import NewEvent
-from .aggregate import fold_discrepancy, fold_invoice, fold_receipt
+from . import provisional
+from .aggregate import fold_discrepancy, fold_invoice, fold_lot, fold_receipt
 from .handlers import _DISCREPANCY, _INVOICE, _RECEIPT, line_verified
 from .projectors import AmendmentRow
 
@@ -111,7 +113,27 @@ class AmendLineHandler:
             "amountChange": new_rate * new_qty - line.rate * line.orderedQty,
             "taxableChange": actual["taxable"] - line.taxable if "taxable" in actual else 0,
         })
-        return HandlerResult(events=[ev], result={"ok": True, "original": original, "actual": actual})
+        events = [ev]
+        if inv.provisional and view.get("status") != "accepted":
+            # the unchecked lot on sale follows the correction: batch, expiry, MRP and billed quantity
+            after = replace(line, **actual)
+            lot = fold_lot(ctx.load("batchlot", provisional.lot_id(data.lineId)))
+            if lot.open:
+                fix = {k: getattr(after, k) for k in ("batchNo", "exp", "mrp") if k in actual}
+                if fix:
+                    events.append(NewEvent("batchlot", provisional.lot_id(data.lineId), "BatchLotCorrected",
+                                           {"batchId": provisional.lot_id(data.lineId), **fix}))
+                units = (after.orderedQty + after.freeQty) * lot.packSize
+                if ("orderedQty" in actual or "freeQty" in actual) and units != lot.received:
+                    events.append(NewEvent("batchlot", provisional.lot_id(data.lineId), "LotQuantityCorrected", {
+                        "batchId": provisional.lot_id(data.lineId), "delta": units - lot.received,
+                        "reason": "the bill was corrected"}))
+            elif not lot.exists:
+                events += provisional.lot_events(
+                    ctx, invoice_id=data.invoiceId, distributor=inv.distributor, invoice_no=inv.invoiceNo,
+                    invoice_date=inv.date, line_id=data.lineId, med_id=after.medId, batch_no=after.batchNo, exp=after.exp,
+                    mrp=after.mrp, packs=after.orderedQty + after.freeQty)
+        return HandlerResult(events=events, result={"ok": True, "original": original, "actual": actual})
 
 
 class DecideDiscrepancyHandler:

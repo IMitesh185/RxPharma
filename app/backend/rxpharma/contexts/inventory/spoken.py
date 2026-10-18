@@ -216,7 +216,8 @@ def _batch_dict(b: BatchLotRow, h: HoldingRow) -> dict:
     tail = key[-4:] if key else b.batch_no
     month = f"{b.exp[5:7]}/{b.exp[2:4]}" if len(b.exp) >= 7 else b.exp
     return {"batchId": b.batch_id, "batchNo": b.batch_no, "tail": tail, "exp": b.exp, "expLabel": month,
-            "mrp": b.mrp, "qty": h.qty, "status": b.status, "label": f"{tail} · {month}", "empty": h.qty <= 0}
+            "mrp": b.mrp, "qty": h.qty, "status": b.status, "label": f"{tail} · {month}", "empty": h.qty <= 0,
+            "provisional": bool(b.provisional)}
 
 
 def saleable_batches(session: Session, product_ids: list[str], include_empty: bool = False) -> dict[str, list[dict]]:
@@ -403,7 +404,8 @@ def match_batch(heard: str, batches: list[dict]) -> dict:
         if len(needle) < 2:
             continue
         hits = [b for k, b in keyed if test(k, needle)]
-        if len(hits) == 1:
+        # the same batch received on two bills is two lots but one batch: it is not an ambiguity
+        if len(hits) == 1 or len({k for k, _ in keyed if test(k, needle)}) == 1 and hits:
             return {"heard": key, "reason": "unique", "batchId": hits[0]["batchId"], "candidates": hits}
         if hits:
             return {"heard": key, "reason": "ambiguous", "batchId": None, "candidates": hits}

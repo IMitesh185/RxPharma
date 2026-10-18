@@ -12,6 +12,7 @@ export type BatchRef = {
   effectivePurchaseCost?: number | null;   // paise per pack after every discount, before GST
   qty: number;
   status: string;
+  provisional?: boolean;                   // on sale from a bill line not yet checked against the goods
   mfg?: string | null;
   sourceInvoiceId?: string | null;
   locationId?: string | null;
@@ -283,10 +284,12 @@ export type HeldBatch = {
   mrp: number;                   // paise
   qty: number;                   // base units held
   status: string;
+  lots?: { batchId: string; qty: number; exp: string; provisional: boolean }[];   // when the same batch sits in several lots
   tail?: string;                 // last four characters of the batch number
   expLabel?: string;             // MM/YY
   label?: string;
   empty?: boolean;               // the record shows none left (only listed when asked for)
+  provisional?: boolean;         // on sale from a bill line not yet checked against the goods
 };
 
 export type SpokenBatchMatch = {

@@ -68,6 +68,17 @@ export function BatchPicker({ medId, title, batches, pack = 1, onPick, onCancel 
     }
   }
 
+  async function showFinished() {
+    try {
+      const all = (await runQuery<HeldBatch[]>({ name: "inventory.getProductBatches",
+        params: { medId, merge: true, includeEmpty: true } })).data;
+      setShown(all);
+      setNote("These include batches the record shows as finished. Selling one is allowed; the shelf will be flagged for a count.");
+    } catch {
+      setNote("Could not look for more batches.");
+    }
+  }
+
   return (
     <section className="billing__batchpick" aria-label={`Choose batch for ${title}`} ref={root}>
       <header><b>Which batch · {title}</b><button type="button" className="billing__batchcancel" onClick={onCancel}>Cancel</button></header>
@@ -76,7 +87,10 @@ export function BatchPicker({ medId, title, batches, pack = 1, onPick, onCancel 
           <button key={batch.batchId} type="button" className="billing__batchbtn" onClick={() => onPick(batch)}>
             <kbd>{index + 1}</kbd>
             <span className="billing__batchtail">{batchTail(batch.batchNo)}</span>
-            <span className="billing__batchmeta">exp {expLabel(batch.exp)} · {stockLabel(batch.qty, pack)} left · ₹{(batch.mrp / 100).toFixed(2)}</span>
+            <span className="billing__batchmeta">
+              exp {expLabel(batch.exp)} · {batch.empty ? "record shows none" : `${stockLabel(batch.qty, pack)} left`} · ₹{(batch.mrp / 100).toFixed(2)}
+              {batch.provisional && <em className="billing__batchtag" title="Not yet checked against the goods"> · unverified</em>}
+            </span>
             <span className="billing__batchfull">{batch.batchNo}</span>
           </button>
         ))}
@@ -86,6 +100,7 @@ export function BatchPicker({ medId, title, batches, pack = 1, onPick, onCancel 
           onChange={(event) => setSaid(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void say(); } }} />
       </label>
+      <button type="button" className="billing__batchmore" onClick={() => { void showFinished(); }}>The batch in my hand is not here</button>
       {note && <output className="billing__batchnote">{note}</output>}
     </section>
   );

@@ -14,9 +14,9 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 /**
- * Sends waiting scans when the app is not on screen, or when Android has stopped the app
- * and the person comes back in range. While the app is open its own sender does the same
- * job; both take the outbox's lock, and the server ignores a scan it already has.
+ * Sends waiting prescription photos when the app is not on screen, or when Android has stopped
+ * the app and the person comes back in range. While the app is open its own sender does the
+ * same job; both take the outbox's lock, and the server ignores a photo it already has.
  *
  * There is deliberately no network constraint: a shop's Wi-Fi often has no internet, and
  * Android would then never call this a "connected" network.
@@ -35,7 +35,7 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     companion object {
-        private const val NAME = "send-scans"
+        private const val NAME = "send-prescriptions"
 
         fun schedule(context: Context) {
             val request = OneTimeWorkRequestBuilder<SendWorker>()

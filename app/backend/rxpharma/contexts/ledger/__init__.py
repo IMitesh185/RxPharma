@@ -76,16 +76,18 @@ class MovementRow(Base):
     price: Mapped[int] = mapped_column(Integer, default=0)              # sold: paise per pack
     note: Mapped[str] = mapped_column(String, default="")
     at: Mapped[str] = mapped_column(String, default="")
+    line_id: Mapped[str] = mapped_column(String, index=True, default="")   # sold: the sale line
 
 
 class LedgerProjector:
     name = "ldg_ledger"
     context = "ledger"
-    version = 1
+    version = 2          # v2: sale lines are kept on movements, so a sale can be re-pointed to another batch
     backfill = True          # fill from history the first time, not only from new events
 
     _TYPES = ("InvoiceImported", "LineBound", "LineVerified", "LineAmended", "BatchLotReceived", "SaleSettled",
-              "InventoryAdjusted", "BatchReturned", "BatchDisposed")
+              "InventoryAdjusted", "BatchReturned", "BatchDisposed", "LotQuantityCorrected", "BatchLotConfirmed",
+              "BatchLotCorrected", "SaleBatchCorrected")
 
     def handles(self, event_type: str) -> bool:
         return event_type in self._TYPES
@@ -117,6 +119,23 @@ class LedgerProjector:
             self._sold(session, ev, p)
         elif ev.type == "InventoryAdjusted":
             self._move(session, ev, p["batchId"], ADJUSTED, int(p["delta"]), note=p.get("reason", ""))
+        elif ev.type == "LotQuantityCorrected":
+            self._move(session, ev, p["batchId"], ADJUSTED, int(p["delta"]), note=p.get("reason", "counted against the goods"))
+            origin = session.execute(select(MovementRow).where(
+                MovementRow.batch_id == p["batchId"], MovementRow.kind == RECEIVED)).scalars().first()
+            if origin is not None and origin.pack_size:
+                origin.packs = max(0, origin.packs + int(p["delta"]) // origin.pack_size)
+        elif ev.type in ("BatchLotConfirmed", "BatchLotCorrected"):
+            if p.get("batchNo"):                                   # the batch was spelt differently on the strip
+                for mv in session.execute(select(MovementRow).where(MovementRow.batch_id == p["batchId"])).scalars():
+                    mv.batch_no, mv.batch_key = p["batchNo"], batch_key(p["batchNo"])
+        elif ev.type == "SaleBatchCorrected":
+            was = session.execute(select(MovementRow).where(
+                MovementRow.kind == SOLD, MovementRow.line_id == p["lineId"], MovementRow.batch_id == p["fromBatchId"])
+            ).scalars().first()
+            kept = dict(ref_id=p["saleId"], doc=was.doc if was else "", price=was.price if was else 0, line_id=p["lineId"])
+            self._move(session, ev, p["fromBatchId"], SOLD, int(p["qty"]), note="re-pointed to the batch that arrived", **kept)
+            self._move(session, ev, p["toBatchId"], SOLD, -int(p["qty"]), note="re-pointed from the batch on the bill", **kept)
         elif ev.type in ("BatchReturned", "BatchDisposed"):
             left = self._on_hand(session, p["batchId"])
             if left:
@@ -161,7 +180,7 @@ class LedgerProjector:
         ))
 
     def _move(self, session: Session, ev: EventRow, batch_id: str, kind: str, qty: int, *, ref_id: str = "",
-              doc: str = "", price: int = 0, note: str = "") -> None:
+              doc: str = "", price: int = 0, note: str = "", line_id: str = "") -> None:
         origin = session.execute(select(MovementRow).where(MovementRow.batch_id == batch_id, MovementRow.kind == RECEIVED)
                                  ).scalars().first()
         if origin is None:
@@ -169,14 +188,14 @@ class LedgerProjector:
         session.add(MovementRow(
             event_id=ev.event_id, batch_id=batch_id, product_id=origin.product_id, batch_key=origin.batch_key,
             batch_no=origin.batch_no, kind=kind, qty=qty, pack_size=origin.pack_size, ref_id=ref_id, doc=doc,
-            price=price, note=note, at=ev.wall,
+            price=price, note=note, at=ev.wall, line_id=line_id,
         ))
 
     def _sold(self, session: Session, ev: EventRow, p: dict) -> None:
         for ln in p.get("lines", []):
             if ln.get("batchId"):
                 self._move(session, ev, ln["batchId"], SOLD, -int(ln["qty"]), ref_id=p["saleId"],
-                           doc=p.get("billNo", "") or "", price=int(ln.get("price", 0) or 0))
+                           doc=p.get("billNo", "") or "", price=int(ln.get("price", 0) or 0), line_id=ln.get("lineId", ""))
 
 
 # ---- reading ------------------------------------------------------------------------------
@@ -429,8 +448,68 @@ class GetSaleReturnEvidenceQuery:
         return {"bill": bill, "item": item, "customerId": customer, "evidence": evidence}
 
 
+class GetLotSalesQuery:
+    """`ledger.getLotSales {batchId}` - what was sold from one lot, by sale line, net of any re-pointing.
+    This is what has to be corrected if the lot turns out to be a different batch."""
+    name = "ledger.getLotSales"
+
+    def read(self, params: dict, session: Session) -> list[dict]:
+        net: dict[tuple[str, str], dict] = {}
+        for m in session.execute(select(MovementRow).where(
+                MovementRow.batch_id == params["batchId"], MovementRow.kind == SOLD).order_by(MovementRow.id)).scalars():
+            row = net.setdefault((m.ref_id, m.line_id), {"saleId": m.ref_id, "lineId": m.line_id, "billNo": m.doc, "qty": 0})
+            row["qty"] -= m.qty
+        return [r for r in net.values() if r["qty"] > 0]
+
+
+class GetProvisionalQuery:
+    """`ledger.getProvisional` - stock on sale from bill lines that have not been checked against the goods,
+    what has been sold from it, and anything that makes it worth a look. The list the pharmacist reviews
+    (``reviewDue`` once everything else is checked)."""
+    name = "ledger.getProvisional"
+
+    def read(self, params: dict, session: Session) -> dict:
+        from ..receiving.projectors import (DiscrepancyRow, InvoiceLineRow, InvoiceRow, ReceiptRow, outcomes_for)
+
+        lots = session.execute(select(BatchLotRow).where(BatchLotRow.provisional.is_(True))
+                               .order_by(BatchLotRow.exp, BatchLotRow.batch_no)).scalars().all()
+        brands = {p.product_id: p.brand for p in session.execute(
+            select(ProductRow).where(ProductRow.product_id.in_({l.product_id for l in lots}))).scalars()} if lots else {}
+        out = []
+        for lot in lots:
+            invoice = session.get(InvoiceRow, lot.source_invoice_id) if lot.source_invoice_id else None
+            holding = session.get(HoldingRow, lot.batch_id)
+            moves = session.execute(select(MovementRow).where(MovementRow.batch_id == lot.batch_id)).scalars().all()
+            line = session.execute(select(InvoiceLineRow).where(InvoiceLineRow.line_id == lot.source_line_id)).scalars().first()
+            concern = ""
+            if line is not None and line.verified and line.received_qty == 0:
+                concern = "not_received"
+            receipt = session.execute(select(ReceiptRow).where(ReceiptRow.invoice_id == lot.source_invoice_id)).scalars().first()
+            if receipt is not None:
+                found = list(session.execute(select(DiscrepancyRow).where(
+                    DiscrepancyRow.receipt_id == receipt.receipt_id, DiscrepancyRow.line_id == lot.source_line_id)).scalars())
+                decided = outcomes_for(session, [d.discrepancy_id for d in found])
+                held = [o.outcome for o in decided.values() if o.outcome in ("return", "hold")]
+                concern = held[0] + ("ed" if held[0] == "return" else "") if held else concern
+            sold = -sum(m.qty for m in moves if m.kind == SOLD)
+            out.append({
+                "batchId": lot.batch_id, "productId": lot.product_id, "brand": brands.get(lot.product_id, ""),
+                "batchNo": lot.batch_no, "exp": lot.exp, "mrp": lot.mrp,
+                "invoiceId": lot.source_invoice_id or "", "invoiceNo": invoice.invoice_no if invoice else "",
+                "distributor": invoice.distributor if invoice else "", "date": invoice.date if invoice else "",
+                "billedUnits": sum(m.qty for m in moves if m.kind == RECEIVED), "soldUnits": sold,
+                "onHand": holding.qty if holding else 0, "lineChecked": bool(line.verified) if line else False,
+                "concern": concern,            # "" | not_received | returned | hold
+            })
+        open_invoices = {i.invoice_id for i in session.execute(
+            select(InvoiceRow).where(InvoiceRow.status != "accepted")).scalars()}
+        provisional_invoices = {l["invoiceId"] for l in out}
+        return {"lots": out, "count": len(out), "soldUnits": sum(l["soldUnits"] for l in out),
+                "reviewDue": bool(out) and not (open_invoices - provisional_invoices)}
+
+
 def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001, ARG001
     for q in (GetBatchLedgerQuery(), GetBatchEvidenceQuery(), ResolveProductCodeQuery(), GetOfferHistoryQuery(),
-              GetUnmatchedNamesQuery(), GetSaleReturnEvidenceQuery()):
+              GetUnmatchedNamesQuery(), GetSaleReturnEvidenceQuery(), GetLotSalesQuery(), GetProvisionalQuery()):
         query_bus.register(q)
     projections.register(LedgerProjector())

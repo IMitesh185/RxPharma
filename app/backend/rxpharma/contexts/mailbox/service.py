@@ -300,7 +300,7 @@ class MailFetchService:
             payload={"distributor": self._distributor_name(fetch_id, bill.get("distributor", "")),
                      "invoiceNo": bill.get("invoiceNo", ""),
                      "date": _iso_date(bill.get("date", "")) or self._clock.wall_iso()[:10],
-                     "source": "mail", "lines": lines,
+                     "source": "mail", "lines": lines, "provisional": True,
                      "vendorGstin": bill.get("vendorGstin", ""), "buyerGstin": bill.get("buyerGstin", "")},
         ))
         invoice_id = inv.result["invoiceId"]

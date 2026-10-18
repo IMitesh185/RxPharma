@@ -34,6 +34,7 @@ from ...kernel.buses import HandlerContext, HandlerResult
 from ...kernel.event_store import EventStore, NewEvent
 from ...kernel.names import party_key
 from .aggregate import fold_discrepancy, fold_invoice, fold_receipt
+from . import provisional
 from .projectors import DiscrepancyRow, InvoiceLineRow, InvoiceRow, ReceiptRow, ScanRow, outcomes_for
 
 _INVOICE = "invoice"
@@ -113,9 +114,16 @@ class ImportInvoiceHandler:
         ev = NewEvent(_INVOICE, invoice_id, "InvoiceImported", {
             "invoiceId": invoice_id, "distributor": data.distributor, "invoiceNo": data.invoiceNo,
             "date": data.date, "source": data.source, "amount": amount, "lines": lines,
-            "vendorGstin": data.vendorGstin, "buyerGstin": data.buyerGstin,
+            "vendorGstin": data.vendorGstin, "buyerGstin": data.buyerGstin, "provisional": data.provisional,
         })
-        return HandlerResult(events=[ev], result={"invoiceId": invoice_id, "lineIds": [ln["lineId"] for ln in lines]})
+        events = [ev]
+        if data.provisional:           # the bill's lines go on sale as unchecked stock
+            for ln in lines:
+                events += provisional.lot_events(
+                    ctx, invoice_id=invoice_id, distributor=data.distributor, invoice_no=data.invoiceNo,
+                    invoice_date=data.date, line_id=ln["lineId"], med_id=ln["medId"], batch_no=ln["batchNo"],
+                    exp=ln["exp"], mrp=ln["mrp"], packs=ln["orderedQty"] + ln["freeQty"])
+        return HandlerResult(events=events, result={"invoiceId": invoice_id, "lineIds": [ln["lineId"] for ln in lines]})
 
 
 class OpenReceiptHandler:
@@ -162,7 +170,14 @@ class BindLineHandler:
             "invoiceId": data.invoiceId, "lineId": data.lineId, "medId": data.medId,
             "matchedBrand": product.get("brand", ""),
         })
-        return HandlerResult(events=[ev], result={"ok": True, "brand": product.get("brand", "")})
+        events = [ev]
+        if inv.provisional:            # now that the line names a medicine it can go on sale as unchecked stock
+            ln = inv.lines[data.lineId]
+            events += provisional.lot_events(
+                ctx, invoice_id=data.invoiceId, distributor=inv.distributor, invoice_no=inv.invoiceNo,
+                invoice_date=inv.date, line_id=data.lineId, med_id=data.medId, batch_no=ln.batchNo, exp=ln.exp,
+                mrp=ln.mrp, packs=ln.orderedQty + ln.freeQty)
+        return HandlerResult(events=events, result={"ok": True, "brand": product.get("brand", "")})
 
 
 def line_verified(ctx: HandlerContext, receipt_id: str, line_id: str, batches: list[dict], **extra) -> NewEvent:
@@ -308,6 +323,7 @@ class AcceptGoodsHandler:
         events: list[NewEvent] = []
         sellable: list[NewEvent] = []
         batches: list[dict] = []
+        closing: list[tuple] = []
         for line_id, line_batches in accepted:
             line = inv.lines.get(line_id)
             if line is None:
@@ -320,10 +336,22 @@ class AcceptGoodsHandler:
             # base units (tablets). The conversion happens here, once, with the product's
             # tablets-per-strip, and the event keeps both numbers for the record.
             pack = max(int(product.get("packSize") or 1), 1)
+            # A line that was put on sale before it was checked has a provisional lot. If the batch on
+            # the strip is the batch on the bill the lot is confirmed (and its quantity corrected); the
+            # rest of the line, if it arrived as more batches, becomes ordinary lots.
+            rec = provisional.reconcile(ctx, line_id, line_batches, pack) if inv.provisional else None
+            if rec is not None and rec.matched is not None:
+                events.extend(rec.confirm)
+                batches.append({"lineId": line_id, "batchId": rec.batch_id, "medId": line.medId,
+                                "qty": rec.matched["receivedQty"] * pack, "packs": rec.matched["receivedQty"],
+                                "packSize": pack})
+                line_batches = [b for b in line_batches if b is not rec.matched]
+            made: list[tuple[str, int]] = []
             # One lot per batch: a line that arrived as two batches becomes two
             # lots, each traceable to this same bill.
             for v in line_batches:
                 batch_id = ctx.idgen.uuid7()
+                made.append((batch_id, v["receivedQty"] * pack))
                 events.append(NewEvent(_BATCHLOT, batch_id, "BatchLotReceived", {
                     "batchId": batch_id, "productId": line.medId, "batchNo": v["batchNo"], "mfg": "",
                     "exp": v["exp"], "mrp": v["mrp"], "qty": v["receivedQty"] * pack,
@@ -340,6 +368,16 @@ class AcceptGoodsHandler:
                 batches.append({"lineId": line_id, "batchId": batch_id,
                                 "medId": line.medId, "qty": v["receivedQty"] * pack,
                                 "packs": v["receivedQty"], "packSize": pack})
+            if rec is not None and rec.matched is None:        # the batch on the bill is not the batch that came
+                closing.append((rec, made))
+        # A line checked with nothing received never reaches the loop above, but may have been on sale.
+        for line_id in inv.lines:
+            if line_id not in dict(accepted) and inv.provisional:
+                rec = provisional.reconcile(ctx, line_id, [], 1)
+                if rec is not None:
+                    closing.append((rec, []))
+        for rec, made in closing:
+            events.extend(rec.finish(ctx, made, "the goods were checked: " + ("another batch arrived" if made else "nothing arrived")))
         events.extend(sellable)
 
         discrepancies = ctx.query("receiving.getDiscrepancies", {"receiptId": data.receiptId})

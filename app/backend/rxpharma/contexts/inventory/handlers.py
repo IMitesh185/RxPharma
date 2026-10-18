@@ -14,6 +14,7 @@ from ...contracts.m2 import AdjustInput, LabelInput, PlaceInput
 from ...contracts.m3 import ExpiringBatchView, MarkBatchInput
 from ...kernel.buses import HandlerContext, HandlerResult
 from ...kernel.event_store import EventStore, NewEvent
+from ...kernel.names import batch_key
 from .identity import brand_root, canonical_key, display_name, pack_known, pack_size, rank, strips_per_box
 from .projectors import BatchLotRow, HoldingRow, ProductRow
 
@@ -208,7 +209,7 @@ def _batch_ref(session: Session, batch: BatchLotRow, holding: HoldingRow | None)
         qty=qty, status=batch.status,
         mfg=batch.mfg, sourceInvoiceId=batch.source_invoice_id,
         locationId=(holding.location_id if holding else None),
-        needsCount=qty < 0,
+        needsCount=qty < 0, provisional=bool(batch.provisional),
     ).model_dump()
 
 
@@ -273,14 +274,64 @@ class GetProductBatchesQuery:
         )
         if not params.get("includeEmpty"):
             stmt = stmt.where(HoldingRow.qty > 0)
-        rows = session.execute(stmt).all()
-        return [
+        rows = [
             {
                 "batchId": batch.batch_id, "batchNo": batch.batch_no, "exp": batch.exp,
                 "mrp": batch.mrp, "qty": holding.qty, "status": batch.status, "empty": holding.qty <= 0,
+                "provisional": bool(batch.provisional),
             }
-            for batch, holding in rows
+            for batch, holding in session.execute(stmt).all()
         ]
+        return merge_lots(rows) if params.get("merge") else rows
+
+
+def merge_lots(rows: list[dict]) -> list[dict]:
+    """The same batch number received on several bills is several stock lots but one batch to the person
+    at the counter. Each group becomes one row: its quantity is the sum, its exp the earliest, and its
+    ``batchId`` the earliest-expiring lot (the one drawn from first); ``lots`` lists them all."""
+    groups: dict[str, list[dict]] = {}
+    for row in rows:
+        groups.setdefault(batch_key(row["batchNo"]) or row["batchId"], []).append(row)
+    merged = []
+    for lots in groups.values():
+        lots = sorted(lots, key=lambda l: (l["exp"], l["batchId"]))
+        first = lots[0]
+        merged.append({**first, "qty": sum(l["qty"] for l in lots), "empty": all(l["empty"] for l in lots),
+                       "provisional": any(l["provisional"] for l in lots),
+                       "lots": [{"batchId": l["batchId"], "qty": l["qty"], "exp": l["exp"], "provisional": l["provisional"]}
+                                for l in lots]})
+    return sorted(merged, key=lambda m: (m["exp"], m["batchNo"]))
+
+
+class AllocateBatchQuery:
+    """`inventory.allocateBatch {batchId, qty}` - which lots a quantity of one batch comes from. When the same
+    batch number sits in several lots, the quantity is drawn from the earliest-expiring lot first and spills
+    into the next. ``short`` is whatever the lots together cannot cover (in base units); nothing is refused -
+    the counter decides what to do about it (plan D4)."""
+    name = "inventory.allocateBatch"
+
+    def read(self, params: dict, session: Session) -> dict | None:
+        picked = session.get(BatchLotRow, params["batchId"])
+        if picked is None:
+            return None
+        want = int(params["qty"])
+        key = batch_key(picked.batch_no)
+        rows = session.execute(
+            select(BatchLotRow, HoldingRow).join(HoldingRow, HoldingRow.batch_id == BatchLotRow.batch_id)
+            .where(BatchLotRow.product_id == picked.product_id, BatchLotRow.status.in_(("saleable", "short_dated")),
+                   HoldingRow.saleable.is_(True)).order_by(BatchLotRow.exp, BatchLotRow.batch_id)
+        ).all()
+        siblings = [(b, h) for b, h in rows if batch_key(b.batch_no) == key]
+        parts, left = [], want
+        for lot, holding in siblings:
+            take = min(left, max(holding.qty, 0))
+            if take > 0:
+                parts.append({"batchId": lot.batch_id, "qty": take, "provisional": bool(lot.provisional)})
+                left -= take
+        if not parts:                      # nothing held: the sale is still allowed, against the lot that was picked
+            parts = [{"batchId": picked.batch_id, "qty": want, "provisional": bool(picked.provisional)}]
+            left = want
+        return {"parts": parts, "short": left, "batchNo": picked.batch_no}
 
 
 class GetExpiringQuery:

@@ -91,10 +91,17 @@ class SaleLineProjector:
     def handles(self, event_type: str) -> bool:
         return event_type in (
             "LineAdded", "BatchSelected", "LineQuantityIncreased", "LineQuantitySet", "LineRemoved",
+            "SaleBatchCorrected",
         )
 
     def apply(self, session: Session, ev: EventRow) -> None:
         p = json.loads(ev.payload)
+        if ev.type == "SaleBatchCorrected":
+            from sqlalchemy import select
+            row = session.execute(select(SaleLineRow).where(SaleLineRow.line_id == p["lineId"])).scalars().first()
+            if row is not None:
+                row.batch_id = p["toBatchId"]
+            return
         if ev.type == "LineAdded":
             from sqlalchemy import select
             exists = session.execute(select(SaleLineRow).where(SaleLineRow.line_id == p["lineId"])).scalars().first()

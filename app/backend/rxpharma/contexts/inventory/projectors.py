@@ -45,6 +45,10 @@ class BatchLotRow(Base):
     mrp: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String, default="received", index=True)
     barcode: Mapped[str | None] = mapped_column(String, nullable=True)
+    # A lot put on sale from an unchecked bill line. It becomes an ordinary lot when the goods are
+    # checked (confirmed), or is closed and its sales re-pointed when the batch turns out different.
+    provisional: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    source_line_id: Mapped[str] = mapped_column(String, default="")
     # O-17: a batch's origin invoice must exist — enforced at the DB.
     source_invoice_id: Mapped[str | None] = mapped_column(
         String, ForeignKey("rcv_purchase_invoices.invoice_id"), nullable=True, index=True
@@ -90,10 +94,11 @@ class BatchLotProjector:
 
     name = "inv_batchlots"
     context = "inventory"
-    version = 1
+    version = 2          # v2: provisional lots (confirmed, corrected or closed when the goods are checked)
 
     def handles(self, event_type: str) -> bool:
-        return event_type in ("BatchLotReceived", "BatchMarkedSaleable", "BatchLabelled", "BatchShortDated", "BatchExpired", "BatchRecalled", "BatchReturned", "BatchDisposed")
+        return event_type in ("BatchLotReceived", "BatchMarkedSaleable", "BatchLabelled", "BatchShortDated", "BatchExpired", "BatchRecalled", "BatchReturned", "BatchDisposed",
+                              "BatchLotConfirmed", "BatchLotCorrected", "ProvisionalLotClosed")
 
     def apply(self, session: Session, ev: EventRow) -> None:
         p = json.loads(ev.payload)
@@ -104,7 +109,21 @@ class BatchLotProjector:
                 batch_id=p["batchId"], product_id=p["productId"], batch_no=p["batchNo"],
                 mfg=p.get("mfg"), exp=p["exp"], mrp=p["mrp"], status="received",
                 source_invoice_id=p.get("sourceInvoiceId"),
+                provisional=bool(p.get("provisional", False)), source_line_id=p.get("sourceLineId", "") or "",
             ))
+        elif ev.type in ("BatchLotConfirmed", "BatchLotCorrected"):
+            row = session.get(BatchLotRow, p["batchId"])
+            if row is not None:
+                row.batch_no = p.get("batchNo", row.batch_no)
+                row.exp = p.get("exp", row.exp)
+                row.mrp = p.get("mrp", row.mrp)
+                if ev.type == "BatchLotConfirmed":
+                    row.provisional = False
+        elif ev.type == "ProvisionalLotClosed":
+            row = session.get(BatchLotRow, p["batchId"])
+            if row is not None:
+                row.provisional = False
+                row.status = "voided"
         elif ev.type == "BatchMarkedSaleable":
             row = session.get(BatchLotRow, p["batchId"])
             if row is not None and row.status == "received":
@@ -147,13 +166,13 @@ class HoldingProjector:
 
     name = "inv_holdings"
     context = "inventory"
-    version = 2
+    version = 3          # v3: quantity corrections and closing of provisional lots
 
     def handles(self, event_type: str) -> bool:
         return event_type in (
             "BatchLotReceived", "BatchMarkedSaleable", "BatchPlaced",
             "StockDecremented", "InventoryAdjusted", "BatchExpired", "BatchRecalled",
-            "BatchReturned", "BatchDisposed",
+            "BatchReturned", "BatchDisposed", "LotQuantityCorrected", "ProvisionalLotClosed", "SaleStockReleased",
         )
 
     def apply(self, session: Session, ev: EventRow) -> None:
@@ -175,6 +194,13 @@ class HoldingProjector:
             row.qty = row.qty - p["qty"]
         elif ev.type == "InventoryAdjusted":
             row.qty = row.qty + p["delta"]
+        elif ev.type == "LotQuantityCorrected":            # the goods were counted: what arrived, not what was billed
+            row.qty = row.qty + p["delta"]
+        elif ev.type == "SaleStockReleased":                 # a sale was re-pointed to another batch: this one gets it back
+            row.qty = row.qty + p["qty"]
+        elif ev.type == "ProvisionalLotClosed":
+            row.saleable = False
+            row.condition = "voided"
         elif ev.type == "BatchExpired":
             row.saleable = False
             row.condition = "expired"

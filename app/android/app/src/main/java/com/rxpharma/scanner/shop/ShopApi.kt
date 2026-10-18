@@ -5,34 +5,19 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import okhttp3.sse.EventSource
-import okhttp3.sse.EventSourceListener
-import okhttp3.sse.EventSources
-import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.IOException
-import java.net.URLEncoder
-import java.util.Base64
-import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /** Why talking to the shop server did not work, in terms the screen can explain. */
 class ShopError(val kind: Kind, message: String, val code: String = "", val details: JSONObject? = null, val status: Int = 0) : Exception(message) {
     enum class Kind { UNREACHABLE, NOT_THE_SHOP, UNPAIRED, NOT_ALLOWED, REJECTED, BUSY, UPDATE_NEEDED, FAILED }
 
-    /** 409 STATION_IDLE: the shop PC's screen is neither at the counter nor receiving. */
-    val isStationIdle: Boolean get() = code == "STATION_IDLE"
-
-    /** 422 MAT_MARKERS: the mat's corner markers were not all visible in the photo. */
-    val isMatMarkers: Boolean get() = code == "MAT_MARKERS"
-
-    /** The marker ids the server did find (MAT_MARKERS). */
-    val foundMarkers: List<Int> get() = details?.optJSONArray("found")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty()
+    /** The server looked at this and said no (no bill named, a bad photo, not allowed): sending it again will not help. */
+    val neverAccepted: Boolean get() = kind == Kind.REJECTED || kind == Kind.NOT_ALLOWED || status == 400
 }
 
 private val JSON = "application/json".toMediaType()
-private val JPEG = "image/jpeg".toMediaType()
 
 /**
  * The shop server, over HTTPS pinned to its certificate. Every call carries this
@@ -40,8 +25,8 @@ private val JPEG = "image/jpeg".toMediaType()
  * in order (the one that answered last first, then the paired ones, then any found
  * by name on the network); an address answering with another certificate is skipped.
  *
- * Calls block: use them from a background dispatcher. Commands and scans are safe to
- * repeat - the server ignores a correlation or scan id it has already seen.
+ * Calls block: use them from a background dispatcher. A prescription photo is safe to
+ * repeat - the server ignores an id it has already seen.
  */
 class ShopApi(
     private val server: () -> ShopServer?,
@@ -80,76 +65,23 @@ class ShopApi(
 
     fun me(): JSONObject = get("/me") as JSONObject
 
-    /** The `data` of a query. */
-    fun query(name: String, params: JSONObject = JSONObject()): Any? {
-        val answer = post("/query", JSONObject().put("name", name).put("params", params)) as JSONObject
-        return answer.opt("data").takeUnless { it == JSONObject.NULL }
-    }
-
-    /** The `result` of a command. Repeating it with the same correlation does nothing more. */
-    fun command(name: String, payload: JSONObject, correlation: String = UUID.randomUUID().toString()): JSONObject {
-        val answer = post("/command", JSONObject().put("name", name).put("payload", payload).put("correlation", correlation))
-        return (answer as JSONObject).optJSONObject("result") ?: JSONObject()
-    }
-
     fun post(path: String, body: JSONObject): Any = call { base ->
         authorized(Request.Builder().url(base + path)).post(body.toString().toRequestBody(JSON)).build()
     }
 
     fun get(path: String): Any = call { base -> authorized(Request.Builder().url(base + path)).get().build() }
 
-    // ---- station (counter / receiving mat) -------------------------------------
+    // ---- station and prescriptions ---------------------------------------------
 
     /** What the shop PC screen this phone is bound to is doing now. */
     fun currentStation(): StationState = Parse.station(get("/station/current") as JSONObject)
 
     /**
-     * One scan for whatever the station is doing. Safe to repeat: the same [scanId] returns the
-     * stored answer. 409 STATION_IDLE (see [ShopError.isStationIdle]) when the PC is idle.
+     * One prescription photo, attached to a bill. Safe to repeat: the same prescriptionId is the
+     * same photo, and the server answers a repeat with `replayed`.
      */
-    fun postScan(scanId: String, text: String? = null, photo: ByteArray? = null, takenAt: String? = null, meta: JSONObject? = null): StationScanAnswer {
-        val body = JSONObject().put("scanId", scanId)
-        text?.let { body.put("text", it) }
-        photo?.let { body.put("photo", Base64.getEncoder().encodeToString(it)) }
-        takenAt?.let { body.put("takenAt", it) }
-        meta?.let { body.put("meta", it) }
-        return Parse.stationAnswer(post("/station/scan", body) as JSONObject)
-    }
-
-    /**
-     * A photo of the whole mat (raw JPEG). [only] re-reads just those slots (a rescan of the same
-     * [matId]). 422 MAT_MARKERS (see [ShopError.isMatMarkers]) when the corner markers are not visible.
-     */
-    fun postMat(matId: String, layout: String, jpeg: ByteArray, only: List<Int> = emptyList(), wait: Boolean = false, meta: JSONObject? = null): MatAccepted {
-        val query = buildString {
-            append("?matId=").append(URLEncoder.encode(matId, "UTF-8"))
-            append("&layout=").append(URLEncoder.encode(layout, "UTF-8"))
-            if (only.isNotEmpty()) append("&only=").append(only.joinToString(","))
-            append("&wait=").append(if (wait) 1 else 0)
-        }
-        val answer = call { base ->
-            val builder = authorized(Request.Builder().url("$base/station/scan-mat$query"))
-            meta?.let { builder.header("X-Capture-Meta", encodeMeta(it)) }
-            builder.post(jpeg.toRequestBody(JPEG)).build()
-        }
-        return Parse.matAccepted(answer as JSONObject)
-    }
-
-    /** How the reading of a mat is going, slot by slot. */
-    fun mat(matId: String): MatStatus =
-        Parse.matStatus(get("/station/mat/" + URLEncoder.encode(matId, "UTF-8").replace("+", "%20")) as JSONObject)
-
-    /** Live change notices for some topics (e.g. "receipt:<id>"). Close it to stop. */
-    fun events(topics: List<String>, after: Long?, listener: EventSourceListener): EventSource {
-        val s = server() ?: throw ShopError(ShopError.Kind.UNPAIRED, "This phone is not paired with a shop.")
-        val host = s.candidates(discovered()).first()
-        val url = buildString {
-            append("${base(host, s.port)}/events?topics=").append(topics.joinToString(","))
-            if (after != null) append("&after=").append(after)
-        }
-        val client = client(s.certSha256).newBuilder().readTimeout(60, TimeUnit.SECONDS).build()
-        return EventSources.createFactory(client).newEventSource(authorized(Request.Builder().url(url)).build(), listener)
-    }
+    fun postPrescription(item: QueuedPrescription): PrescriptionAnswer =
+        Parse.prescriptionAnswer(post("/prescriptions", item.body()) as JSONObject)
 
     // ---- plumbing ------------------------------------------------------------
 
@@ -203,9 +135,6 @@ class ShopApi(
     companion object {
         fun base(host: String, port: Int): String = if (':' in host) "https://[$host]:$port" else "https://$host:$port"
 
-        /** The X-Capture-Meta header value: the meta JSON, URL-encoded (spaces as %20). */
-        fun encodeMeta(meta: JSONObject): String = URLEncoder.encode(meta.toString(), "UTF-8").replace("+", "%20")
-
         fun causedByImpostor(e: Throwable): Boolean {
             var t: Throwable? = e
             while (t != null) {
@@ -214,22 +143,5 @@ class ShopApi(
             }
             return false
         }
-
-        /** Live notices arrive as JSON arrays of changes; the screen only needs to know
-         *  something on its topic changed (or that it must reload everything). */
-        fun listener(onChange: (reset: Boolean, lastSeq: Long?) -> Unit, onFailure: (Throwable?) -> Unit): EventSourceListener =
-            object : EventSourceListener() {
-                override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
-                    when (type) {
-                        "changes" -> onChange(false, id?.toLongOrNull())
-                        "reset" -> onChange(true, id?.toLongOrNull())
-                    }
-                }
-
-                override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) = onFailure(t)
-                override fun onClosed(eventSource: EventSource) = onFailure(null)
-            }
-
-        fun array(value: Any?): JSONArray = value as? JSONArray ?: JSONArray()
     }
 }

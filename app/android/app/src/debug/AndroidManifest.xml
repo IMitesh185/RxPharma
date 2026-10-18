@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug builds only: a link to drive the app from a PC in tests (pair from a QR's
-     text, read a pushed test photo). Release builds have no such entry point. -->
+     text). Release builds have no such entry point. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <application>

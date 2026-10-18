@@ -38,6 +38,10 @@ class ImportInvoiceInput(BaseModel):
     source: str = "manual"   # manual | ocr
     vendorGstin: str = ""
     buyerGstin: str = ""
+    # A bill brought in from the mailbox: its lines can be sold straight away as provisional stock,
+    # until the goods are checked (the sale is recorded against the printed batch and corrected if
+    # the goods turn out to differ).
+    provisional: bool = False
     lines: list[InvoiceLineInput] = Field(default_factory=list)
 
 

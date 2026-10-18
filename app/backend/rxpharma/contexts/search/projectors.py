@@ -65,11 +65,16 @@ class SearchProjector:
     def handles(self, event_type: str) -> bool:
         return event_type in (
             "ProductCatalogued", "BatchLotReceived", "BatchMarkedSaleable",
-            "StockDecremented", "SaleSettled",
+            "StockDecremented", "SaleSettled", "SaleBatchCorrected",
         )
 
     def apply(self, session: Session, ev: EventRow) -> None:
         p = json.loads(ev.payload)
+        if ev.type == "SaleBatchCorrected":              # the buyer is now of the batch actually handed over
+            buyer = session.get(SrchBatchBuyer, p["lineId"])
+            if buyer is not None:
+                buyer.batch_id = p["toBatchId"]
+            return
         if ev.type == "ProductCatalogued":
             if session.get(SrchMed, p["productId"]) is None:
                 session.add(SrchMed(

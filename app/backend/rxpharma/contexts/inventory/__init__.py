@@ -19,6 +19,7 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
     )
     from .handlers import (
         AdjustHandler,
+        AllocateBatchQuery,
         CatalogueProductHandler,
         FindSaleableBatchQuery,
         GetBatchQuery,
@@ -65,6 +66,7 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
     for q in (FindSaleableBatchQuery(), GetBatchQuery(), GetProductQuery(), ResolveProductQuery(),
               GetExpiringQuery(), GetRunningLowQuery(), ListProductsQuery(), GetProductBatchesQuery(),
               IdentifyFromTextQuery(), GetCountFlagsQuery(), InterpretSpokenQuery(), MatchSpokenBatchQuery(),
+              AllocateBatchQuery(),
               GetColdStateQuery(), GetRecallsQuery(), GetExposureQuery(),
               GetReturnsQuery()):
         query_bus.register(q)

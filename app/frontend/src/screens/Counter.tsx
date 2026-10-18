@@ -477,7 +477,8 @@ export function Counter() {
       // one batch on the shelf is implied, more than one has to be chosen.
       let batchId = options.batchId;
       if (!batchId) {
-        const held = (await runQuery<HeldBatch[]>({ name: "inventory.getProductBatches", params: { medId: medicine.productId } })).data;
+        // the same batch received on two bills is one batch here (its lots are drawn from earliest expiry first)
+        const held = (await runQuery<HeldBatch[]>({ name: "inventory.getProductBatches", params: { medId: medicine.productId, merge: true } })).data;
         if (!Array.isArray(held) || held.length === 0) { setMessage(`${medicine.brand} has no saleable batch`); return; }
         if (held.length > 1) {
           setPendingBatch({ medicine, batches: held, patient: enteredPatient, prescriber: enteredPrescriber, options });
@@ -488,6 +489,20 @@ export function Counter() {
       }
       setPendingBatch(null);
       const unit = options.unit ?? (medicine.packSize > 1 ? "strip" : "unit");
+      if (!isScheduled(medicine.schedule)) {
+        // a quantity larger than the first lot of the batch holds spills into the next lot of the same batch
+        const asked = options.qty ?? 1;
+        const base = unit === "strip" ? asked * medicine.packSize : asked;
+        const split = (await runQuery<{ parts: { batchId: string; qty: number }[]; short: number } | null>({
+          name: "inventory.allocateBatch", params: { batchId, qty: base } })).data;
+        if (split?.parts && split.parts.length > 1) {
+          const parts = split.parts.map((part, index) => ({ ...part, qty: index === split.parts.length - 1 ? part.qty + split.short : part.qty }));
+          await addLinesTogether(medicine, parts.map((part) => ({ batchId: part.batchId, ...lineFromBase(part.qty, medicine.packSize, unit === "strip") })),
+            split.short > 0 ? " \u00b7 record was short: count this shelf" : " \u00b7 from two lots of the same batch");
+          setQuery("");
+          return;
+        }
+      }
       const response = await sendCommand({
         name: "sale.addLine",
         payload: {
@@ -772,7 +787,11 @@ export function Counter() {
       setBill({ ...snapshot, billNo, method, status: "settled", total: Number(response.result.total) });
       if (!saveOnly) { setPrintMode(mode); setSavedBillId(saleId); }
       const extra = response.result.udharBalance !== undefined ? ` · udhaar ${money(Number(response.result.udharBalance))}` : "";
-      setMessage(`Bill ${billNo} saved · ${money(Number(response.result.total))}${extra}`);
+      const unverified = (response.result.unverified as { medName: string; batchNo: string }[] | undefined) ?? [];
+      const unchecked = unverified.length
+        ? ` · ${unverified.map((u) => `${u.medName} batch ${u.batchNo}`).join(", ")} not checked against the goods yet — check it first if the customer wants a printed bill`
+        : "";
+      setMessage(`Bill ${billNo} saved · ${money(Number(response.result.total))}${extra}${unchecked}`);
       setPaymentChoices((current) => {
         const next = { ...current };
         delete next[saleId];

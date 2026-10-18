@@ -81,5 +81,5 @@ def test_a_read_model_with_new_rules_is_refolded_at_start_up(seeded):
     assert proj.rebuild_outdated(db) == ["inv_holdings"]
     with db.session() as s:
         assert s.get(HoldingRow, "batch-dolo-b").qty == -1
-        assert s.get(CheckpointRow, "inv_holdings").version == 2
+        assert s.get(CheckpointRow, "inv_holdings").version == next(p for p in proj.projectors if p.name == "inv_holdings").version
     assert proj.rebuild_outdated(db) == []                  # once only
