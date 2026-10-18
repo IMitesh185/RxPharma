@@ -153,13 +153,11 @@ def test_a_pc_without_enough_memory_does_not_read(monkeypatch):
         forced.close()
 
 
-def test_the_counter_is_told_to_use_a_phone_when_this_pc_does_not_read(monkeypatch, db_url):
+def test_a_pc_that_does_not_read_reports_it(monkeypatch, db_url):
     from fastapi.testclient import TestClient
     from rxpharma.api import create_app
     monkeypatch.setenv("RXPHARMA_READER", "off")
     client = TestClient(create_app(db_url))
-    r = client.post("/strip/read", content=b"\xff\xd8 photo")
-    assert r.status_code == 503 and "Scan with a phone" in r.json()["reason"]
     assert client.post("/query", json={"name": "system.getReader", "params": {}}).json()["data"]["available"] is False
 
 

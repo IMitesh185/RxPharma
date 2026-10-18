@@ -151,63 +151,6 @@ class AcceptGoodsInput(BaseModel):
     expectedVersion: Optional[int] = Field(default=None, ge=0)
 
 
-class RecordScanInput(BaseModel):
-    """One strip read by a device, for the bill the photo was taken for.
-
-    ``receiptId`` is stamped when the photo is taken, never "whatever is on screen".
-    ``scanId`` is minted by the device, so a retry after a dropped connection is the
-    same scan, not a second one. A ``manual`` scan is the person picking the batch
-    from the bill or typing it, when the strip could not be read."""
-
-    scanId: str = Field(min_length=8, max_length=64)
-    receiptId: str
-    text: str = Field(default="", max_length=20000)
-    readerVersion: str = Field(default="", max_length=80)
-    takenAt: str = Field(default="", max_length=40)       # the device's clock, for information only
-    lineHint: str = ""                                    # the line the person had open, if any
-    manual: bool = False
-    batchNo: str = Field(default="", max_length=40)       # manual entry
-    exp: str = Field(default="", max_length=20)
-    mrp: Money = 0
-
-
-class ConfirmScanInput(BaseModel):
-    """A person confirms what a scan is: which line, which batch. Corrections made
-    on the way (a mis-read character, another line) are what is recorded."""
-
-    receiptId: str
-    scanId: str
-    lineId: str
-    batchNo: str = Field(min_length=1, max_length=40)
-    exp: str = Field(min_length=4, max_length=20)         # ISO date or as printed (04/28)
-    mrp: Money = 0                                        # 0 = as billed
-
-
-class DiscardScanInput(BaseModel):
-    receiptId: str
-    scanId: str
-    reason: str = Field(default="", max_length=120)       # wrong strip, scanned twice, ...
-
-
-class SetCountInput(BaseModel):
-    """How many of one batch THIS device counted for a line (crate 1 here, crate 2
-    on another phone). Setting it again replaces this device's count only."""
-
-    receiptId: str
-    lineId: str
-    batchNo: str = Field(min_length=1, max_length=40)
-    qty: int = Field(ge=0, le=100000)
-
-
-class ConfirmLineInput(BaseModel):
-    """Check a line from what the devices recorded: its scanned batches and the
-    counts every device made, added up."""
-
-    receiptId: str
-    lineId: str
-    baseVersion: Optional[int] = Field(default=None, ge=0)
-
-
 # --------------------------------------------------------------------------- #
 # Inventory — command inputs                                                    #
 # --------------------------------------------------------------------------- #
@@ -281,31 +224,6 @@ class DiscrepancyView(BaseModel):
     outcomeNote: str = ""
 
 
-class ScanView(BaseModel):
-    scanId: str
-    lineId: str = ""
-    deviceId: str = ""
-    status: str                   # proposed | confirmed | discarded
-    verdict: str                  # match | check | ambiguous | not_on_bill | unread | manual
-    reason: str = ""
-    flags: list[str] = Field(default_factory=list)
-    choices: list[str] = Field(default_factory=list)
-    elsewhere: Optional[dict] = None
-    medName: str = ""
-    batchNo: str = ""             # as read
-    exp: str = ""                 # as read
-    mrp: Money = 0                # as read
-    confirmed: Optional[LineBatchView] = None
-    at: str = ""
-
-
-class CountView(BaseModel):
-    lineId: str
-    batchNo: str                  # as normalised for matching (letters and digits)
-    deviceId: str
-    qty: int
-
-
 class ReceiptView(BaseModel):
     receiptId: str
     invoiceId: str
@@ -313,9 +231,6 @@ class ReceiptView(BaseModel):
     invoice: Optional[InvoiceView] = None
     discrepancies: list[DiscrepancyView] = Field(default_factory=list)
     version: int = 0              # changes whenever anything is recorded on this receipt
-    scans: list[ScanView] = Field(default_factory=list)
-    counts: list[CountView] = Field(default_factory=list)
-    recount: list[str] = Field(default_factory=list)      # lines recounted after they were checked
 
 
 class InboundView(BaseModel):

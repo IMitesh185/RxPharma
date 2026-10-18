@@ -4,20 +4,17 @@ wired to adapters and handlers to buses (ADR-015). No business logic here.
 """
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, Query as ApiQuery, Request
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, SecretStr
-from starlette.concurrency import run_in_threadpool
 
 from .. import API_LEVEL, APP_VERSION, MIN_DEVICE_API
 from ..contexts import admin, billing, compliance, customer, delivery, doctors, inventory, ledger, mailbox, messaging, notifications, payments, prescriptions, printing, procurement, receiving, reporting, search
-from ..contexts.mailbox.reading import ReaderBusy, ReaderUnavailable
 from ..contracts.envelopes import Command, Query, Rejection
 from ..contracts.errors import DomainRejection, ErrorCode, InfraError
 from ..contracts.printing import PreviewPrint
@@ -48,15 +45,6 @@ class LoginInput(BaseModel):
 class ColumnsInput(BaseModel):
     headers: dict[str, str]            # a bill's header label -> what the column is ("" = not used)
     save: bool = True                  # remember this for every later bill of the same export format
-
-
-class TrialJudgment(BaseModel):
-    trialId: str
-    correct: bool
-    reason: str = ""
-    truthBatch: str = ""
-    truthExp: str = ""
-    note: str = ""
 
 
 def build_container(db_url: str | None = None) -> dict:
@@ -127,24 +115,9 @@ def build_container(db_url: str | None = None) -> dict:
     bills_dir = os.environ.get("RXPHARMA_BILLS_DIR", os.path.join(os.getcwd(), "bills_in"))
     mail_fetch_service = MailFetchService(db, command_bus, query_bus, mail_crypto, ImapMailFetcher(), FileBillParser(reader, ColumnMapStore(db)), bills_dir, Clock(node_id="mailfetch"))
 
-    # Strip reader (counter + receiving) — OCR of one photographed strip against the
-    # batches of that medicine on the shelf. Reads nothing but the read model.
-    from ..contexts.receiving.mat_service import MatService
-    from ..contexts.receiving.reader import StripReadService
-    from ..contexts.receiving.trials import StripTrialService
-    strip_reader = StripReadService(query_bus, reader=reader)
-
-    # Who is on which receiving bill right now (phones report while they work).
-    from ..contexts.receiving.presence import GetPresenceQuery, PresenceBoard
-    presence = PresenceBoard()
-    query_bus.register(GetPresenceQuery(presence))
-
-    strip_trials = StripTrialService(db, query_bus, reader=reader)
+    # Strip photos are no longer read: the pharmacist checks a bill against the goods by
+    # hand, so the reader serves only scanned bills in the mailbox.
     stations = StationBoard()
-    scans_dir = os.environ.get("RXPHARMA_SCANS_DIR", os.path.join(os.getcwd(), "scans_in"))
-    mats = MatService(db, command_bus, reader, stations, changes,
-                      os.environ.get("RXPHARMA_MATS_DIR", os.path.join(os.getcwd(), "mats_in")), scans_dir,
-                      trials=strip_trials)
 
     # start-up integrity check — fail closed (Database §12). Only what was written
     # since the last verified point; main.py re-checks the whole log in the background.
@@ -165,8 +138,6 @@ def build_container(db_url: str | None = None) -> dict:
         "messaging_service": messaging_service,
         "expiry_sweep": expiry_sweep,
         "mail_fetch_service": mail_fetch_service,
-        "strip_reader": strip_reader,
-        "strip_trials": strip_trials,
         "reader": reader,
         "tokens": access.TokenStore(),
         "login_limiter": access.AttemptLimiter(),
@@ -177,11 +148,8 @@ def build_container(db_url: str | None = None) -> dict:
         "pairing_codes": PairingCodes(),
         "pair_limiter": access.AttemptLimiter(),
         "tls_dir": os.environ.get("RXPHARMA_TLS_DIR", os.path.join(os.getcwd(), "tls")),
-        "presence": presence,
         "stations": stations,
         "station_links": StationLinks(db),
-        "mats": mats,
-        "scans_dir": scans_dir,
         "rx_dir": os.environ.get("RXPHARMA_RX_DIR", os.path.join(os.getcwd(), "prescriptions_in")),
     }
 
@@ -189,13 +157,6 @@ def build_container(db_url: str | None = None) -> dict:
 def _denied(message: str) -> JSONResponse:
     return JSONResponse(status_code=403, content=Rejection(
         code=ErrorCode.PERMISSION_DENIED.value, rule="device.scope", message=message).model_dump())
-
-
-def _reader_message(exc: Exception) -> str:
-    from ..contexts.mailbox.reading import ReaderUnavailable
-    if isinstance(exc, ReaderUnavailable):
-        return f"This PC does not read photos ({exc}). Scan with a phone instead."
-    return str(exc)
 
 
 def create_app(db_url: str | None = None) -> FastAPI:
@@ -268,11 +229,6 @@ def create_app(db_url: str | None = None) -> FastAPI:
         container["tokens"].revoke(access.bearer(request))
         return {"ok": True}
 
-    @app.get("/capture", response_class=HTMLResponse)
-    def capture_page() -> str:
-        from .capture_page import PAGE
-        return PAGE
-
     @app.get("/health")
     def health() -> dict:
         # also the version handshake: a phone checks it can work with this server
@@ -297,52 +253,6 @@ def create_app(db_url: str | None = None) -> FastAPI:
         if result is None:
             return JSONResponse(status_code=404, content={"message": "Print request not found."})
         return JSONResponse(content=result, headers={"Cache-Control": "no-store"})
-
-    @app.get("/strip/bills")
-    def trial_bills() -> list:
-        rows = container["query_bus"].dispatch(Query(name="mailbox.getInbound", params={})).data
-        return [row for row in rows if row.get("parseStatus") == "parsed"]
-
-    @app.post("/strip/trials/read")
-    async def trial_read(request: Request, fetch_id: str = ApiQuery("", alias="fetchId"),
-                         filename: str = "", max_side: int | None = ApiQuery(None, alias="maxSide", ge=640, le=4096),
-                         capture: str = ApiQuery("", max_length=2000)):
-        data = await request.body()
-        if not data or len(data) > 20 * 1024 * 1024:
-            return JSONResponse(status_code=400, content={"ok": False, "message": "Send an image of up to 20 MB."})
-        meta = None
-        if capture:
-            try:
-                meta = json.loads(capture)
-            except ValueError:
-                return JSONResponse(status_code=400, content={"ok": False, "message": "capture must be JSON."})
-        try:
-            return await run_in_threadpool(container["strip_trials"].read, data, filename, fetch_id, max_side,
-                                           meta if isinstance(meta, dict) else None)
-        except (ReaderBusy, ReaderUnavailable) as exc:
-            return JSONResponse(status_code=503, content={"ok": False, "message": _reader_message(exc)})
-
-    @app.post("/strip/judge")
-    def judge_trial(data: TrialJudgment) -> dict:
-        return container["strip_trials"].judge(data.trialId, data.correct, data.reason,
-                                              data.truthBatch, data.truthExp, data.note)
-
-    @app.get("/strip/summary")
-    def trial_summary() -> dict:
-        return container["strip_trials"].summary()
-
-    @app.get("/strip/trials")
-    def trial_list(limit: int = ApiQuery(300, ge=1, le=5000), unjudged: bool = False) -> list:
-        return container["strip_trials"].trials(limit, unjudged)
-
-    @app.get("/strip/experiment")
-    def trial_experiment(min_judged: int = ApiQuery(100, alias="minJudged", ge=1, le=100000)) -> dict:
-        return container["strip_trials"].experiment(min_judged)
-
-    @app.get("/strip/export")
-    def trial_export() -> Response:
-        return Response(container["strip_trials"].export(), media_type="application/json",
-                        headers={"Content-Disposition": 'attachment; filename="strip-trials.json"'})
 
     # Operational trigger for the mailbox sweep (the "Fetch now" button). Runs the
     # service directly, off the command bus, so it never nests a SQLite write tx.
@@ -376,29 +286,6 @@ def create_app(db_url: str | None = None) -> FastAPI:
         if svc is None:
             return {"ok": False, "reason": "unavailable"}
         return svc.apply_columns(fetch_id, data.headers, data.save)
-
-    @app.post("/strip/read")
-    async def strip_read(request: Request, med_id: str = ApiQuery("", alias="medId"),
-                         max_side: int | None = ApiQuery(None, alias="maxSide", ge=640, le=4096)):
-        """Read one photographed strip, against the shelf batches of `medId` when one
-        is given and as a bare transcription when it is not.
-
-        The image arrives as the raw request body rather than as multipart, which
-        keeps a file-upload dependency out of an offline desktop app. Unlike the
-        mailbox sweep this runs on the request path on purpose: the pharmacist is
-        holding the strip and waiting for the answer.
-        """
-        svc = container.get("strip_reader")
-        if svc is None:
-            return JSONResponse(status_code=503, content={"verdict": "unmatched", "reason": "reader unavailable"})
-        container["latency"].mark_counter_activity()   # someone is billing: background reading waits
-        data = await request.body()
-        if not data or len(data) > 20 * 1024 * 1024:
-            return JSONResponse(status_code=400, content={"verdict": "unmatched", "reason": "Send an image of up to 20 MB."})
-        try:
-            return await run_in_threadpool(svc.read, data, med_id, max_side)
-        except (ReaderBusy, ReaderUnavailable) as exc:
-            return JSONResponse(status_code=503, content={"verdict": "unmatched", "reason": _reader_message(exc)})
 
     @app.post("/command")
     def command(cmd: Command, request: Request):  # noqa: ANN202
@@ -439,12 +326,10 @@ def create_app(db_url: str | None = None) -> FastAPI:
     from .devices_api import mount as mount_device_routes
     from .events_api import mount as mount_event_routes
     from .prescriptions_api import mount as mount_prescription_routes
-    from .receiving_api import mount as mount_receiving_routes
     from .station_api import mount as mount_station_routes
     mount_device_routes(app, container)
     mount_event_routes(app, container)
     mount_prescription_routes(app, container)
-    mount_receiving_routes(app, container)
     mount_station_routes(app, container)
 
     if FRONTEND_DIR.is_dir():

@@ -101,6 +101,17 @@ export const setNetwork = (enabled: boolean) => post<NetworkStatus>("/network", 
 export const fixFirewall = () => post<{ prompted: boolean; message: string }>("/network/firewall", {});
 export const startPairing = (kind: "phone" | "pc" = "phone", station = "main") =>
   post<{ code: string; expiresIn: number; qr: string }>("/devices/pairing", { kind, station });
+
+/** Tell paired phones which bill is open, so a prescription photo goes to it. Best effort. */
+export async function reportStation(mode: "idle" | "counter", saleId = "", name = ""): Promise<void> {
+  try {
+    await fetch(`${baseUrl()}/station/main/state`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode, saleId, name }),
+    });
+  } catch { /* phones then ask for a bill number */ }
+}
 export const listDevices = () => get<PairedDevice[]>("/devices");
 export const revokeDevice = (deviceId: string) =>
   post<{ ok: boolean; revoked: boolean }>(`/devices/${encodeURIComponent(deviceId)}/revoke`, {});

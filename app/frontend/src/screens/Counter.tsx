@@ -5,7 +5,7 @@ import { BatchPicker } from "../components/BatchPicker";
 import { ShortfallPrompt } from "../components/ShortfallPrompt";
 import { RequestLine } from "../components/RequestLine";
 import { describeQty, lineFromBase, type SaleUnit } from "../units";
-import { newCorrelation, runQuery, sendCommand, type Rejection, type ScanBatchOption } from "../ipc";
+import { newCorrelation, reportStation, runQuery, sendCommand, type Rejection, type ScanBatchOption } from "../ipc";
 import type { PaperMode, ShopSettings } from "../printing";
 import type {
   BatchRef,
@@ -220,6 +220,13 @@ export function Counter() {
     catch { return []; }
   });
   const debounce = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const tell = () => { void reportStation(activeId ? "counter" : "idle", activeId ?? "", "Counter"); };
+    tell();
+    const heartbeat = window.setInterval(tell, 30000);
+    return () => window.clearInterval(heartbeat);
+  }, [activeId]);
+  useEffect(() => () => { void reportStation("idle"); }, []);
   const searchSequence = useRef(0);
   const resultsOpenIntent = useRef(false);
   const booted = useRef(false);

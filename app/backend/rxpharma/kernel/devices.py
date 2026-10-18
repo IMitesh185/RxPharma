@@ -30,30 +30,13 @@ _MAX_LIVE_CODES = 5
 _SEEN_EVERY_S = 60.0          # last-seen is written at most this often per device
 
 # What a phone may do. Everything else it is refused, whatever it sends.
-SCANNER_COMMANDS = frozenset({
-    "receiving.verifyLine",
-    "receiving.raiseDiscrepancy",
-    "receiving.acceptGoods",
-    "receiving.recordScan",
-    "receiving.confirmScan",
-    "receiving.discardScan",
-    "receiving.setCount",
-    "receiving.confirmLine",
-})
+SCANNER_COMMANDS = frozenset()
 SCANNER_QUERIES = frozenset({
-    "receiving.getOpenReceipts",
-    "receiving.getReceipt",
-    "receiving.getInvoice",
-    "receiving.getDiscrepancies",
-    "receiving.getPresence",
-    "receiving.getSummary",
     "inventory.getProduct",
-    "inventory.resolveProduct",
-    "inventory.identifyFromText",
-    "inventory.getProductBatches",
 })
-# Non-command endpoints a phone may call (path prefixes).
-SCANNER_PATHS = ("/command", "/query", "/me", "/health", "/events", "/receiving/", "/station/", "/prescriptions")
+# Non-command endpoints a phone may call (path prefixes). A phone only attaches
+# prescription photos: it asks what the PC is doing and posts the photo.
+SCANNER_PATHS = ("/me", "/health", "/query", "/events", "/station/current", "/prescriptions")
 
 SCOPES = {"phone": "scanner", "pc": "station"}
 

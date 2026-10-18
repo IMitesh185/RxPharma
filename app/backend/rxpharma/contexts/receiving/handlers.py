@@ -16,7 +16,6 @@ from ...contracts.errors import DomainRejection, ErrorCode, InfraError
 from ...contracts.m2 import (
     AcceptGoodsInput,
     BindLineInput,
-    CountView,
     DiscrepancyView,
     ExpectCreditNoteInput,
     ImportInvoiceInput,
@@ -27,7 +26,6 @@ from ...contracts.m2 import (
     OpenReceiptInput,
     RaiseDiscrepancyInput,
     ReceiptView,
-    ScanView,
     VerifyLineInput,
 )
 from ...kernel.buses import HandlerContext, HandlerResult
@@ -35,7 +33,7 @@ from ...kernel.event_store import EventStore, NewEvent
 from ...kernel.names import party_key
 from .aggregate import fold_discrepancy, fold_invoice, fold_receipt
 from . import provisional
-from .projectors import DiscrepancyRow, InvoiceLineRow, InvoiceRow, ReceiptRow, ScanRow, outcomes_for
+from .projectors import DiscrepancyRow, InvoiceLineRow, InvoiceRow, ReceiptRow, outcomes_for
 
 _INVOICE = "invoice"
 _RECEIPT = "receipt"
@@ -490,31 +488,7 @@ class GetReceiptQuery:
             invoice=_invoice_view(session, row.invoice_id, state.line_versions),
             discrepancies=_discrepancy_views(session, row.receipt_id),
             version=state.version,
-            scans=_scan_views(session, row.receipt_id),
-            counts=[CountView(lineId=line_id, batchNo=batch, deviceId=device, qty=qty)
-                    for line_id, batches in state.counts.items()
-                    for batch, devices in batches.items()
-                    for device, qty in devices.items()],
-            recount=sorted(state.recounted),
         ).model_dump()
-
-
-def _scan_views(session: Session, receipt_id: str) -> list[ScanView]:
-    rows = session.execute(
-        select(ScanRow).where(ScanRow.receipt_id == receipt_id).order_by(ScanRow.hlc)
-    ).scalars()
-    out = []
-    for r in rows:
-        p = json.loads(r.proposal_json or "{}")
-        out.append(ScanView(
-            scanId=r.scan_id, lineId=r.line_id, deviceId=r.device_id, status=r.status, verdict=r.verdict,
-            reason=p.get("reason", ""), flags=p.get("flags", []), choices=p.get("choices", []),
-            elsewhere=p.get("elsewhere"), medName=p.get("medName", ""), batchNo=p.get("batchNo", ""),
-            exp=p.get("exp", ""), mrp=p.get("mrp", 0) or 0,
-            confirmed=LineBatchView(**json.loads(r.confirmed_json)) if r.confirmed_json else None,
-            at=r.at,
-        ))
-    return out
 
 
 class GetDiscrepanciesQuery:
