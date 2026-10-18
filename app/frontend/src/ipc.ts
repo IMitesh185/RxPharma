@@ -1,7 +1,6 @@
 // The ONLY channel to the backend (FastAPI on 127.0.0.1). No business logic here —
 // the UI sends frozen command/query envelopes and renders the DTOs it gets back.
 import type { PaperMode, RenderedBill, ShopSettings } from "./printing";
-import type { MatLayout, MatView, StationMode, StationResult, StationState } from "./types";
 
 export type CommandEnvelope = {
   name: string;
@@ -72,17 +71,6 @@ async function get<T>(path: string): Promise<T> {
   return parsed as T;
 }
 
-async function put<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(baseUrl() + path, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const parsed = await res.json();
-  if (!res.ok) throw parsed as Rejection;
-  return parsed as T;
-}
-
 // ---- Phones and other devices on the shop network --------------------------
 
 export type NetworkStatus = {
@@ -117,23 +105,6 @@ export const listDevices = () => get<PairedDevice[]>("/devices");
 export const revokeDevice = (deviceId: string) =>
   post<{ ok: boolean; revoked: boolean }>(`/devices/${encodeURIComponent(deviceId)}/revoke`, {});
 
-// ---- Phone scanner stations --------------------------------------------------
-
-export type StationStatePatch = { mode: StationMode; name?: string; saleId?: string; receiptId?: string };
-
-const stationPath = (station: string) => `/station/${encodeURIComponent(station)}`;
-
-export const putStationState = (station: string, state: StationStatePatch) =>
-  put<{ ok: boolean; state: StationState }>(`${stationPath(station)}/state`, state);
-export const getStationResults = (station: string, after = 0) =>
-  get<{ latest: number; results: StationResult[] }>(`${stationPath(station)}/results?after=${after}`);
-export const ackStationResults = (station: string, upTo: number) =>
-  post<{ ok: boolean }>(`${stationPath(station)}/ack`, { upTo });
-export const getStations = () => get<StationState[]>("/stations");
-export const matLayouts = () => get<MatLayout[]>("/station/mat-layouts");
-export const getMat = (matId: string) => get<MatView>(`/station/mat/${encodeURIComponent(matId)}`);
-export const matLayoutPdfUrl = (name: string) => `${baseUrl()}/station/mat-layouts/${encodeURIComponent(name)}.pdf`;
-
 // ---- Live change notices ----------------------------------------------------
 
 export type ChangeNotice = { seq: number; aggregate: string; id: string; type: string; device: string } & Record<string, unknown>;
@@ -149,21 +120,6 @@ export function subscribeChanges(topics: string[], onChanges: (batch: ChangeNoti
   });
   source.addEventListener("reset", () => onReset?.());
   return () => source.close();
-}
-
-export const STATION_POLL_MS = 3000;
-
-/** What a station subscriber is told: a live notice (`StateChanged`, `ScanResult`,
- *  `MatProgress`), or `Poll`/`Reset` when it should simply look again. */
-export type StationNotice = { type: string } & Partial<Omit<ChangeNotice, "type">>;
-
-/** Follow one station: live notices on `station:<id>`, plus a poll every 3 s so
- *  results still arrive when the live channel is unavailable. */
-export function subscribeStation(stationId: string, onNotice: (notice: StationNotice) => void): () => void {
-  const stop = subscribeChanges([`station:${stationId}`],
-    (batch) => batch.forEach((notice) => onNotice(notice)), () => onNotice({ type: "Reset" }));
-  const timer = setInterval(() => onNotice({ type: "Poll" }), STATION_POLL_MS);
-  return () => { clearInterval(timer); stop(); };
 }
 
 export function sendCommand(cmd: CommandEnvelope): Promise<CommandResult> {
@@ -213,43 +169,5 @@ export const setMailboxColumns = (fetchId: string, headers: Record<string, strin
   post<{ ok: boolean; lines?: number; reason?: string; message?: string }>(
     "/mailbox/columns/" + encodeURIComponent(fetchId), { headers, save });
 
-// Read one photographed strip against the shelf batches of `medId`. The frame is
-// sent as the raw body, not multipart, so the backend needs no upload dependency.
-export async function readStrip(medId: string, frame: Blob): Promise<StripReadResult> {
-  const response = await fetch(`${baseUrl()}/strip/read?medId=${encodeURIComponent(medId)}`, {
-    method: "POST",
-    headers: { "Content-Type": frame.type || "image/jpeg" },
-    body: frame,
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.reason || result.message || "The strip reader could not be reached.");
-  return result as StripReadResult;
-}
-
 export type ScanBatchOption = { batchId: string; batchNo: string; exp: string; qty: number; mrp: number; status?: string };
-export type ManualScanVerification = { batchNo: string; expiry: string; patient?: string; prescriber?: string };
-
-export type StripReadResult = {
-  verdict: "confident" | "check" | "ambiguous" | "unmatched" | "read";
-  reason: string;
-  medId: string;
-  medName: string;
-  medScore?: number;
-  medMatchedText?: string;
-  medVerified?: boolean;
-  medCandidates?: { productId: string; brand: string; score: number }[];
-  batchOptions?: ScanBatchOption[];
-  resolution?: "manual";
-  manualVerification?: ManualScanVerification;
-  batchId: string;
-  batchNo: string;
-  expiryAgrees: "yes" | "no" | "unknown";
-  score: number;
-  runnerUp: number;
-  candidates: number;
-  shelf?: string[];
-  read?: { batch: string; exp: string; mfg: string; mrp: number; pack: string };
-  rawText?: string;
-  timings?: { ocrMs?: number; totalMs?: number; rotations?: number; angle?: number; width?: number; height?: number };
-};
 

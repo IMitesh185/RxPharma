@@ -65,7 +65,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .billing__details { display: grid; grid-template-rows: minmax(0, 1fr); height: 100%; min-height: 0; overflow: hidden; }
 .billing__paneltabs { display: none; }
 .billing__panels { height: 100%; min-height: 0; gap: 0.75rem; }
-.billing__panels--cam { grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 4fr); }
+.billing__panels--cam { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .billing__panels--pending { min-height: 0; }
 .billing__panel { border-radius: 0.5rem; box-shadow: none; }
 .billing__totals { border-color: var(--line); box-shadow: none; }

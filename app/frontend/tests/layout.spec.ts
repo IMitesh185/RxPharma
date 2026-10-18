@@ -229,7 +229,7 @@ test("compact Sales tabs keep the bill and panels stationary", async ({ page }) 
   await page.setViewportSize({ width: 390, height: 844 });
   await openScreen(page, "billing");
   const panels = await page.locator(".billing__details").boundingBox();
-  for (const panel of ["Totals", "Product", "Camera"]) {
+  for (const panel of ["Totals", "Product"]) {
     await page.getByRole("tab", { name: panel, exact: true }).click();
     await expect(page.locator(".billing__details")).toHaveAttribute("data-panel", panel.toLowerCase());
     await expectSingleScreen(page);
@@ -248,7 +248,7 @@ test("compact Sales keyboard shortcuts reveal their controls", async ({ page }) 
   await page.keyboard.press("F4");
   await expect(page.locator(".billing__details")).toHaveAttribute("data-panel", "totals");
   await expect(page.getByRole("textbox", { name: "Bill discount", exact: true })).toBeFocused();
-  await page.getByRole("tab", { name: "Camera", exact: true }).click();
+  await page.getByRole("tab", { name: "Product", exact: true }).click();
   await page.keyboard.press("F6");
   await expect(page.getByRole("button", { name: "Paid", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".billing__details")).toHaveAttribute("data-panel", "totals");
@@ -263,8 +263,6 @@ test("compact Sales keyboard shortcuts reveal their controls", async ({ page }) 
 
 test("desktop billing detail controls do not need their own scrollbars", async ({ page }) => {
   await openScreen(page, "billing");
-  await expect(page.locator(".cam__foot")).toHaveCount(0);
-  await expect(page.locator(".cam__ctl").getByRole("button", { name: "Scan strip", exact: true })).toBeVisible();
   for (const viewport of [{ width: 1366, height: 768 }, { width: 1554, height: 716 }, { width: 1150, height: 662 }]) {
     await page.setViewportSize(viewport);
     await settledLayout(page);
@@ -286,30 +284,25 @@ test("desktop billing detail controls do not need their own scrollbars", async (
       expect(row.every(field => field.labelOverflow <= 1)).toBeTruthy();
     }
     const panels = await page.evaluate(() => {
-      const camera = document.querySelector(".billing__campanel")!.getBoundingClientRect();
       const medicine = document.querySelector(".billing__productpanel")!.getBoundingClientRect();
       const totals = document.querySelector(".billing__totals")!.getBoundingClientRect();
       const label = document.querySelector(".billing__billdisc > label")!.getBoundingClientRect();
       const controls = document.querySelector(".billing__billdisc > div")!.getBoundingClientRect();
-      return { camera: camera.width, medicine: medicine.width, totals: totals.width,
+      return { medicine: medicine.width, totals: totals.width,
         labelRight: label.right, controlsLeft: controls.left,
         totalsOverflowX: document.querySelector(".billing__totalbody")!.scrollWidth - document.querySelector(".billing__totalbody")!.clientWidth,
-        previewHeight: document.querySelector(".cam__view")!.getBoundingClientRect().height,
-        cameraHeight: camera.height,
-        panelBottoms: [camera.bottom, medicine.bottom, totals.bottom],
+        panelBottoms: [medicine.bottom, totals.bottom],
         detailsBottom: document.querySelector(".billing__details")!.getBoundingClientRect().bottom,
-        headerBottoms: [".billing__campanel", ".billing__productpanel", ".billing__totals"].map(selector =>
+        headerBottoms: [".billing__productpanel", ".billing__totals"].map(selector =>
           document.querySelector(`${selector} > header`)!.getBoundingClientRect().bottom),
         payableBackground: getComputedStyle(document.querySelector(".billing__net")!).backgroundColor,
         payableHeight: document.querySelector(".billing__net")!.getBoundingClientRect().height };
     });
-    const panelWidth = panels.camera + panels.medicine + panels.totals;
-    expect(panels.camera / panelWidth).toBeCloseTo(0.3, 2);
-    expect(panels.medicine / panelWidth).toBeCloseTo(0.3, 2);
-    expect(panels.totals / panelWidth).toBeCloseTo(0.4, 2);
+    const panelWidth = panels.medicine + panels.totals;
+    expect(panels.medicine / panelWidth).toBeCloseTo(0.5, 2);
+    expect(panels.totals / panelWidth).toBeCloseTo(0.5, 2);
     expect(panels.labelRight).toBeLessThanOrEqual(panels.controlsLeft);
     expect(panels.totalsOverflowX).toBeLessThanOrEqual(1);
-    expect(panels.previewHeight).toBeGreaterThan(panels.cameraHeight * 0.7);
     for (const bottom of panels.panelBottoms) expect(Math.abs(bottom - panels.detailsBottom)).toBeLessThanOrEqual(1);
     expect(Math.max(...panels.headerBottoms) - Math.min(...panels.headerBottoms)).toBeLessThanOrEqual(1);
     expect(panels.payableBackground).not.toBe("rgba(0, 0, 0, 0)");

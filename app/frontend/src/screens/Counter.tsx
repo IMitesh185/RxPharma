@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, FileText, Save, X } from "lucide-react";
-import { StripCamera, type PhoneStrip } from "../components/StripCamera";
-import { PhoneScannerBadge } from "../components/PhoneScannerBadge";
-import { useStation } from "../hooks/useStation";
 import { BillPrintDialog } from "../components/BillPrintDialog";
 import { BatchPicker } from "../components/BatchPicker";
 import { ShortfallPrompt } from "../components/ShortfallPrompt";
 import { RequestLine } from "../components/RequestLine";
 import { describeQty, lineFromBase, type SaleUnit } from "../units";
-import { newCorrelation, runQuery, sendCommand, type Rejection, type ScanBatchOption, type StripReadResult } from "../ipc";
+import { newCorrelation, runQuery, sendCommand, type Rejection, type ScanBatchOption } from "../ipc";
 import type { PaperMode, ShopSettings } from "../printing";
 import type {
   BatchRef,
@@ -20,7 +17,6 @@ import type {
   SaleLineView,
   SaleView,
   SpokenCandidate,
-  StationResult,
 } from "../types";
 
 const SLOTS = 10;
@@ -211,7 +207,6 @@ export function Counter() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [receiptDetails, setReceiptDetails] = useState<Record<string, { address: string; doctor: string }>>({});
   const printMenu = useRef<HTMLDetailsElement>(null);
-  const [scanPending, setScanPending] = useState(false);
   const [discountPending, setDiscountPending] = useState(false);
   const pendingDiscounts = useRef(new Set<string>());
   const updateDiscountPending = useCallback((field: string, pending: boolean) => {
@@ -219,27 +214,11 @@ export function Counter() {
     else pendingDiscounts.current.delete(field);
     setDiscountPending(pendingDiscounts.current.size > 0);
   }, []);
-  const [detailPanel, setDetailPanel] = useState<"totals" | "product" | "camera">("totals");
-  const scanPendingRef = useRef(false);
-  const updateScanPending = useCallback((pending: boolean) => {
-    scanPendingRef.current = pending;
-    setScanPending(pending);
-    if (pending) setDetailPanel("camera");
-  }, []);
+  const [detailPanel, setDetailPanel] = useState<"totals" | "product">("totals");
   const [buyList, setBuyList] = useState<BuyItem[]>(() => {
     try { return JSON.parse(localStorage.getItem(BUYLIST_KEY) || "[]"); }
     catch { return []; }
   });
-  const [phoneStrips, setPhoneStrips] = useState<PhoneStrip[]>([]);
-  // With no open bill the counter tells the phones it is idle, so a strip has nowhere to go.
-  const receivePhoneScan = (result: StationResult) => {
-    if (result.kind !== "counter") return;
-    if (!activeId) { setMessage("A phone scan arrived with no open bill and was not added."); return; }
-    setPhoneStrips((current) => [...current, { id: result.scanId, result: result.payload }]);
-  };
-  const { connected: phoneConnected } = useStation(activeId ? "counter" : "idle", { saleId: activeId }, receivePhoneScan);
-  useEffect(() => { setPhoneStrips([]); }, [activeId]);
-  const phoneStripHandled = useCallback((id: string) => setPhoneStrips((current) => current.filter((item) => item.id !== id)), []);
   const debounce = useRef<number | undefined>(undefined);
   const searchSequence = useRef(0);
   const resultsOpenIntent = useRef(false);
@@ -367,7 +346,6 @@ export function Counter() {
   const openCounter = useCallback(async (slot: number) => {
     if (savingBillRef.current) return;
     if (pendingDiscounts.current.size) { setMessage("Wait for the bill amount to update."); return; }
-    if (scanPendingRef.current) { setMessage("Resolve or cancel the pending scan first."); return; }
     await stashActive();
     const response = await sendCommand({
       name: "sale.start",
@@ -376,13 +354,12 @@ export function Counter() {
     });
     await showSale(String(response.result.saleId));
     await loadBoard();
-  }, [loadBoard, showSale, stashActive, scanPending]);
+  }, [loadBoard, showSale, stashActive]);
 
   const switchTo = useCallback(async (row: CounterRow) => {
     if (savingBillRef.current) return;
     if (row.saleId === activeId) return;
     if (pendingDiscounts.current.size) { setMessage("Wait for the bill amount to update."); return; }
-    if (scanPendingRef.current) { setMessage("Resolve or cancel the pending scan first."); return; }
     try {
       await stashActive();
       await sendCommand({ name: "sale.resume", payload: { saleId: row.saleId }, correlation: newCorrelation() });
@@ -391,7 +368,7 @@ export function Counter() {
     } catch (error) {
       setMessage(describe(error));
     }
-  }, [activeId, loadBoard, showSale, stashActive, scanPending]);
+  }, [activeId, loadBoard, showSale, stashActive]);
 
   useEffect(() => {
     if (booted.current) return;
@@ -599,47 +576,6 @@ export function Counter() {
     await addMedicine(medicine, undefined, undefined, { qty: first.qty, unit: first.unit });
   }
 
-  /** A scanned strip goes onto the open counter by itself — the strip names the
-   *  medicine, so nothing has to be searched for first. It lands as the batch that
-   *  was physically read rather than the one FEFO would have guessed, which is the
-   *  whole point of reading it. Scanning the same strip again counts up. */
-  const putScannedBatchOnBill = useCallback(async (result: StripReadResult, scannedMedId: string) => {
-    if (!activeId || !scannedMedId || !result.batchId) throw new Error("No open counter or verified batch.");
-    if (result.resolution !== "manual" && (result.verdict !== "confident" || !result.medVerified || result.expiryAgrees !== "yes")) {
-      throw new Error("Resolve this scan before adding it to the bill.");
-    }
-    try {
-      let packSize = sale?.lines.find((line) => line.medId === scannedMedId)?.packSize;
-      if (packSize === undefined) {
-        const product = await runQuery<ProductView | null>({ name: "inventory.getProduct", params: { id: scannedMedId } });
-        packSize = product.data?.packSize ?? 1;
-      }
-      await sendCommand({
-        name: "sale.addLine",
-        payload: {
-          saleId: activeId,
-          medId: scannedMedId,
-          batchId: result.batchId,
-          qty: 1,
-          unit: packSize > 1 ? "strip" : "unit",
-          patient: result.manualVerification?.patient,
-          prescriber: result.manualVerification?.prescriber,
-        },
-        correlation: newCorrelation(),
-      });
-    } catch (error) {
-      setMessage("scan rejected: " + describe(error));
-      throw new Error(describe(error));
-    }
-    try {
-      await refreshSale(activeId);
-      await loadBoard();
-      setMessage(`added ${result.medName || "strip"} · batch ${result.batchNo}`);
-    } catch {
-      setMessage("Item added. Reload this bill to refresh its display; do not scan it again.");
-    }
-  }, [activeId, sale, refreshSale, loadBoard]);
-
   async function commitLabel() {
     if (!activeId) return;
     const next = labelDraft.trim();
@@ -769,7 +705,6 @@ export function Counter() {
   async function printBill(mode?: PaperMode, saveOnly = false) {
     if (savingBillRef.current) return;
     if (pendingDiscounts.current.size) { setMessage("Wait for the bill amount to update."); return; }
-    if (scanPendingRef.current) { setMessage("Resolve or cancel the pending scan before printing."); return; }
     if (!activeId || !sale || sale.lines.length === 0) { setMessage("nothing to settle"); return; }
     const saleId = activeId;
     const method = paymentChoice ?? "paid";
@@ -942,10 +877,10 @@ export function Counter() {
           </label>
           <RequestLine disabled={!activeId} onMessage={setMessage} onChoose={(candidate) => { void applySpoken(candidate); }} />
           <div className="billing__printcontrols">
-            <button className="billing__print" title={discountPending ? "Updating amount" : scanPending ? "Resolve or cancel the pending scan" : "Save bill, assign number and print"} disabled={!sale?.lines.length || scanPending || discountPending || savingBill} onClick={() => printBill()}><PrintIcon />{savingBill ? "Saving..." : "Print"}</button>
+            <button className="billing__print" title={discountPending ? "Updating amount" : "Save bill, assign number and print"} disabled={!sale?.lines.length || discountPending || savingBill} onClick={() => printBill()}><PrintIcon />{savingBill ? "Saving..." : "Print"}</button>
             <details className="billing__printmenu" ref={printMenu}><summary aria-label="Bill options" title="Bill options"><ChevronDown size={16} /></summary>
-              <div><button disabled={!sale?.lines.length || savingBill || scanPending || discountPending} onClick={() => printBill(undefined, true)}><Save size={15} />Save bill only</button>
-                {plainPaperEnabled && <button disabled={!sale?.lines.length || savingBill || scanPending || discountPending} onClick={() => printBill("plain")}><PrintIcon />Plain Paper</button>}
+              <div><button disabled={!sale?.lines.length || savingBill || discountPending} onClick={() => printBill(undefined, true)}><Save size={15} />Save bill only</button>
+                {plainPaperEnabled && <button disabled={!sale?.lines.length || savingBill || discountPending} onClick={() => printBill("plain")}><PrintIcon />Plain Paper</button>}
                 <button disabled={!activeId || savingBill} onClick={() => { setDetailsOpen(true); if (printMenu.current) printMenu.current.open = false; }}><FileText size={15} />Customer details</button>
                 <a href="#/bills"><FileText size={15} />Saved bills</a>
               </div>
@@ -1113,7 +1048,7 @@ export function Counter() {
 
       <div className="billing__details" data-panel={detailPanel}>
         <div className="billing__paneltabs" role="tablist" aria-label="Counter details">
-          {(["totals", "product", "camera"] as const).map((panel, index, panels) => (
+          {(["totals", "product"] as const).map((panel, index, panels) => (
             <button key={panel} role="tab" aria-selected={detailPanel === panel} tabIndex={detailPanel === panel ? 0 : -1}
               onClick={() => setDetailPanel(panel)} onKeyDown={(event) => {
                 const next = event.key === "ArrowRight" ? (index + 1) % panels.length
@@ -1123,12 +1058,10 @@ export function Counter() {
                 event.preventDefault();
                 setDetailPanel(panels[next]);
                 (event.currentTarget.parentElement?.children[next] as HTMLButtonElement)?.focus();
-              }}>{panel === "totals" ? "Totals" : panel === "product" ? "Product" : scanPending ? "Camera - review" : "Camera"}</button>
+              }}>{panel === "totals" ? "Totals" : "Product"}</button>
           ))}
         </div>
-        <div className={`billing__panels billing__panels--cam${scanPending ? " billing__panels--pending" : ""}`}>
-        <StripCamera key={activeId ?? "none"} contextId={activeId ?? "none"} onIdentified={putScannedBatchOnBill} onPendingChange={updateScanPending}
-          incoming={phoneStrips} onIncomingHandled={phoneStripHandled} badge={<PhoneScannerBadge connected={phoneConnected} />} />
+        <div className="billing__panels billing__panels--cam">
 
         <section className="billing__panel billing__productpanel">
           <header>Medicine <span>{selectedLine ? `${selectedLine.medName} · ${productMeta}` : "None"}</span></header>

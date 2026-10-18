@@ -193,33 +193,6 @@ export type DiscrepancyView = {
   outcomeNote?: string;
 };
 
-export type ScanVerdict = "match" | "check" | "ambiguous" | "not_on_bill" | "unread" | "manual";
-
-export type ScanView = {
-  scanId: string;
-  lineId: string;
-  deviceId: string;
-  status: "proposed" | "confirmed" | "discarded" | string;
-  verdict: ScanVerdict | string;
-  reason: string;
-  flags: string[];
-  choices: string[];             // line ids the strip could belong to
-  elsewhere: Record<string, unknown> | null;
-  medName: string;
-  batchNo: string;               // as read
-  exp: string;                   // as read
-  mrp: number;                   // as read, paise
-  confirmed: LineBatchView | null;
-  at: string;
-};
-
-export type CountView = {
-  lineId: string;
-  batchNo: string;               // letters and digits only, as matched
-  deviceId: string;
-  qty: number;
-};
-
 export type ReceiptView = {
   receiptId: string;
   invoiceId: string;
@@ -227,88 +200,6 @@ export type ReceiptView = {
   invoice: InvoiceView | null;
   discrepancies: DiscrepancyView[];
   version: number;               // changes whenever anything is recorded on this receipt
-  scans: ScanView[];
-  counts: CountView[];
-  recount: string[];             // lines recounted after they were checked
-};
-
-// A device that is on a receiving bill right now (receiving.getPresence).
-export type PresenceView = {
-  deviceId: string;
-  name: string;
-  owner: string;
-  lineId: string;
-  queued: number;                // scans the device has taken but not sent yet
-  seenSecondsAgo: number;
-  holdsUnsent: boolean;
-};
-
-// ---- Phone scanner stations (what the PC screen is doing, and what the phone sent) ----
-
-export type StationMode = "idle" | "counter" | "receiving";
-
-export type StationState = {
-  station: string;
-  name: string;
-  mode: StationMode;
-  saleId: string;
-  receiptId: string;
-  active: boolean;
-  updatedAt: string;
-  phones: number;
-};
-
-export type StationResult = {
-  seq: number;
-  kind: "counter" | "receiving" | "slot" | string;
-  scanId: string;
-  station: string;
-  at: string;
-  deviceId: string;
-  deviceName: string;
-  // counter: the strip read; receiving: {receiptId, proposal, status}; slot: a mat slot + matId/receiptId
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  payload: any;
-};
-
-export type MatLayout = {
-  name: string;
-  label: string;
-  slots: number;
-  widthMm: number;
-  heightMm: number;
-  cols: number;
-  rows: number;
-  markerIds?: number[];
-};
-
-export type Slot = {
-  slot: number;
-  attempt: number;
-  state: "pending" | "read" | "empty" | "unreadable" | string;
-  scanId: string;
-  text: string;
-  verdict: string;
-  lineId: string;
-  medName: string;
-  batchNo: string;
-  exp: string;
-  reason: string;
-  flags: string[];
-  duplicateOf: number | null;
-  status: string;                // proposed | confirmed | discarded | "" until a scan exists
-};
-
-export type MatView = {
-  matId: string;
-  layout: string;
-  receiptId: string;
-  state: "reading" | "done" | string;
-  pxPerMm: number;
-  textPx: number;
-  warnings: string[];
-  slots: Slot[];
-  summary: { total: number; read: number; matched: number; check: number; unmatched: number; empty: number; unreadable: number };
 };
 
 // ---- Spoken counter requests (inventory.interpretSpoken / matchSpokenBatch) ----

@@ -5,6 +5,12 @@ import { ColumnsPanel } from "../components/ColumnsPanel";
 import { BillCheck } from "./BillCheck";
 
 const FMT_LABEL: Record<string, string> = { pdf: "PDF", xls: "XLSX", csv: "CSV" };
+
+// A bill that was brought in and is being checked against the goods (receiving.getOpenReceipts).
+type OpenReceipt = {
+  receiptId: string; invoiceId: string; status: string; invoiceNo: string; distributor: string;
+  date: string; lineCount: number; checkedCount: number;
+};
 const money = (paise: number) => "\u20b9" + (paise / 100).toFixed(2);
 
 // Non-parsed states shown under the invoice/file name — a scanned image PDF has no
@@ -59,6 +65,7 @@ export function MailImport() {
   const [previewOf, setPreviewOf] = useState<MailInboundView | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
   const [columnsOpen, setColumnsOpen] = useState(false);
+  const [open, setOpen] = useState<OpenReceipt[]>([]);
 
   const refresh = useCallback(async () => {
     try {
@@ -73,6 +80,10 @@ export function MailImport() {
     } catch {
       /* backend not up yet — the drop-zone remains the fallback */
     }
+    try {
+      const r = await runQuery<OpenReceipt[]>({ name: "receiving.getOpenReceipts", params: {} });
+      setOpen(Array.isArray(r.data) ? r.data : []);
+    } catch { /* the list of bills being checked is a convenience */ }
   }, []);
 
   useEffect(() => {
@@ -291,6 +302,32 @@ export function MailImport() {
             </datalist>
             <input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="bills@distributor.com or @distributor.com" autoComplete="off" spellCheck={false} />
             <button className="btn btn--sm" onClick={addSender}>Add</button>
+          </div>
+        </div>
+      )}
+
+      {open.length > 0 && (
+        <div className="mail__box">
+          <div className="mail__boxhd">
+            <h3 className="mail__title">Bills being checked</h3>
+            <span className="mail__count">{open.length}</span>
+            <span className="mail__note">goods not added to stock yet</span>
+          </div>
+          <div className="mail__tablewrap">
+            <table className="mail__table">
+              <tbody>
+                {open.map((r) => (
+                  <tr key={r.receiptId}>
+                    <td><span className="mail__file">{r.invoiceNo || "Bill"}</span></td>
+                    <td className="mail__dist">{r.distributor || "\u2014"}</td>
+                    <td className="mail__c">{r.checkedCount} / {r.lineCount}</td>
+                    <td className="mail__r">
+                      <button className="btn btn--primary btn--sm" onClick={() => setChecking(r.receiptId)}>Resume</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

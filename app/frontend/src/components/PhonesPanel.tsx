@@ -5,9 +5,6 @@ import {
   fixFirewall, listDevices, networkStatus, revokeDevice, setNetwork, startPairing, subscribeChanges,
   type NetworkStatus, type PairedDevice,
 } from "../ipc";
-import { PrintMatLinks, useMatLayouts } from "./MatPanel";
-
-const STATION_ID = /^[A-Za-z0-9_-]{1,40}$/;
 
 function describe(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) return String((error as { message: unknown }).message);
@@ -34,8 +31,6 @@ export function PhonesPanel() {
   const [left, setLeft] = useState(0);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [station, setStation] = useState("main");
-  const layouts = useMatLayouts();
   const known = useRef(new Set<string>());
 
   const refresh = useCallback(async () => {
@@ -85,10 +80,9 @@ export function PhonesPanel() {
   }
 
   async function pair() {
-    if (!STATION_ID.test(station)) { setMessage("A station name uses letters, numbers, - and _ only (up to 40)."); return; }
     setBusy(true); setMessage("");
     try {
-      const started = await startPairing("phone", station);
+      const started = await startPairing("phone");
       const image = await QRCode.toDataURL(started.qr, { errorCorrectionLevel: "M", margin: 2, width: 280 });
       setPairing({ qr: started.qr, image, expiresAt: Date.now() + started.expiresIn * 1000 });
     } catch (error) { setMessage(describe(error)); }
@@ -135,11 +129,7 @@ export function PhonesPanel() {
     <section className="phones-card">
       <h3><Smartphone size={18} /> Pair a phone</h3>
       {!pairing ? <>
-        <p className="muted">Open the RxPharma app on the phone, tap <b>Pair with shop</b>, and point it at the code that appears here.</p>
-        <label className="settings-check">Station name
-          <input value={station} maxLength={40} aria-label="Station name" onChange={event => setStation(event.target.value.trim())} />
-        </label>
-        <p className="muted">The phone scans to this station. Keep <b>main</b> unless the shop has more than one scanning place.</p>
+        <p className="muted">Open the RxPharma app on the phone, tap <b>Pair with shop</b>, and point it at the code that appears here. The phone is used to attach prescription photos to bills.</p>
         <button className="btn btn--primary" disabled={busy || !status?.running} onClick={() => void pair()}>Show pairing code</button>
         {!status?.running && <p className="muted">Turn on "Let phones connect" first.</p>}
       </> : <div className="phones-qr">
@@ -147,12 +137,6 @@ export function PhonesPanel() {
         <p>Scan this with the phone. It works once and expires in <b>{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</b>.</p>
         <button className="btn btn--ghost" onClick={() => setPairing(null)}>Cancel</button>
       </div>}
-    </section>
-
-    <section className="phones-card">
-      <h3>Scanning mats</h3>
-      <p className="muted">Print a mat at full size (do not scale to fit), lay strips in its boxes and photograph it from the phone while receiving goods.</p>
-      <PrintMatLinks layouts={layouts} />
     </section>
 
     <section className="phones-card">
