@@ -60,7 +60,37 @@ class Database:
         from ..contexts import search as _search  # noqa: F401
 
         Base.metadata.create_all(self.engine)
+        self.add_missing_columns()
         _es.install_immutability(self.engine)
+
+    def add_missing_columns(self) -> list[str]:
+        """Bring a database made by an older build up to the current tables: any column the code now
+        has that the file lacks is added (never dropped, never changed). SQLite can add a column
+        but not rebuild a table, so this is the whole migration story - new columns only, always with
+        a default so old rows stay valid. Returns what it added, as 'table.column'."""
+        from sqlalchemy import Boolean, Integer, inspect, text
+
+        inspector = inspect(self.engine)
+        added: list[str] = []
+        with self.engine.begin() as conn:
+            for table in Base.metadata.sorted_tables:
+                if not inspector.has_table(table.name):
+                    continue
+                have = {c["name"] for c in inspector.get_columns(table.name)}
+                for col in table.columns:
+                    if col.name in have or col.primary_key:
+                        continue
+                    default = col.default.arg if col.default is not None and not callable(col.default.arg) else None
+                    if default is None and not col.nullable:
+                        default = 0 if isinstance(col.type, (Integer, Boolean)) else ""
+                    clause = ""
+                    if default is not None:
+                        clause = " DEFAULT " + (str(int(default)) if isinstance(default, (bool, int)) else
+                                                "'" + str(default).replace("'", "''") + "'")
+                    ddl = col.type.compile(dialect=self.engine.dialect)
+                    conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ddl}{clause}'))
+                    added.append(f"{table.name}.{col.name}")
+        return added
 
     @contextmanager
     def session(self) -> Iterator[Session]:

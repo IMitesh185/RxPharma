@@ -45,6 +45,11 @@ class LoginInput(BaseModel):
     passcode: SecretStr
 
 
+class ColumnsInput(BaseModel):
+    headers: dict[str, str]            # a bill's header label -> what the column is ("" = not used)
+    save: bool = True                  # remember this for every later bill of the same export format
+
+
 class TrialJudgment(BaseModel):
     trialId: str
     correct: bool
@@ -112,6 +117,7 @@ def build_container(db_url: str | None = None) -> dict:
     # mailbox is opened read-only. ConfigureMailboxHandler needs the crypto
     # adapter, so it is wired here (like the OCR query), not in register().
     from ..contexts.mailbox import ConfigureMailboxHandler
+    from ..contexts.mailbox.columnmaps import ColumnMapStore
     from ..contexts.mailbox.crypto import DpapiCrypto
     from ..contexts.mailbox.fetcher import ImapMailFetcher
     from ..contexts.mailbox.parser import FileBillParser
@@ -119,7 +125,7 @@ def build_container(db_url: str | None = None) -> dict:
     mail_crypto = DpapiCrypto()
     command_bus.register(ConfigureMailboxHandler(mail_crypto))
     bills_dir = os.environ.get("RXPHARMA_BILLS_DIR", os.path.join(os.getcwd(), "bills_in"))
-    mail_fetch_service = MailFetchService(db, command_bus, query_bus, mail_crypto, ImapMailFetcher(), FileBillParser(reader), bills_dir, Clock(node_id="mailfetch"))
+    mail_fetch_service = MailFetchService(db, command_bus, query_bus, mail_crypto, ImapMailFetcher(), FileBillParser(reader, ColumnMapStore(db)), bills_dir, Clock(node_id="mailfetch"))
 
     # Strip reader (counter + receiving) — OCR of one photographed strip against the
     # batches of that medicine on the shelf. Reads nothing but the read model.
@@ -356,6 +362,20 @@ def create_app(db_url: str | None = None) -> FastAPI:
         if svc is None:
             return {"ok": False, "reason": "unavailable"}
         return svc.bring_in(fetch_id)
+
+    @app.get("/mailbox/columns/{fetch_id}")
+    def mailbox_columns(fetch_id: str) -> dict:  # noqa: ANN202
+        """The columns of a tabular bill and what each was taken for, to be confirmed by a person."""
+        svc = container.get("mail_fetch_service")
+        return svc.columns(fetch_id) if svc is not None else {"ok": False, "reason": "unavailable"}
+
+    @app.post("/mailbox/columns/{fetch_id}")
+    def mailbox_set_columns(fetch_id: str, data: ColumnsInput) -> dict:  # noqa: ANN202
+        """Read the bill again with the columns the person confirmed, and remember them if asked."""
+        svc = container.get("mail_fetch_service")
+        if svc is None:
+            return {"ok": False, "reason": "unavailable"}
+        return svc.apply_columns(fetch_id, data.headers, data.save)
 
     @app.post("/strip/read")
     async def strip_read(request: Request, med_id: str = ApiQuery("", alias="medId"),

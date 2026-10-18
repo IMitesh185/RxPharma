@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { bringInBill, fetchMailbox, newCorrelation, runQuery, sendCommand, type Rejection } from "../ipc";
 import type { BillLinesView, DistributorMaster, MailInboundView, MailStatusView } from "../types";
+import { ColumnsPanel } from "../components/ColumnsPanel";
 import { ReceiveCheck } from "./ReceiveCheck";
 
 const FMT_LABEL: Record<string, string> = { pdf: "PDF", xls: "XLSX", csv: "CSV" };
@@ -57,6 +58,7 @@ export function MailImport() {
   const [preview, setPreview] = useState<BillLinesView | null>(null);
   const [previewOf, setPreviewOf] = useState<MailInboundView | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
+  const [columnsOpen, setColumnsOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -161,6 +163,7 @@ export function MailImport() {
   function closePreview() {
     setPreviewOf(null);
     setPreview(null);
+    setColumnsOpen(false);
   }
 
   // Take the bill into receiving and go straight to checking it against the
@@ -359,11 +362,17 @@ export function MailImport() {
 
             {!preview ? (
               <div className="mail__pvempty">Reading&hellip;</div>
+            ) : columnsOpen && previewOf ? (
+              <ColumnsPanel fetchId={previewOf.fetchId} onCancel={() => setColumnsOpen(false)}
+                onDone={() => { setColumnsOpen(false); void verify(previewOf); }} />
             ) : preview.lines.length === 0 ? (
               <div className="mail__pvempty">
                 {preview.parseStatus === "parsed"
                   ? "This bill was read, but its medicines could not be picked out of the page. It needs to be entered by hand."
                   : "This bill hasn\u2019t been read yet, so there is nothing to show. A scanned photo can take a moment, or may need entering by hand."}
+                {previewOf?.fmt !== "pdf" && (
+                  <> <button className="btn btn--sm" onClick={() => setColumnsOpen(true)}>Check the columns</button></>
+                )}
               </div>
             ) : (
               <>
@@ -408,6 +417,11 @@ export function MailImport() {
                     Check against the goods &rsaquo;
                   </button>
                 </div>
+                {previewOf?.fmt !== "pdf" && (
+                  <div className="mail__pvnote">
+                    <button className="btn btn--sm btn--ghost" onClick={() => setColumnsOpen(true)}>Check the columns of this bill</button>
+                  </div>
+                )}
                 {!!preview.warnings?.length && (
                   <ul className="mail__pvwarn" role="note">
                     {preview.warnings.map((w) => <li key={w}>{w}</li>)}

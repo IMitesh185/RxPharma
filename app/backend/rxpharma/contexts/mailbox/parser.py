@@ -14,7 +14,7 @@ import os
 import re
 
 from ...kernel.ports import ParsedBill, ParsedBillLine
-from .tabular import map_columns
+from .tabular import apply_profile, fingerprint, map_columns
 
 _NUM = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 _INV_RE = re.compile(r"inv(?:oice)?\.?[ \t]*(?:no\.?|number|#)[ \t:#,.]*([A-Za-z0-9][A-Za-z0-9/\-]{2,})", re.I)
@@ -323,6 +323,11 @@ def _lines_from_boxes(boxes: list) -> list[ParsedBillLine]:
     return out
 
 
+def _candidate_header(rows: list[list[str]]) -> int:
+    """When no column can be named, the header is the first row near the top with several filled cells."""
+    return next((i for i, r in enumerate(rows[:30]) if sum(1 for c in r if c.strip()) >= 3), 0)
+
+
 def _delimiter(text: str) -> str:
     """The field separator of a delimited bill: comma, semicolon, tab or pipe, whichever splits the
     first lines most consistently into the most columns (a comma inside a quoted name is not one)."""
@@ -387,34 +392,73 @@ class FileBillParser:
     ``reader`` is the photo/scan reader (``read_pdf``); without one a scanned PDF is
     read in-process. Tabular bills (CSV / Excel) never need it."""
 
-    def __init__(self, reader=None) -> None:  # noqa: ANN001
+    def __init__(self, reader=None, column_maps=None) -> None:  # noqa: ANN001
         self._reader = reader
+        self._maps = column_maps          # confirmed mappings, by header fingerprint (``lookup(fp) -> {label: attr}``)
 
     def parse(self, path: str, fmt: str) -> ParsedBill:
         if not path or not os.path.exists(path):
             return ParsedBill(status="unreadable")
         f = (fmt or "").lower()
         try:
-            if f == "csv":
-                return self._csv(path)
             if f == "pdf":
                 return self._pdf(path)
-            if f in ("xls", "xlsx"):
-                return self._excel(path)
+            if f in ("csv", "xls", "xlsx"):
+                rows, text, confidence = self._grid(path, f)
+                return self._from_grid(rows, text, confidence)
             return ParsedBill(status="unreadable")
         except Exception:
             return ParsedBill(status="unreadable")
 
-    def _csv(self, path: str) -> ParsedBill:
-        with open(path, "rb") as fh:
-            raw = fh.read()
+    def parse_mapped(self, path: str, fmt: str, header_map: dict[str, str]) -> ParsedBill:
+        """Read a tabular bill with a mapping a person has just confirmed (label -> attribute)."""
         try:
-            text = raw.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = raw.decode("cp1252", errors="replace")       # older Windows exports
-        return self._from_grid(list(csv.reader(io.StringIO(text), delimiter=_delimiter(text))), text, confidence=0.9)
+            rows, text, confidence = self._grid(path, (fmt or "").lower())
+            return self._from_grid(rows, text, confidence, header_map=header_map)
+        except Exception:
+            return ParsedBill(status="unreadable")
 
-    def _excel(self, path: str) -> ParsedBill:
+    def inspect(self, path: str, fmt: str) -> dict | None:
+        """What a person needs to confirm the columns of a tabular bill: the header row, which attribute
+        each column was taken for (and whether that was a guess), and the first few rows beneath."""
+        if not path or not os.path.exists(path) or (fmt or "").lower() not in ("csv", "xls", "xlsx"):
+            return None
+        try:
+            rows, _, _ = self._grid(path, (fmt or "").lower())
+        except Exception:
+            return None
+        mapped = map_columns(rows)
+        if mapped is None:
+            header_row, cols, guessed = _candidate_header(rows), {}, []
+        else:
+            header_row, cols, guessed = mapped.header_row, mapped.cols, mapped.guessed
+        header = rows[header_row] if rows else []
+        saved = bool(self._maps and self._maps.lookup(fingerprint(header)))
+        if saved:
+            profile = apply_profile(rows, self._maps.lookup(fingerprint(header)))
+            if profile is not None:
+                cols, guessed = profile.cols, []
+        by_col = {j: attr for attr, j in cols.items()}
+        return {
+            "headerRow": header_row, "fingerprint": fingerprint(header), "saved": saved,
+            "columns": [{"index": j, "label": h, "attr": by_col.get(j, ""), "guessed": by_col.get(j, "") in guessed}
+                        for j, h in enumerate(header) if h.strip()],
+            "sample": [r for r in rows[header_row + 1:] if any(c.strip() for c in r)][:3],
+        }
+
+    def _grid(self, path: str, fmt: str) -> tuple[list[list[str]], str, float]:
+        """A tabular bill as rows of text, its whole text, and how far a plain read is trusted."""
+        if fmt == "csv":
+            with open(path, "rb") as fh:
+                raw = fh.read()
+            try:
+                text = raw.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                text = raw.decode("cp1252", errors="replace")       # older Windows exports
+            return list(csv.reader(io.StringIO(text), delimiter=_delimiter(text))), text, 0.9
+        return self._excel_grid(path)
+
+    def _excel_grid(self, path: str) -> tuple[list[list[str]], str, float]:
         """Read the first sheet of a spreadsheet bill into the same grid the CSV path
         uses — a structured read, exact + fast, no OCR. A zip file is a modern .xlsx
         (openpyxl); anything else is the legacy binary .xls (xlrd). Both are offline."""
@@ -437,18 +481,25 @@ class FileBillParser:
                         for r in range(sheet.nrows)]
             finally:
                 book.release_resources()
-        text = "\n".join(", ".join(r) for r in rows)
-        return self._from_grid(rows, text, confidence=0.85)
+        return rows, "\n".join(", ".join(r) for r in rows), 0.85
 
-    def _from_grid(self, rows: list[list[str]], text: str, confidence: float) -> ParsedBill:
+    def _from_grid(self, rows: list[list[str]], text: str, confidence: float,
+                   header_map: dict[str, str] | None = None) -> ParsedBill:
         """Shared structural read for a tabular bill (CSV or spreadsheet). Columns are
         found by name or, failing that, by what their cells look like (``tabular``),
-        so any distributor's column order works. Sums line quantities and takes the
-        bill total from the file (the invoice-amount column or a printed grand-total
-        line), else the sum of line amounts. Rows without a positive qty are
-        totals/tax/spacers."""
+        so any distributor's column order works. A mapping a person confirmed for this
+        export format (by header fingerprint), or has just confirmed, takes precedence.
+        Sums line quantities and takes the bill total from the file (the invoice-amount
+        column or a printed grand-total line), else the sum of line amounts. Rows
+        without a positive qty are totals/tax/spacers."""
         scanned_no, scanned_date = _scan_meta(text)
-        mapped = map_columns(rows)
+        mapped = apply_profile(rows, header_map) if header_map else None
+        if mapped is None:
+            mapped = map_columns(rows)
+            if self._maps is not None and rows:
+                header_row = mapped.header_row if mapped is not None else _candidate_header(rows)
+                saved = self._maps.lookup(fingerprint(rows[header_row]))
+                mapped = (apply_profile(rows, saved) if saved else None) or mapped
         if mapped is None:
             return ParsedBill(status="unreadable", invoice_no=scanned_no, date=scanned_date)
         cols = mapped.cols

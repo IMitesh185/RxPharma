@@ -24,6 +24,7 @@ class InvoiceRow(Base):
     amount: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String, default="imported")  # imported|verified|accepted
     source: Mapped[str] = mapped_column(String, default="manual")
+    vendor_gstin: Mapped[str] = mapped_column(String, default="")    # the distributor's GSTIN, when the bill gave it
 
 
 class InvoiceLineRow(Base):
@@ -74,7 +75,7 @@ class InvoiceProjector:
 
     name = "rcv_purchase_invoices"
     context = "receiving"
-    version = 1
+    version = 2          # v2: the distributor's GSTIN is kept on each invoice (rebuilt from the log on start)
 
     def handles(self, event_type: str) -> bool:
         return event_type in ("InvoiceImported", "LineBound", "LineVerified", "GoodsAccepted", "LineAmended")
@@ -101,6 +102,7 @@ class InvoiceProjector:
             session.add(InvoiceRow(
                 invoice_id=p["invoiceId"], distributor=p["distributor"], invoice_no=p["invoiceNo"],
                 date=p["date"], amount=p.get("amount", 0), status="imported", source=p.get("source", "manual"),
+                vendor_gstin=(p.get("vendorGstin") or "").strip().upper(),
             ))
             for ln in p["lines"]:
                 if session.get(InvoiceLineRow, ln["lineId"]) is None and \

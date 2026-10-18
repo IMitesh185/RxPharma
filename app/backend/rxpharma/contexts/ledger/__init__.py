@@ -23,20 +23,11 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from ...kernel.db import Base
 from ...kernel.event_store import EventRow
+from ...kernel.names import batch_key, party_key
 from ..inventory.projectors import BatchLotRow, HoldingRow, ProductRow
 
 RECEIVED, SOLD, ADJUSTED, WITHDRAWN = "received", "sold", "adjusted", "withdrawn"
 
-
-def batch_key(batch_no: str) -> str:
-    """Batch numbers compared on letters and digits only: 'ab-123' and 'AB123' are one batch."""
-    return re.sub(r"[^A-Z0-9]", "", (batch_no or "").upper())
-
-
-def party_key(name: str) -> str:
-    """A distributor compared on letters and digits only: 'KAMAL MEDICO PVT. LTD.' (a CSV)
-    and 'KAMAL MEDICO PVT LTD' (the PDF of the same bill) are one distributor."""
-    return re.sub(r"[^a-z0-9]", "", (name or "").lower())
 
 
 class PurchaseLineRow(Base):

@@ -16,10 +16,17 @@ from ...contracts.envelopes import Command, Query
 from ...kernel.buses import CommandBus, QueryBus
 from ...kernel.clock import Clock
 from ...kernel.db import Database
+from ...kernel.names import party_key
 from ...kernel.ports import BillParser, MailCreds, MailFetcher, ParsedBill
 from . import STATUS_DISMISSED, MailConfigRow, MailInboundRow
+from .tabular import LABELS
 
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _digest(headers: dict[str, str]) -> str:
+    import hashlib
+    return hashlib.sha1("|".join(f"{k}={v}" for k, v in sorted(headers.items())).encode("utf-8")).hexdigest()[:10]
 
 # Read the cheapest, most reliable format of a bill first. A CSV/Excel beside a
 # PDF means the exact numbers are read in milliseconds and the PDF is never OCR'd.
@@ -217,6 +224,58 @@ class MailFetchService:
             self._record_parsed(r.fetch_id, res)
         return 0
 
+    def _distributor_name(self, fetch_id: str, printed: str) -> str:
+        """The distributor as the shop's own master spells it. A bill from a sender the master knows
+        (by email), or whose printed name matches a master entry on letters and digits, takes the
+        master's name - so one distributor is never two names across the CSV, the PDF and the books."""
+        try:
+            master = self._qb.dispatch(Query(name="distributor.getMaster", params={})).data or []
+        except Exception:
+            return printed
+        with self._db.session() as s:
+            row = s.get(MailInboundRow, fetch_id)
+            sender = (row.sender if row else "") or ""
+        match = re.search(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", sender)
+        address = match.group(0).lower() if match else ""
+        by_email = next((d for d in master if address and str((d or {}).get("email", "")).strip().lower() == address), None)
+        by_name = next((d for d in master if party_key((d or {}).get("name", "")) == party_key(printed) and printed), None)
+        chosen = by_email or by_name
+        return (chosen or {}).get("name") or printed
+
+    def columns(self, fetch_id: str) -> dict:
+        """The header row of a tabular bill, which attribute each column was taken for and the first rows
+        beneath, so a person can confirm or correct it. Nothing is changed by asking."""
+        with self._db.session() as s:
+            row = s.get(MailInboundRow, fetch_id)
+            path, fmt = (row.storage_path, row.fmt) if row else ("", "")
+        info = self._parser.inspect(path, fmt) if hasattr(self._parser, "inspect") else None
+        if info is None:
+            return {"ok": False, "reason": "not_a_table"}      # a PDF or a scan has no columns to confirm
+        return {"ok": True, **info, "kinds": [{"attr": a, "label": l} for a, l in LABELS.items()]}
+
+    def apply_columns(self, fetch_id: str, headers: dict[str, str], save: bool = True) -> dict:
+        """Read the bill again with the columns a person confirmed, and remember them for every later bill
+        of the same export format when asked."""
+        with self._db.session() as s:
+            row = s.get(MailInboundRow, fetch_id)
+            path, fmt = (row.storage_path, row.fmt) if row else ("", "")
+        info = self._parser.inspect(path, fmt) if hasattr(self._parser, "inspect") else None
+        if info is None:
+            return {"ok": False, "reason": "not_a_table"}
+        res = self._parser.parse_mapped(path, fmt, headers)
+        if res.status != "parsed":
+            return {"ok": False, "reason": "not_read", "message": "The bill cannot be read with those columns. "
+                    "Choose the medicine and quantity columns at least."}
+        if save:
+            try:
+                self._cb.dispatch(Command(name="mailbox.saveColumnMap", correlation=f"colmap-{info['fingerprint']}-{_digest(headers)}",
+                                          payload={"fingerprint": info["fingerprint"], "headers": headers,
+                                                   "distributor": res.distributor}))
+            except Exception as exc:  # noqa: BLE001 - a refused mapping is told to the person, not raised
+                return {"ok": False, "reason": "refused", "message": str(exc.args[0] if exc.args else exc)}
+        self._record_parsed(fetch_id, res, suffix=f"-map-{_digest(headers)}")
+        return {"ok": True, "lines": len(res.lines), "saved": save}
+
     def bring_in(self, fetch_id: str) -> dict:
         """Turn a read bill into a purchase invoice with an open goods receipt.
 
@@ -238,7 +297,8 @@ class MailFetchService:
 
         inv = self._cb.dispatch(Command(
             name="receiving.importInvoice", correlation=f"bringin-{fetch_id}",
-            payload={"distributor": bill.get("distributor", ""), "invoiceNo": bill.get("invoiceNo", ""),
+            payload={"distributor": self._distributor_name(fetch_id, bill.get("distributor", "")),
+                     "invoiceNo": bill.get("invoiceNo", ""),
                      "date": _iso_date(bill.get("date", "")) or self._clock.wall_iso()[:10],
                      "source": "mail", "lines": lines,
                      "vendorGstin": bill.get("vendorGstin", ""), "buyerGstin": bill.get("buyerGstin", "")},
@@ -255,7 +315,7 @@ class MailFetchService:
         return {"ok": True, "invoiceId": invoice_id, "receiptId": rcpt.result["receiptId"],
                 "lines": len(lines)}
 
-    def _record_parsed(self, fetch_id: str, res: ParsedBill) -> bool:
+    def _record_parsed(self, fetch_id: str, res: ParsedBill, suffix: str = "") -> bool:
         r = self._cb.dispatch(Command(
             name="mailbox.recordParsed",
             payload={
@@ -271,7 +331,7 @@ class MailFetchService:
                 ],
                 "vendorGstin": res.vendor_gstin, "buyerGstin": res.buyer_gstin, "warnings": res.warnings,
             },
-            correlation=f"parse-{fetch_id}",
+            correlation=f"parse-{fetch_id}{suffix}",
         ))
         return not r.replayed
 

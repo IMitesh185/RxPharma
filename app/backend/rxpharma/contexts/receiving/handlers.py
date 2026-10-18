@@ -32,6 +32,7 @@ from ...contracts.m2 import (
 )
 from ...kernel.buses import HandlerContext, HandlerResult
 from ...kernel.event_store import EventStore, NewEvent
+from ...kernel.names import party_key
 from .aggregate import fold_discrepancy, fold_invoice, fold_receipt
 from .projectors import DiscrepancyRow, InvoiceLineRow, InvoiceRow, ReceiptRow, ScanRow, outcomes_for
 
@@ -82,13 +83,17 @@ class ImportInvoiceHandler:
             data = ImportInvoiceInput(**(payload or {}))
         except Exception as exc:
             raise DomainRejection(ErrorCode.VALIDATION_FAILED, "invoice", str(exc)) from exc
-        dupe = ctx.session.execute(
-            select(InvoiceRow).where(
-                InvoiceRow.distributor == data.distributor, InvoiceRow.invoice_no == data.invoiceNo,
-                InvoiceRow.date == data.date,
-            )
-        ).scalars().first()
-        if dupe is not None:
+        # The same bill is the same distributor + invoice number + date. The distributor is compared
+        # as letters and digits (a PDF and a CSV of one bill spell the name differently), and two
+        # different GSTINs mean two different distributors that happen to number bills alike.
+        same_bill = [
+            row for row in ctx.session.execute(
+                select(InvoiceRow).where(InvoiceRow.invoice_no == data.invoiceNo, InvoiceRow.date == data.date)
+            ).scalars()
+            if party_key(row.distributor) == party_key(data.distributor)
+            and not (row.vendor_gstin and data.vendorGstin and row.vendor_gstin != data.vendorGstin.strip().upper())
+        ]
+        if same_bill:
             raise DomainRejection(ErrorCode.DUPLICATE_INVOICE, "receiving.dedupe",
                                   f"invoice {data.invoiceNo} from {data.distributor} already imported")
         invoice_id = data.invoiceId or ctx.idgen.uuid7()

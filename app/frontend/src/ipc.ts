@@ -198,6 +198,21 @@ export function bringInBill(fetchId: string): Promise<{ ok: boolean; reason?: st
   return post("/mailbox/bring-in/" + encodeURIComponent(fetchId), {});
 }
 
+// The columns of a spreadsheet or CSV bill and what each was taken for, so a person can confirm them.
+export type ColumnsView = {
+  ok: boolean;
+  reason?: string;
+  fingerprint?: string;
+  saved?: boolean;                       // a confirmed mapping for this export format already exists
+  columns?: { index: number; label: string; attr: string; guessed: boolean }[];
+  sample?: string[][];
+  kinds?: { attr: string; label: string }[];
+};
+export const mailboxColumns = (fetchId: string) => get<ColumnsView>("/mailbox/columns/" + encodeURIComponent(fetchId));
+export const setMailboxColumns = (fetchId: string, headers: Record<string, string>, save: boolean) =>
+  post<{ ok: boolean; lines?: number; reason?: string; message?: string }>(
+    "/mailbox/columns/" + encodeURIComponent(fetchId), { headers, save });
+
 // Read one photographed strip against the shelf batches of `medId`. The frame is
 // sent as the raw body, not multipart, so the backend needs no upload dependency.
 export async function readStrip(medId: string, frame: Blob): Promise<StripReadResult> {

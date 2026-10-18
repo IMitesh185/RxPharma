@@ -683,6 +683,11 @@ input[type="number"] { border: 1px solid var(--line-2); border-radius: 0.5rem; p
 .mail__pvvalue { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 .mail__pvnote { padding: 0 var(--pv-pad) var(--pv-pad); color: var(--ink-3); font-size: 0.68rem; }
 .mail__pvempty { padding: var(--pv-pad); color: var(--ink-2); font-size: 0.74rem; }
+.mail__cols { padding: var(--pv-pad); display: flex; flex-direction: column; gap: 0.6rem; min-height: 0; flex: 1; }
+.mail__colshelp { margin: 0; color: var(--ink-2); font-size: 0.74rem; }
+.mail__colsbody { overflow: auto; flex: 1; min-height: 0; }
+.mail__colsbody select { font-size: 0.72rem; max-width: 9rem; }
+.mail__colsfoot { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .mail__pvwarn { margin: 0; padding: 0.5rem var(--pv-pad) 0.5rem calc(var(--pv-pad) + 1rem); border-top: 1px solid var(--line); background: #fff4e0; color: #7a4b00; font-size: 0.72rem; font-weight: 600; }
 .mail__pvwarn li + li { margin-top: 0.2rem; }
 .mail__act { display: inline-flex; gap: 0.4rem; justify-content: flex-end; white-space: nowrap; }

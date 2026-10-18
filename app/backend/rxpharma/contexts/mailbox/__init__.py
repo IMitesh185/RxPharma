@@ -34,6 +34,7 @@ from ...kernel.buses import HandlerContext, HandlerResult
 from ...kernel.db import Base
 from ...kernel.event_store import EventRow, NewEvent
 from ..printing.settings import read_settings
+from . import columnmaps as columnmaps  # noqa: F401  (registers the mail_column_maps table)
 
 _MAILBOX = "mailbox"
 STATUS_FETCHED = "fetched"
@@ -298,10 +299,13 @@ class GetBillLinesQuery:
 def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
     # ConfigureMailboxHandler is registered in the composition root (needs the
     # crypto adapter), like the OCR query. Everything credential-free lives here.
+    from .columnmaps import ColumnMapProjector, SaveColumnMapHandler
     command_bus.register(RecordFetchedHandler())
     command_bus.register(MarkBroughtInHandler())
     command_bus.register(RecordParsedHandler())
+    command_bus.register(SaveColumnMapHandler())
     query_bus.register(GetMailStatusQuery())
     query_bus.register(GetMailInboundQuery())
     query_bus.register(GetBillLinesQuery())
     projections.register(MailInboundProjector())
+    projections.register(ColumnMapProjector())

@@ -69,6 +69,43 @@ _SYNONYMS: dict[str, dict[str, int]] = {
 # A bill is only usable with these; everything else is optional.
 REQUIRED = ("name", "qty")
 
+# What each attribute is called on screen, in the order a person expects to see them.
+LABELS: dict[str, str] = {
+    "name": "Medicine", "pack": "Pack", "mfr": "Manufacturer", "batch": "Batch no.", "exp": "Expiry", "qty": "Quantity",
+    "free": "Free quantity", "rate": "Rate", "mrp": "MRP", "amount": "Net amount", "taxable": "Taxable amount",
+    "gst_pct": "GST %", "cgst_pct": "CGST %", "sgst_pct": "SGST %", "igst_pct": "IGST %", "cgst_amt": "CGST amount",
+    "sgst_amt": "SGST amount", "igst_amt": "IGST amount", "gst_amt": "GST amount", "hsn": "HSN", "code": "Distributor's code",
+    "inv_no": "Invoice no.", "inv_date": "Invoice date", "vendor": "Distributor", "inv_amt": "Invoice amount",
+    "vendor_gstin": "Distributor GSTIN", "buyer_gstin": "Buyer GSTIN",
+}
+
+
+def fingerprint(header: list[str]) -> str:
+    """Identifies an export format: the header labels, normalised, in order. Two bills from the same
+    billing software share it whoever sent them, so a mapping confirmed once serves them all."""
+    import hashlib
+    labels = [norm(c) for c in header if norm(c)]
+    return hashlib.sha1("|".join(labels).encode("utf-8")).hexdigest()[:16]
+
+
+def apply_profile(rows: list[list[str]], header_map: dict[str, str], scan: int = 30) -> "ColumnMap | None":
+    """A confirmed mapping (normalised header label -> attribute) applied to this file. The header row is
+    the one whose labels the mapping knows best; the product and quantity columns must be among them."""
+    known = {norm(k): v for k, v in header_map.items() if v and v in LABELS}
+    best_row, best_hits = -1, 1
+    for i, row in enumerate(rows[:scan]):
+        hits = sum(1 for c in row if norm(c) in known)
+        if hits > best_hits:
+            best_row, best_hits = i, hits
+    if best_row < 0:
+        return None
+    cols: dict[str, int] = {}
+    for j, cell in enumerate(rows[best_row]):
+        attr = known.get(norm(cell))
+        if attr and attr not in cols:
+            cols[attr] = j
+    return ColumnMap(best_row, cols) if all(a in cols for a in REQUIRED) else None
+
 _GSTIN = re.compile(r"^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$")
 _EXP_LIKE = re.compile(r"^\s*(\d{1,2}\s*[/-]\s*\d{2,4}|\d{1,2}\s*[/-]\s*\d{1,2}\s*[/-]\s*\d{2,4}|\d{4}-\d{2}(-\d{2})?)\s*$")
 _INT_LIKE = re.compile(r"^\s*\d{1,5}(\.0+)?\s*$")
