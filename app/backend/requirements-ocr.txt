@@ -1,0 +1,3 @@
+# Optional: only for reading scanned (image-only) PDF bills. Not part of the default install;
+# without it a scanned bill is left for a person to enter and everything else works.
+rapidocr-onnxruntime>=1.2

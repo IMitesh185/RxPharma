@@ -12,7 +12,7 @@ from datetime import date
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
-from ...contracts.errors import DomainRejection, ErrorCode, InfraError
+from ...contracts.errors import DomainRejection, ErrorCode
 from ...contracts.m2 import (
     AcceptGoodsInput,
     BindLineInput,
@@ -308,15 +308,6 @@ class AcceptGoodsHandler:
         if rcpt.undecided:
             raise DomainRejection(ErrorCode.SCANS_PENDING, "receiving.scans",
                                   f"{len(rcpt.undecided)} scan(s) on this bill still need a decision")
-        try:
-            holding = [p for p in (ctx.query("receiving.getPresence", {"receiptId": data.receiptId}) or [])
-                       if p.get("holdsUnsent")]
-        except InfraError:
-            holding = []
-        if holding:
-            who = holding[0].get("name") or "a phone"
-            raise DomainRejection(ErrorCode.SCANS_PENDING, "receiving.unsent",
-                                  f"{who} still has {holding[0]['queued']} scan(s) to send for this bill")
 
         events: list[NewEvent] = []
         sellable: list[NewEvent] = []

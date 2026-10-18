@@ -40,9 +40,9 @@ test("a batch opens its trail: where it came from, what was sold, and the sum", 
 test("distributor offers show the latest net cost and the history on click", async () => {
   server({ "ledger.getOfferHistory": [{
     distributor: "Kamal Medico", productId: "dolo", brand: "Dolo 650", productCode: "123",
-    latest: { date: "2026-10-01", invoiceNo: "B-80", packs: 10, freePacks: 2, rate: 2300, mrp: 3360, netPerPack: 1917, discountBps: 1665 },
+    latest: { date: "2026-10-01", invoiceNo: "B-80", packs: 10, freePacks: 2, rate: 2300, mrp: 3360, netPerPack: 1917, discountBps: 1670 },
     entries: [
-      { date: "2026-10-01", invoiceNo: "B-80", packs: 10, freePacks: 2, rate: 2300, mrp: 3360, netPerPack: 1917, discountBps: 1665 },
+      { date: "2026-10-01", invoiceNo: "B-80", packs: 10, freePacks: 2, rate: 2300, mrp: 3360, netPerPack: 1917, discountBps: 1670 },
       { date: "2026-09-01", invoiceNo: "B-77", packs: 4, freePacks: 0, rate: 2300, mrp: 3360, netPerPack: 2300, discountBps: 0 },
     ] }] });
   render(<Trail />);
