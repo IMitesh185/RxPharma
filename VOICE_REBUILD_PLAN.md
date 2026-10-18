@@ -10,6 +10,18 @@ Sizes: S under a day, M 1-3 days, L more than 3 days.
 
 ## Current status
 
+### Update 2026-10-18, 17:30 (a session was cut off mid-work and this one took over; it is the newest and overrides the older notes below where they differ)
+
+The project **is under git now** (`main`, commits `b250090` to `48640b3`), so the overwrite problem below can be recovered from. Work done since the notes below were written:
+
+- **Done and committed:** Phase 5 (provisional sales: provisional lot per bill line, tagged unverified in the batch picker, re-pointing on amendment, the "check it first" note when a printed bill includes an unchecked line, review list), P2 (confirm-columns panel, mapping saved per distributor), P4 (same batch from two bills offered once; a sale spills across lots), P5 (column-migration helper, GSTIN in the duplicate check), P6 (`BillCheck` screen replaces the camera-era receiving screen), P3 (new "Stock trail" screen: batch evidence, offer history, new names on bills, sold-before-checking, sale-return evidence with prescriptions), P10 (Android: strip reader, mat and OCR modules removed; prescription capture added), P11 (master distributor names).
+- **Phase 4.6 and 4.7 done (P13 went ahead, under git):** the scan, strip, mat, presence, trial and reader paths, the camera endpoints (`/strip/*`, `/capture`, `/receiving/*`) and their tests are gone; the counter and receiving camera UI is gone (6.8 done). Old events stay replayable. A phone can now only attach prescription photos (`/prescriptions`, `/me`, `/health`, the allowed queries); it can no longer send commands. Two tests in `test_access_api.py` and `test_device_pairing.py` were rewritten for this; the camera-only tests were deleted.
+- **1.5 done:** `rapidocr-onnxruntime` moved from `requirements.txt` to the optional `requirements-ocr.txt`. Without it a scanned PDF bill is left for a person to enter; everything else works. The code that reads scanned bills (`mailbox/ocr.py`, `reading*.py`) stays for that reason.
+- **Test status (re-run after the above):** backend **403 passed, 1 skipped** (down from 473 because the camera tests were deleted on purpose); frontend typecheck clean, `npm test` **47/47**; desktop **9/9**. Android unit tests were **not run** (no Android toolchain on this PC).
+- **Still open:** 1.3 installer (P1: electron-builder + embedded Python is not built), the voice work (6.1, 6.2, 6.4 to 6.6; blocked on P9, the engine choice and real recordings), Phase 7 (ordering), 8.2 and 8.3 (prescription fields and earlier fills, Q1), 9.2 (recall by batch), 10.3 (catalogue confirmation screen), Phase 12 (corpus, metrics, migration, shadow mode, docs), 4.3/P7 (what Hold does), 4.5/P8 (credit notes). `docs/phone-scanner-mat.md` and `docs/strip-reader-observations.md` describe retired work and should be archived or deleted (12.5).
+
+### Older notes (written before the update above; the camera and "not under git" statements are out of date)
+
 - **Last updated:** 2026-10-18 (afternoon, autonomous work while you were away; things needing you are in section 4a "Pending decisions")
 - **WARNING, files overwritten by something outside this work.** At 12:56:07 on 2026-10-18 nine files were rewritten with older content in the same second: backend `mailbox/parser.py`, `mailbox/service.py`, `mailbox/__init__.py`, `kernel/ports.py`, `contracts/mailbox.py`, `tests/test_mailbox.py`; frontend `src/types.ts`, `src/screens/MailImport.tsx`, `src/styles/tokens.css`. VS Code Local History shows the same nine files changing together at 2026-10-09 18:46:44 and 2026-10-12 20:34:34 too, so this has happened before and is likely to happen again. Cause unknown (the folder is not under git; not caused by this work). **Fix needed on your side:** find what restores those files (a sync or backup tool, a scheduled restore, a "discard changes" action) and put the project under git so work can be recovered.
   - **Recovered:** all of it, by rebuilding. Backend Phase 2 work re-applied and extended; the frontend bill fields, warning box and CSS fallback restored; `frontend/src/types.ts` rebuilt from the backend contracts and the screens' usage (added `HeldBatch`, `SpokenResult`, `SpokenCandidate`, `StationResult`, `MatLayout`, `ScanView`, `PresenceView`, and the missing fields on `SaleView`, `SaleLineView`, `BatchRef`, `ReceiptView`, `InvoiceLineView`). `npm run typecheck` passes again. The rebuilt types follow today's backend, so they may differ slightly from the lost file where it had looser or extra types; typecheck and the build are clean, which is the check available.
@@ -122,7 +134,7 @@ Work that needs your call is parked here and skipped, so nothing else waits on i
 - [x] 1.8 Electron upgraded 22.3.27 to **43.7.9** (exact pin; Windows 10+, Node 24, Chromium 150). `package.json` and lockfile updated; `nodeFetch` fallback and unused `Buffer` import removed from `main.js`; runtime test uses global `fetch`. Verified: `node --test tests/printing.test.cjs` 4/4 pass, and `electron tests/printing-runtime.cjs` passes against a live backend (built UI loads, preload bridge works, both print layouts render). Vite target left at `chrome108` (safe; can be raised later). Note: Electron 43 is the last release with 32-bit Windows builds; Electron 44 drops them. If any pharmacy PC runs 32-bit Windows 10, stay on 43.x. (M)
 - [x] 1.4 Frontend build target set to `chrome108` in `app/frontend/vite.config.ts`. Audited CSS and JS for features newer than Chromium 108: only `color-mix()` (Chrome 111) was found, in `tokens.css`; a plain `rgba` fallback line was added before it. `:has()`, `@container` and `dvh` are all supported in 108. No newer JS APIs in source or in the built bundle. Typecheck and build pass. (M)
   - Note: `npm test` in `app/frontend` gives 79 pass, 2 fail. The 2 failures are in `tests/ReceivingResume.test.tsx` (cannot find a "Resume" button). My edits only touch CSS and the build target, which those tests do not use. They are in the camera-era receiving screen that Phase 4 replaces. To be re-checked then.
-- [ ] 1.5 Remove `rapidocr-onnxruntime` and the reading worker from the default install. Keep OCR only as an optional extra for scanned PDFs, if at all. (M)
+- [x] 1.5 Remove `rapidocr-onnxruntime` and the reading worker from the default install. Keep OCR only as an optional extra for scanned PDFs, if at all. Done: moved to `requirements-ocr.txt`; the reader reports itself unavailable when the package is absent. (M)
 - [~] 1.6 Memory budget. Measured on the dev PC (Windows 11): the backend idles at about **113 MB** working set with 27 threads, against 110 MB at the start of this work, so the new read models and the ledger add almost nothing; the photo-reading worker holds 4 MB until it is asked to read (the OCR engine is only loaded then). Not yet measured: under a busy counter, or on a real 2 GB machine (the rest of 0.4). (S)
 - [-] 1.7 Windows 8.1 acceptance test dropped (D16). Acceptance is now Windows 10/11, on a 2-4 GB machine, later.
 
@@ -162,16 +174,16 @@ Backend done (new `receiving/billcheck.py`; 8 tests in `tests/test_bill_check.py
 - [~] 4.3 Discrepancy outcomes: `receiving.decideDiscrepancy` records Accept, Amend, Return or Hold and shows it with the discrepancy (accept and amend settle it; return and hold leave it open for the credit note or the supplier's answer; deciding again replaces the earlier decision). Nothing is enforced. Not done: the full list of discrepancy kinds as fixed options in the screen; what **Hold** does to stock (P7). (L)
 - [x] 4.4 Amend as a recorded event: `receiving.amendLine` keeps the bill's original values, the new values, who changed them (from the signed-in user) and why, and the change in value (`receiving.getAmendments`). Before the goods are in stock any line field can be amended; after, only rate, taxable value and GST (cost corrections), because stock already exists. The bill's value and the batch cost follow the amendment at once. (M)
 - [~] 4.5 Credit and debit note tracking for returns and amendments: each amendment records its value change (the figure a note would be raised for) and a credit note can already be expected against a discrepancy. Matching notes to amendments and to payments needs an accounting decision (P8). (M)
-- [ ] 4.6 Retire the scan, strip, mat, presence and trial paths. Keep old events replayable (tolerant projections). (L)
-- [ ] 4.7 Remove or rewrite the camera tests (`test_receiving_scans`, `test_strip_*`, `test_mat`, `test_reading_worker`, `test_scan_*`). (M)
+- [x] 4.6 Retire the scan, strip, mat, presence and trial paths. Keep old events replayable (tolerant projections). Done (backend and UI). (L)
+- [x] 4.7 Remove or rewrite the camera tests. Done; `test_access_api.py` and `test_device_pairing.py` rewritten for the narrower phone scope, `test_reading_worker.py` keeps only the scanned-PDF reader tests. (M)
 
 ### Phase 5: Provisional sales (D8, D10)
-- [ ] 5.1 Unverified bill lines become sellable lots tagged **unverified**, visible in the batch picker. (M)
-- [ ] 5.2 Verifying a line unchanged confirms the sales already made. (S)
-- [ ] 5.3 Amending a batch re-points the sales recorded against that line (compensating event). (M)
-- [ ] 5.4 Printed bill from an unverified line prompts the pharmacist to verify first, without blocking. (S)
+- [x] 5.1 Unverified bill lines become sellable lots tagged **unverified**, visible in the batch picker. (M)
+- [x] 5.2 Verifying a line unchanged confirms the sales already made. (S)
+- [x] 5.3 Amending a batch re-points the sales recorded against that line (compensating event). (M)
+- [x] 5.4 Printed bill from an unverified line prompts the pharmacist to verify first, without blocking. (S)
 - [ ] 5.5 Flag sales when a line is returned or held. No automatic action. (S)
-- [ ] 5.6 Keep all provisional lines in a list. When all bills are verified, ask the pharmacist to review them (D10). (S)
+- [x] 5.6 Keep all provisional lines in a list. When all bills are verified, ask the pharmacist to review them (D10). Done (`ledger.getProvisional`, "Sold before checking" tab in the Stock trail screen). (S)
 
 ### Phase 6: Counter selling and voice
 - [ ] 6.1 Spike: measure Hindi, Marathi and Indian-English recognition on real utterances, on-phone vs on-PC, within the 2 GB budget. Decide the engine. (M)
@@ -181,7 +193,7 @@ Backend done (new `receiving/billcheck.py`; 8 tests in `tests/test_bill_check.py
 - [ ] 6.5 Search the whole catalogue, in-stock items ranked first. (M)
 - [ ] 6.6 Batch choice by voice using pack size, MRP, expiry or the last characters of the batch. (M)
 - [~] 6.7 Sales from an empty batch (D4). Selling past zero already works and flags the batch for a count (`needsCount`). New: `inventory.getProductBatches` and `inventory.matchSpokenBatch` take `includeEmpty`, so a batch the record thinks is finished can be offered and found by voice; those batches are marked `empty`. The default picker is unchanged. The counter screen does not ask for them yet (P4). (S)
-- [ ] 6.8 Remove `StripCamera`, `ScanResolution` and the phone-scanner badge from the counter. (M)
+- [x] 6.8 Remove `StripCamera`, `ScanResolution` and the phone-scanner badge from the counter. Done. (M)
 
 ### Phase 7: Ordering
 - [ ] 7.1 Voice order lines using the same parser, including the strength/quantity ambiguity. (M)
@@ -203,8 +215,8 @@ Backend done (new `receiving/billcheck.py`; 8 tests in `tests/test_bill_check.py
 - [~] 10.4 Distributor offer history: `ledger.getOfferHistory` (see 2.7). Built from bills; ordering (Phase 7) does not read it yet, and orders placed are not added to it (only received bills). (M)
 
 ### Phase 11: Android app
-- [ ] 11.1 Remove the strip reader, mat and OCR modules. (L)
-- [ ] 11.2 Keep pairing. Add prescription photo capture. Add the voice front-end if 6.1 favours the phone. (L)
+- [x] 11.1 Remove the strip reader, mat and OCR modules. Done in the Android project (not built or tested here: no Android toolchain). (L)
+- [x] 11.2 Keep pairing. Add prescription photo capture. Done; the voice front-end waits on 6.1. (L)
 
 ### Phase 12: Testing, migration, rollout
 - [ ] 12.1 Consented recorded-utterance corpus and a replay harness. Start early. (M)
@@ -238,4 +250,5 @@ Backend done (new `receiving/billcheck.py`; 8 tests in `tests/test_bill_check.py
 | 2026-10-18 | **Overwrite incident and recovery.** Nine files were reverted at 12:56:07 (see Current status). Backend Phase 2 work re-applied: `.xls`, full CSV fields, import warnings, wrong-buyer warning, batch and expiry fixes, `FileBillParser(reader)`. 2.6 core done as a generic mapper (`tabular.py`, `test_bill_columns.py`). 1.8 done: Electron 43.7.9, runtime test passes. Frontend `types.ts` rebuilt, typecheck clean. Q6 explanation extended with the PDF's DISC QTY column. |
 | 2026-10-18 | **Autonomous block (you were away).** 2.7, 2.8 done; Phase 3 backend (pooled ledger, weighted-average cost, evidence, learned product codes, offer history, unmatched names) with a one-time backfill for shops that already have history; 1.3 shell side (bundled Python lookup, user-profile data folder); Phase 4 backend (check all as billed, amend with original/actual/who/why, discrepancy decisions) and a button for the first; 6.3 Hindi/Marathi numbers and Devanagari; 6.7 empty batches on request; 8.1 prescription photo storage and API; 9.1 sale-return evidence; more header styles and separators for the generic importer; 1.6 idle memory measured. Pending decisions P1-P13 recorded in section 4a. Nothing deleted. |
 | 2026-10-18 | Decisions D16-D18: Windows 10+ floor with bundled Python (1.3 decided, 1.7 dropped, 1.8 added); generic column mapper instead of per-distributor adapters (2.6 redesigned, Q4 closed); master catalogue built from orders and bills, no scraping (Q2 closed, 10.1 dropped, 10.3-10.4 rewritten). Q6 resolved by arithmetic on the sample (`SchQtyAdjInAmt` x Rate = scheme amount); Q5 still unknown but not needed. |
+| 2026-10-18 | **Take-over after a cut-off session (17:00 to 17:30).** Found P2, P4, P5, P6, P10, P11, Phase 5 and the camera UI retirement already committed but not in this file. Finished the backend camera retirement (4.6, 4.7), fixed the six tests that still called removed endpoints, removed a dead presence check from `acceptGoods`, moved OCR to an optional requirements file (1.5). Backend 403 passed, frontend 47/47, desktop 9/9. |
 | 2026-10-18 | 2.2, 2.3, 2.4 done. CSV expiry bug fixed (full dates were read as blank). Invoice lines now carry free qty, taxable amount, GST, HSN, product code and manufacturer into the `InvoiceImported` event. Bill preview shows warnings. Duplicate check now includes the bill date. Added 2.4b. Backend 424 pass. |
