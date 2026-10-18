@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { mock, test } from "node:test";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { Trail } from "../src/screens/Trail";
+
+const row = (over: Record<string, unknown> = {}) => ({
+  productId: "dolo", brand: "Dolo 650", batchKey: "DL650A12", batchNo: "DL650A12", packSize: 15, exp: "2028-04-30", mrp: 3360,
+  received: 60, sold: 15, adjusted: 0, withdrawn: 0, onHand: 45, strips: 3, looseUnits: 0, needsCount: false, holdingOnHand: 45,
+  agreesWithShelf: true, bills: [], costPerPack: 2000, costBasis: "taxable", costPerUnit: 133, ...over,
+});
+
+function server(data: Record<string, unknown>) {
+  const asked: { name: string; params: Record<string, unknown> }[] = [];
+  globalThis.fetch = mock.fn(async (_url: string | URL, options?: RequestInit) => {
+    const body = JSON.parse(String(options?.body));
+    asked.push(body);
+    if (!(body.name in data)) throw new Error("Unexpected query " + body.name);
+    const answer = data[body.name];
+    return new Response(JSON.stringify({ data: typeof answer === "function" ? (answer as (p: unknown) => unknown)(body.params) : answer }));
+  }) as typeof fetch;
+  return asked;
+}
+
+test("a batch opens its trail: where it came from, what was sold, and the sum", async () => {
+  server({
+    "ledger.getBatchLedger": [row(), row({ productId: "x", brand: "Azithral", batchNo: "Z1", batchKey: "Z1", needsCount: true, agreesWithShelf: false })],
+    "ledger.getBatchEvidence": { ...row(), purchases: [{ invoiceId: "i1", distributor: "Kamal Medico", invoiceNo: "B-77", date: "2026-09-01",
+      packs: 4, freePacks: 0, rate: 2300, mrp: 3360, taxable: 9200, gstBps: 500, hsn: "3004", productCode: "123" }],
+      sales: [{ at: "2026-10-02T10:00:00", qty: -15, refId: "s1", doc: "INV-9", party: "", price: 3360, note: "", batchId: "b" }], adjustments: [] },
+  });
+  render(<Trail />);
+  await screen.findByText("needs a count");
+  fireEvent.click(await screen.findByRole("button", { name: "Trail of Dolo 650 batch DL650A12" }));
+  const panel = await screen.findByRole("dialog", { name: "Trail of Dolo 650 batch DL650A12" });
+  await within(panel).findByText("Kamal Medico");
+  within(panel).getByText("INV-9");
+  within(panel).getByText(/Received 60, sold 15/);
+});
+
+test("distributor offers show the latest net cost and the history on click", async () => {
+  server({ "ledger.getOfferHistory": [{
+    distributor: "Kamal Medico", productId: "dolo", brand: "Dolo 650", productCode: "123",
+    latest: { date: "2026-10-01", invoiceNo: "B-80", packs: 10, freePacks: 2, rate: 2300, mrp: 3360, netPerPack: 1917, discountBps: 1665 },
+    entries: [
+      { date: "2026-10-01", invoiceNo: "B-80", packs: 10, freePacks: 2, rate: 2300, mrp: 3360, netPerPack: 1917, discountBps: 1665 },
+      { date: "2026-09-01", invoiceNo: "B-77", packs: 4, freePacks: 0, rate: 2300, mrp: 3360, netPerPack: 2300, discountBps: 0 },
+    ] }] });
+  render(<Trail />);
+  fireEvent.click(screen.getByRole("tab", { name: "Distributor offers" }));
+  await screen.findByText("\u20b919.17");
+  await screen.findByText("16.7%");
+  fireEvent.click(screen.getByRole("button", { name: "History of Dolo 650 from Kamal Medico" }));
+  await screen.findByText(/bill B-77/);
+});
+
+test("names seen on bills but missing from the list are shown", async () => {
+  server({ "ledger.getUnmatchedNames": [{ name: "NEWMED 10MG", distributor: "Kamal Medico", productCode: "9", hsn: "", mfr: "Acme",
+    lastRate: 1000, lastMrp: 1500, lastSeen: "2026-10-01", bills: 3 }] });
+  render(<Trail />);
+  fireEvent.click(screen.getByRole("tab", { name: "New names on bills" }));
+  await screen.findByText("NEWMED 10MG");
+  screen.getByText("Acme");
+});
+
+test("goods sold before checking are listed, and the review prompt shows once everything else is checked", async () => {
+  server({ "ledger.getProvisional": { count: 1, soldUnits: 4, reviewDue: true, lots: [{ batchId: "prov-1", lineId: "l1", productId: "dolo",
+    brand: "Dolo 650", batchNo: "DL1", exp: "2028-04-30", mrp: 3360, invoiceId: "i1", invoiceNo: "B-90", distributor: "Kamal Medico",
+    date: "2026-10-01", billedUnits: 30, soldUnits: 4, onHand: 26, lineChecked: false, concern: "hold" }] } });
+  render(<Trail />);
+  fireEvent.click(screen.getByRole("tab", { name: "Sold before checking" }));
+  await screen.findByText(/Every other bill is checked/);
+  screen.getByText("on hold with the distributor");
+});
+
+test("a returned medicine is checked against the bill, the batch history and the customer's past, with the prescription", async () => {
+  const asked = server({
+    "ledger.getSaleReturnEvidence": (p: { medId?: string }) => ({
+      bill: { billNo: "INV-9", saleId: "s1", at: "2026-10-02", customerId: "c1",
+        lines: [{ productId: "dolo", brand: "Dolo 650", batchNo: "DL650A12", qty: 15, price: 3360 }] },
+      item: p.medId ? { productId: "dolo", brand: "Dolo 650", batchNo: "DL650A12" } : null, customerId: "c1",
+      evidence: p.medId ? { onThisBill: true, batchEverReceived: true, receivedFrom: ["Kamal Medico"], receivedQty: 60, soldQty: 15,
+        customerBoughtBefore: [{ billNo: "INV-3", at: "2026-09-01", batchNo: "X", qty: 15 }] }
+        : { onThisBill: null, batchEverReceived: null, receivedFrom: [], receivedQty: 0, soldQty: 0, customerBoughtBefore: [] } }),
+    "prescription.get": [{ prescriptionId: "rx-1", saleId: "s1", billNo: "INV-9", takenAt: "", size: 100, note: "Dr Shah", device: "d", attachedAt: "2026-10-02T10:00:00" }],
+  });
+  render(<Trail />);
+  fireEvent.click(screen.getByRole("tab", { name: "Customer brings back" }));
+  fireEvent.change(screen.getByLabelText("Bill number"), { target: { value: "INV-9" } });
+  fireEvent.click(screen.getByRole("button", { name: "Look up" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Check Dolo 650 batch DL650A12" }));
+  await screen.findByText(/This medicine and batch are on that bill/);
+  screen.getByText(/received here \(60\) from Kamal Medico; 15 sold/);
+  screen.getByText(/bought it before: INV-3/);
+  const link = await screen.findByRole("link", { name: /Photo from 2026-10-02/ }) as HTMLAnchorElement;
+  assert.match(link.href, /\/prescriptions\/rx-1\/photo$/);
+  assert.ok(asked.some((q) => q.name === "ledger.getSaleReturnEvidence" && q.params.medId === "dolo"));
+});

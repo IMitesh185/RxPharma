@@ -180,6 +180,52 @@ export type ProvisionalLot = {
 
 export type ProvisionalView = { lots: ProvisionalLot[]; count: number; soldUnits: number; reviewDue: boolean };
 
+export type LedgerBill = { invoiceId: string; distributor: string; invoiceNo: string; qty: number; packs: number; at: string };
+
+// ledger.getBatchLedger: one row per product and batch, pooled across distributors.
+export type LedgerRow = {
+  productId: string; brand: string; batchKey: string; batchNo: string; packSize: number; exp: string; mrp: number;
+  received: number; sold: number; adjusted: number; withdrawn: number; onHand: number; strips: number; looseUnits: number;
+  needsCount: boolean; holdingOnHand: number; agreesWithShelf: boolean; bills: LedgerBill[];
+  costPerPack: number | null; costBasis: string; costPerUnit: number | null;
+};
+
+export type LedgerMove = { at: string; qty: number; refId: string; doc: string; party: string; price: number; note: string; batchId: string };
+
+export type LedgerEvidence = LedgerRow & {
+  purchases: { invoiceId: string; distributor: string; invoiceNo: string; date: string; packs: number; freePacks: number;
+    rate: number; mrp: number; taxable: number; gstBps: number; hsn: string; productCode: string }[];
+  sales: LedgerMove[];
+  adjustments: LedgerMove[];
+};
+
+export type OfferEntry = {
+  date: string; invoiceNo: string; packs: number; freePacks: number; rate: number; mrp: number;
+  netPerPack: number | null; discountBps: number | null;
+};
+
+export type OfferHistoryRow = {
+  distributor: string; productId: string; brand: string; productCode: string; latest: OfferEntry; entries: OfferEntry[];
+};
+
+export type UnmatchedName = {
+  name: string; distributor: string; productCode: string; hsn: string; mfr: string;
+  lastRate: number; lastMrp: number; lastSeen: string; bills: number;
+};
+
+export type SaleReturnEvidence = {
+  bill: { billNo: string; saleId: string; at: string; customerId: string | null;
+    lines: { productId: string; brand: string; batchNo: string; qty: number; price: number }[] } | null;
+  item: { productId: string; brand: string; batchNo: string } | null;
+  customerId: string | null;
+  evidence: { onThisBill: boolean | null; batchEverReceived: boolean | null; receivedFrom: string[]; receivedQty: number;
+    soldQty: number; customerBoughtBefore: { billNo: string; at: string; batchNo: string; qty: number }[] };
+};
+
+export type PrescriptionView = {
+  prescriptionId: string; saleId: string; billNo: string; takenAt: string; size: number; note: string; device: string; attachedAt: string;
+};
+
 export type DiscrepancyView = {
   discrepancyId: string;
   receiptId: string;

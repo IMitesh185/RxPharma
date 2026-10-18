@@ -27,6 +27,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "buying", label: "Buying", icon: "box" },
       { id: "distributors", label: "Distributors", icon: "dist" },
       { id: "returns", label: "Returns", icon: "calendar" },
+      { id: "trail", label: "Stock trail", icon: "box" },
       { id: "compliance", label: "Compliance", icon: "shield" },
     ],
   },

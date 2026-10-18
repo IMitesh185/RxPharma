@@ -102,6 +102,8 @@ export const fixFirewall = () => post<{ prompted: boolean; message: string }>("/
 export const startPairing = (kind: "phone" | "pc" = "phone", station = "main") =>
   post<{ code: string; expiresIn: number; qr: string }>("/devices/pairing", { kind, station });
 
+export const prescriptionPhotoUrl = (prescriptionId: string) => `${baseUrl()}/prescriptions/${encodeURIComponent(prescriptionId)}/photo`;
+
 /** Tell paired phones which bill is open, so a prescription photo goes to it. Best effort. */
 export async function reportStation(mode: "idle" | "counter", saleId = "", name = ""): Promise<void> {
   try {

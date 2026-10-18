@@ -8,6 +8,7 @@ import { Compliance } from "./screens/Compliance";
 import { Buying } from "./screens/Buying";
 import { Distributors } from "./screens/Distributors";
 import { Returns } from "./screens/Returns";
+import { Trail } from "./screens/Trail";
 import { Udhar } from "./screens/Udhar";
 import { Delivery } from "./screens/Delivery";
 import { Customers } from "./screens/Customers";
@@ -39,7 +40,7 @@ export function App() {
 
   return (
     <Shell route={route} onNav={(r) => { location.hash = "#/" + r; }}>
-      {route === "settings" ? <Settings /> : route === "bills" ? <Bills /> : route === "billing" ? <Counter /> : route === "receiving" ? <Receiving /> : route === "day" ? <Day /> : route === "compliance" ? <Compliance /> : route === "buying" ? <Buying /> : route === "distributors" ? <Distributors /> : route === "returns" ? <Returns /> : route === "udhar" ? <Udhar /> : route === "delivery" ? <Delivery /> : route === "customers" ? <Customers /> : route === "doctors" ? <Doctors /> : route === "reports" ? <Reports /> : <Dashboard />}
+      {route === "settings" ? <Settings /> : route === "bills" ? <Bills /> : route === "billing" ? <Counter /> : route === "receiving" ? <Receiving /> : route === "day" ? <Day /> : route === "compliance" ? <Compliance /> : route === "buying" ? <Buying /> : route === "distributors" ? <Distributors /> : route === "returns" ? <Returns /> : route === "trail" ? <Trail /> : route === "udhar" ? <Udhar /> : route === "delivery" ? <Delivery /> : route === "customers" ? <Customers /> : route === "doctors" ? <Doctors /> : route === "reports" ? <Reports /> : <Dashboard />}
     </Shell>
   );
 }
