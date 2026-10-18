@@ -1,14 +1,35 @@
 {
   "name": "rxpharma-desktop",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "RxPharma desktop shell (Electron). Shell logic only — spawns the Python/FastAPI backend on localhost and loads the React UI. No business logic here.",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test tests/printing.test.cjs tests/runtime.test.cjs tests/voice.test.cjs"
+    "test": "node --test tests/printing.test.cjs tests/runtime.test.cjs tests/voice.test.cjs tests/installer.test.cjs",
+    "stage": "node scripts/stage.cjs",
+    "dist": "node scripts/stage.cjs && electron-builder --win --x64",
+    "pack": "node scripts/stage.cjs --keep-python && electron-builder --win --x64 --dir"
+  },
+  "build": {
+    "appId": "in.rxpharma.desktop",
+    "productName": "RxPharma",
+    "directories": { "output": "dist-installer" },
+    "files": ["main.js", "preload.js", "package.json"],
+    "extraResources": [{ "from": "build/stage", "to": ".", "filter": ["**/*", "!STAGED.txt"] }],
+    "asar": true,
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "signAndEditExecutable": false },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
+    }
   },
   "devDependencies": {
-    "electron": "43.7.9"
+    "electron": "43.7.9",
+    "electron-builder": "^26.15.3"
   }
 }
