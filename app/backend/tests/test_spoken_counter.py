@@ -82,6 +82,14 @@ def test_a_molecule_names_several_medicines_so_it_is_a_choice(seeded):
     assert len(res["candidates"]) >= 2
 
 
+def test_among_equally_good_names_what_is_on_the_rack_comes_first(seeded):
+    res = _interpret(seeded, "paracetamol 650")
+    assert res["decision"] == "choose_product"
+    best = res["candidates"][0]["score"]
+    near = [c for c in res["candidates"] if c["score"] >= best - 0.05]
+    assert [c["inStock"] for c in near] == sorted((c["inStock"] for c in near), reverse=True)
+
+
 def test_out_of_stock_brand_is_not_added(seeded):
     res = _interpret(seeded, "calpol")
     assert res["decision"] == "out_of_stock"

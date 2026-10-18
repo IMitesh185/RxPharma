@@ -354,6 +354,9 @@ class InterpretSpokenQuery:
             decision = "add" if candidates[0]["inStock"] else "out_of_stock"
         else:
             decision = "choose_product"
+            # among names nearly as good as the best, what is on the rack comes first
+            floor = candidates[0]["score"] - 0.05
+            candidates.sort(key=lambda c: (c["score"] < floor, not c["inStock"]))
         return {"heard": text, "qty": qty, "unit": segments[0].unit, "decision": decision, "candidates": candidates}
 
 
