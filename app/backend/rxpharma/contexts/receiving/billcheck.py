@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...contracts.errors import DomainRejection, ErrorCode
-from ...contracts.m2 import AmendLineInput, DecideDiscrepancyInput, VerifyAllInput
+from ...contracts.m2 import AmendLineInput, DecideDiscrepancyInput, MarkAmendmentNoteInput, VerifyAllInput
 from ...kernel.buses import HandlerContext, HandlerResult
 from ...kernel.event_store import NewEvent
 from . import provisional
@@ -157,6 +157,22 @@ class DecideDiscrepancyHandler:
         return HandlerResult(events=events, result={"ok": True, "outcome": data.outcome})
 
 
+class MarkAmendmentNoteHandler:
+    """The credit or debit note for a correction was raised with the distributor (or is no longer needed).
+    A tick the pharmacist sets; nothing else depends on it."""
+    name = "receiving.markAmendmentNote"
+    context = "receiving"
+
+    def handle(self, payload: dict, ctx: HandlerContext) -> HandlerResult:
+        data = MarkAmendmentNoteInput(**(payload or {}))
+        inv = fold_invoice(ctx.load(_INVOICE, data.invoiceId))
+        if not inv.exists:
+            raise DomainRejection(ErrorCode.NOT_FOUND, "invoice", "no such invoice")
+        ev = NewEvent(_INVOICE, data.invoiceId, "AmendmentNoteMarked", {
+            "invoiceId": data.invoiceId, "amendmentEventId": data.amendmentId, "raised": data.raised})
+        return HandlerResult(events=[ev], result={"ok": True, "raised": data.raised})
+
+
 class GetAmendmentsQuery:
     """`receiving.getAmendments {invoiceId, lineId?}` - every correction made to a bill, oldest first,
     with the values the bill gave and what they were changed to."""
@@ -167,7 +183,7 @@ class GetAmendmentsQuery:
         if params.get("lineId"):
             stmt = stmt.where(AmendmentRow.line_id == params["lineId"])
         return [{
-            "lineId": a.line_id, "original": json.loads(a.original_json), "actual": json.loads(a.actual_json),
-            "reason": a.reason, "amountChange": a.amount_change, "taxableChange": a.taxable_change,
-            "by": a.actor, "at": a.at,
+            "amendmentId": a.event_id, "lineId": a.line_id, "original": json.loads(a.original_json),
+            "actual": json.loads(a.actual_json), "reason": a.reason, "amountChange": a.amount_change,
+            "taxableChange": a.taxable_change, "by": a.actor, "at": a.at, "noteRaised": bool(a.note_raised),
         } for a in session.execute(stmt.order_by(AmendmentRow.id)).scalars()]

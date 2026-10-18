@@ -493,7 +493,7 @@ class GetProvisionalQuery:
                 concern = held[0] + ("ed" if held[0] == "return" else "") if held else concern
             sold = -sum(m.qty for m in moves if m.kind == SOLD)
             out.append({
-                "batchId": lot.batch_id, "productId": lot.product_id, "brand": brands.get(lot.product_id, ""),
+                "batchId": lot.batch_id, "lineId": lot.source_line_id, "productId": lot.product_id, "brand": brands.get(lot.product_id, ""),
                 "batchNo": lot.batch_no, "exp": lot.exp, "mrp": lot.mrp,
                 "invoiceId": lot.source_invoice_id or "", "invoiceNo": invoice.invoice_no if invoice else "",
                 "distributor": invoice.distributor if invoice else "", "date": invoice.date if invoice else "",

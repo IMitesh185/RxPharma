@@ -128,6 +128,12 @@ class AmendLineInput(BaseModel):
     gstRateBps: Optional[int] = Field(default=None, ge=0, le=10000)
 
 
+class MarkAmendmentNoteInput(BaseModel):
+    invoiceId: str
+    amendmentId: str                  # the id `receiving.getAmendments` gives
+    raised: bool = True
+
+
 class DecideDiscrepancyInput(BaseModel):
     """What the pharmacist decided about a discrepancy. The app offers the four outcomes and
     records the choice; it does not decide. Deciding again replaces the earlier decision."""
@@ -238,6 +244,7 @@ class InvoiceLineView(BaseModel):
     medId: str
     medName: str
     orderedQty: int
+    freeQty: int = 0               # free (scheme) packs on top of orderedQty
     batchNo: str
     exp: str
     mrp: Money

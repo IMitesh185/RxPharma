@@ -24,4 +24,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "RxPharmaScanner"
 include(":app")
-include(":ocr")

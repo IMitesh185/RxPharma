@@ -56,18 +56,16 @@ class ShopApiTest {
 
     @Test
     fun everyCallCarriesTheDeviceKeyAndOnlyTalksToThePinnedServer() {
-        shop.enqueue(json(200, """{"data":[{"receiptId":"r1","invoiceNo":"INV-1","distributor":"Medico","lineCount":3,"checkedCount":1}]}"""))
+        shop.enqueue(json(200, """{"ok":true,"api":1}"""))
         val api = ShopApi(server = { server() }, deviceApi = 1)
-        val bills = Parse.openBills(api.query("receiving.getOpenReceipts"))
-        assertEquals("INV-1", bills.single().invoiceNo)
+        assertEquals(1, api.health().getInt("api"))
         val request = shop.takeRequest()
         assertEquals("Device dev-1.secret", request.headers["Authorization"])
         assertEquals("1", request.headers["X-RxPharma-Device-Api"])
-        assertTrue(request.body!!.utf8().contains("receiving.getOpenReceipts"))
 
         val impostor = ShopApi(server = { server(certPin = sha256Hex(otherCert.certificate.encoded)) }, deviceApi = 1)
         try {
-            impostor.query("receiving.getOpenReceipts")
+            impostor.health()
             fail("talked to a server with another certificate")
         } catch (e: ShopError) {
             assertEquals(ShopError.Kind.NOT_THE_SHOP, e.kind)
@@ -87,7 +85,7 @@ class ShopApiTest {
     fun refusalsAreExplainedByKind() {
         val api = ShopApi(server = { server() }, deviceApi = 1)
         val cases = listOf(
-            json(422, """{"ok":false,"code":"STALE_VERSION","rule":"x","message":"changed on another device"}""") to ShopError.Kind.REJECTED,
+            json(422, """{"ok":false,"code":"NO_BILL","rule":"x","message":"no bill named"}""") to ShopError.Kind.REJECTED,
             json(401, """{"ok":false,"message":"no"}""") to ShopError.Kind.UNPAIRED,
             json(426, """{"ok":false,"message":"Update the RxPharma app"}""") to ShopError.Kind.UPDATE_NEEDED,
             json(503, """{"verdict":"unmatched","reason":"busy"}""") to ShopError.Kind.BUSY,
@@ -95,11 +93,11 @@ class ShopApiTest {
         for ((response, kind) in cases) {
             shop.enqueue(response)
             try {
-                api.command("receiving.confirmLine", JSONObject().put("receiptId", "r1"))
+                api.post("/prescriptions", JSONObject().put("prescriptionId", "rx-0001-abcd"))
                 fail("expected $kind")
             } catch (e: ShopError) {
                 assertEquals(kind, e.kind)
-                if (kind == ShopError.Kind.REJECTED) assertEquals("STALE_VERSION", e.code)
+                if (kind == ShopError.Kind.REJECTED) assertEquals("NO_BILL", e.code)
             }
         }
     }
@@ -116,30 +114,29 @@ class ShopApiTest {
     }
 
     @Test
-    fun theOutboxKeepsScansThroughARestartAndSendsEachOnce() {
+    fun theOutboxKeepsPhotosThroughARestartAndSendsEachOnce() {
         val dir = temp.newFolder("outbox")
         val first = Outbox(dir)
-        first.add(QueuedScan("scan-0001", "r1", "DOLO 650", "ppocr-v3-mobile/1", "t1", crop = byteArrayOf(1, 2, 3)))
-        first.add(QueuedScan("scan-0002", "r1", "AZITHRAL", "ppocr-v3-mobile/1", "t2"))
-        first.add(QueuedScan("scan-0003", "r1", "PAN 40", "ppocr-v3-mobile/1", "t3"))
+        first.add(QueuedPrescription("rx-0000-0001", "sale-1", "", "t1", photo = byteArrayOf(1, 2, 3)))
+        first.add(QueuedPrescription("rx-0000-0002", "", "B-77", "t2", photo = byteArrayOf(4)))
+        first.add(QueuedPrescription("rx-0000-0003", "sale-1", "", "t3", photo = byteArrayOf(5)))
 
         val reopened = Outbox(dir)                                  // the app was closed and opened again
-        assertEquals(listOf("scan-0001", "scan-0002", "scan-0003"), reopened.pending().map { it.scanId })
-        assertTrue(reopened.pending().first().crop!!.contentEquals(byteArrayOf(1, 2, 3)))
+        assertEquals(listOf("rx-0000-0001", "rx-0000-0002", "rx-0000-0003"), reopened.pending().map { it.prescriptionId })
 
-        shop.enqueue(json(200, """{"scanId":"scan-0001","proposal":{"verdict":"match","lineId":"l1","batchNo":"DL650A12"}}"""))
-        shop.enqueue(json(422, """{"ok":false,"code":"ILLEGAL_TRANSITION","message":"this bill was already added to stock"}"""))
+        shop.enqueue(json(200, """{"prescriptionId":"rx-0000-0001","billNo":"B-10","replayed":false}"""))
+        shop.enqueue(json(422, """{"ok":false,"code":"NO_BILL","message":"no bill named"}"""))
         shop.enqueue(json(503, """{"ok":false,"message":"the shop PC is busy"}"""))
         val api = ShopApi(server = { server() }, deviceApi = 1)
         val results = mutableListOf<SendResult>()
         val stopped = OutboxSender(reopened, api).sendAll { results += it }   // the third finds the PC busy
         assertEquals(ShopError.Kind.BUSY, stopped!!.kind)
-        assertEquals(listOf("scan-0003"), reopened.pending().map { it.scanId })
-        assertEquals("match", (results[0] as SendResult.Proposed).proposal.verdict)
-        assertTrue((results[1] as SendResult.Refused).message.contains("already added to stock"))
+        assertEquals(listOf("rx-0000-0003"), reopened.pending().map { it.prescriptionId })
+        assertEquals("B-10", (results[0] as SendResult.Attached).answer.billNo)
+        assertTrue((results[1] as SendResult.Refused).message.contains("no bill named"))
 
         val sent = JSONObject(shop.takeRequest().body!!.utf8())
-        assertEquals("scan-0001", sent.getString("scanId"))
-        assertEquals("AQID", sent.getString("crop"))
+        assertEquals("rx-0000-0001", sent.getString("prescriptionId"))
+        assertEquals("AQID", sent.getString("photo"))
     }
 }

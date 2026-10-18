@@ -1,6 +1,5 @@
-// RxPharma phone scanner: the Android app (:app) and the strip reader it runs (:ocr).
+// RxPharma phone app: the Android app (:app).
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.compose) apply false
-    alias(libs.plugins.kotlin.jvm) apply false
 }

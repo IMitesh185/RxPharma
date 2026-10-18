@@ -736,6 +736,19 @@ input[type="number"] { border: 1px solid var(--line-2); border-radius: 0.5rem; p
 .rcvck__msg { padding: 0 var(--ck-pad) 0.4rem; color: var(--ink-2); font-size: 0.7rem; }
 .rcvck__foot { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.7rem var(--ck-pad); border-top: 1px solid var(--line); }
 .rcvck__progress { color: var(--ink-2); font-size: 0.72rem; }
+.rcvck__prov { border: 1px solid var(--amber); background: var(--amber-weak); border-radius: 10px; padding: 0.5rem 0.7rem; font-size: 0.74rem; }
+.rcvck__chip { display: inline-block; margin-top: 0.35rem; padding: 0.1rem 0.5rem; border-radius: 999px; border: 1px solid var(--amber); background: var(--amber-weak); font-size: 0.66rem; font-weight: 700; }
+.rcvck__dirty { color: var(--amber); font-size: 0.68rem; font-weight: 700; }
+.rcvck__fix { margin-top: 0.55rem; border-top: 1px dashed var(--line); padding-top: 0.55rem; }
+.rcvck__why { display: flex; flex-direction: column; gap: 0.15rem; margin-top: 0.4rem; font-size: 0.62rem; color: var(--ink-3); }
+.rcvck__why input { font-size: 0.74rem; padding: 0.25rem 0.35rem; }
+.rcvck__problem { margin-top: 0.5rem; border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.55rem; font-size: 0.72rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.rcvck__outcomes { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+.rcvck__holdnote { color: var(--ink-3); font-size: 0.66rem; }
+.rcvck__credit { display: flex; align-items: flex-end; gap: 0.4rem; font-size: 0.62rem; color: var(--ink-3); }
+.rcvck__credit input { width: 7rem; font-size: 0.74rem; padding: 0.25rem 0.35rem; display: block; }
+.rcvck__amends { border-top: 1px solid var(--line); padding-top: 0.6rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.rcvck__amend { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.72rem; }
 
 @media (max-width: 40em) {
   .mail__connect { grid-template-columns: 1fr; }

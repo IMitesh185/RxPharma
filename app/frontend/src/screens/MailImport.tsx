@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { bringInBill, fetchMailbox, newCorrelation, runQuery, sendCommand, type Rejection } from "../ipc";
 import type { BillLinesView, DistributorMaster, MailInboundView, MailStatusView } from "../types";
 import { ColumnsPanel } from "../components/ColumnsPanel";
-import { ReceiveCheck } from "./ReceiveCheck";
+import { BillCheck } from "./BillCheck";
 
 const FMT_LABEL: Record<string, string> = { pdf: "PDF", xls: "XLSX", csv: "CSV" };
 const money = (paise: number) => "\u20b9" + (paise / 100).toFixed(2);
@@ -438,7 +438,7 @@ export function MailImport() {
       )}
 
       {checking && (
-        <ReceiveCheck
+        <BillCheck
           receiptId={checking}
           onClose={() => { setChecking(null); refresh(); }}
           onAccepted={(n) => {

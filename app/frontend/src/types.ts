@@ -120,6 +120,7 @@ export type InvoiceLineView = {
   medId: string;
   medName: string;
   orderedQty: number;
+  freeQty?: number;              // free (scheme) packs on top of orderedQty
   batchNo: string;
   exp: string;
   mrp: number;
@@ -142,6 +143,42 @@ export type InvoiceView = {
   source: string;
   lines: InvoiceLineView[];
 };
+
+// receiving.getAmendments: one correction to a bill line, with what the bill said.
+export type AmendmentView = {
+  amendmentId: string;
+  lineId: string;
+  original: Record<string, string | number>;
+  actual: Record<string, string | number>;
+  reason: string;
+  amountChange: number;          // paise
+  taxableChange: number;
+  by: string;
+  at: string;
+  noteRaised: boolean;           // the pharmacist has raised a debit/credit note for it
+};
+
+// ledger.getProvisional: goods put on sale from a bill that has not been checked yet.
+export type ProvisionalLot = {
+  batchId: string;
+  lineId: string;
+  productId: string;
+  brand: string;
+  batchNo: string;
+  exp: string;
+  mrp: number;
+  invoiceId: string;
+  invoiceNo: string;
+  distributor: string;
+  date: string;
+  billedUnits: number;
+  soldUnits: number;
+  onHand: number;
+  lineChecked: boolean;
+  concern: "" | "not_received" | "returned" | "hold" | string;
+};
+
+export type ProvisionalView = { lots: ProvisionalLot[]; count: number; soldUnits: number; reviewDue: boolean };
 
 export type DiscrepancyView = {
   discrepancyId: string;

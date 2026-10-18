@@ -18,11 +18,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // the device API this app speaks; the shop server refuses apps older than it accepts
         buildConfigField("int", "DEVICE_API", "1")
-        ndk {
-            // shop phones are ARM (64-bit, and 32-bit on cheap Android Go phones); the x86
-            // builds of the reader's runtime would only serve emulators and add ~75 MB
-            abiFilters += setOf("arm64-v8a", "armeabi-v7a")
-        }
     }
 
     buildTypes {
@@ -41,9 +36,6 @@ android {
         compose = true
         buildConfig = true
     }
-    androidResources {
-        noCompress += "onnx"      // stored as-is: the models load without being inflated first
-    }
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -55,7 +47,6 @@ android {
 }
 
 dependencies {
-    implementation(project(":ocr"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
@@ -70,16 +61,13 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.androidx.work.runtime)
-    implementation(libs.onnxruntime.android)
     implementation(libs.zxing.core)
     implementation(libs.okhttp)
-    implementation(libs.okhttp.sse)
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.okhttp.tls)
     testImplementation(libs.org.json)       // Android's own org.json is a stub on the JVM
-    testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.runner)
     debugImplementation(libs.androidx.compose.ui.tooling)

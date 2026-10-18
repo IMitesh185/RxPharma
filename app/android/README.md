@@ -1,14 +1,14 @@
-# RxPharma scanner (Android)
+# RxPharma phone app (Android)
 
-The phone side of RxPharma. It pairs with the shop PC by QR, reads strips on the phone, and works in the mode the PC screen is in:
+The phone side of RxPharma. It does three things:
 
-| PC screen is... | The phone... |
-|---|---|
-| **Counter** (a sale) | becomes a point-and-trigger strip scanner |
-| **Receiving a bill** | scans strip by strip against the bill's lines, or photographs a whole **mat** of strips |
-| nothing open (**Idle**) | waits; scans are refused with "station idle" |
+1. **Pairs** with the shop PC by QR code.
+2. **Shows what the PC screen is doing** (the *station* banner: Counter, Receiving bill or Idle).
+3. **Attaches a photo of a prescription** to the bill the PC is on. The photo is only stored with the bill. The phone never reads it.
 
-Modules: `:app` (Compose UI, CameraX, shop API, outbox) and `:ocr` (the on-phone strip reader, photo-quality and burst scoring, plain Kotlin).
+The phone does not scan or read medicine strips. Receiving a distributor's bill is done by eye on the PC.
+
+Single module: `:app` (Compose UI, CameraX, shop API, outbox).
 
 ## Build and install
 
@@ -25,7 +25,7 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 
 `adb` is in `%LOCALAPPDATA%\Android\Sdk\platform-tools`. On the phone: Settings > About phone > tap *Build number* seven times, then Settings > Developer options > turn on **USB debugging**, connect by USB and accept the prompt. `adb devices` must list the phone.
 
-Tests: `gradlew.bat :app:testDebugUnitTest :ocr:test`. If Gradle's JVM dies with "insufficient memory" on a busy PC, run with
+Tests: `gradlew.bat :app:testDebugUnitTest`. If Gradle's JVM dies with "insufficient memory" on a busy PC, run with
 `-Dorg.gradle.jvmargs="-Xmx2g -XX:+UseSerialGC" -Pkotlin.compiler.execution.strategy=in-process`.
 
 Needs Android 8.0 (API 26) or newer and a back camera.
@@ -35,74 +35,39 @@ Needs Android 8.0 (API 26) or newer and a back camera.
 1. On the shop PC open Settings > Phones > *Show pairing code* (the code names the PC screen - *station* - this phone will serve; the default is `main`).
 2. Open the app, allow the camera, point it at the code, type your name, tap **Pair**.
 
-The phone is bound to that station for good and only talks to the PC whose certificate fingerprint is in the QR. The station and its live mode show in the banner at the top of every screen (checked every 3 s while the app is on screen).
+The phone is bound to that station for good and only talks to the PC whose certificate fingerprint is in the QR. The station and its live mode show in the banner at the top of the screen (checked every 3 s while the app is on screen).
 
-## Counter mode
+## Attach a prescription
 
-When the PC screen is at the counter the phone shows the camera full screen. Point at a strip and press **Scan** or the **volume-down key**.
+1. On the main screen tap **Attach a prescription**.
+2. Hold the phone flat over the prescription and tap **Take photo**. One still photo is taken with the back camera.
+3. Check the picture. **Retake** takes it again. **Attach** sends it.
 
-1. A burst of 3 stills is taken (the number is in Settings) with exposure and focus locked as far as the phone allows (see strategies). The sharpest one without glare is kept; if every photo is glared the sharpest is used and you are told.
-2. The phone reads the text on the phone. The text (not the photo) goes to the PC. Only if the phone cannot read anything is the photo sent for the PC to read.
-3. The answer shows medicine, batch and verdict, with different beeps/buzzes: one short beep = **OK** (exact batch and expiry), two beeps = **check** / which batch, long low tone = **not matched** or could not read.
+Which bill it goes to:
 
-Every scan is queued on the phone first and keeps one id, so a dropped Wi-Fi never loses a scan and a retry is never counted twice. If the PC screen is idle the scan is kept for 2 minutes, then handed back ("scan again").
+* If the PC screen is on a counter sale, the photo is attached to that sale's bill. The screen says so.
+* If the PC is not on a bill, the screen asks you to **type the bill number**. One of the two is always needed.
+* An optional note (up to 200 characters) can go with the photo.
 
-## Receiving and mat mode
+The photo is made about 2400 px on its long side and saved as a JPEG well under the server's 4 MB limit, so the writing stays readable.
 
-When the PC screen is receiving a bill, the usual bill list and strip-by-strip scanning still work. A **Mat** button appears (on the bill list and inside a bill).
+What you see afterwards:
 
-1. Choose the sheet (**A4 - 6 strips** or **A3 - 20 strips**), lay the strips on it, one per slot, text up.
-2. Aim so all four corner markers are in view. The status line reads *Detected n/4 markers - Ready*, or says what to fix: move closer (text must be at least 20 px high on the photo, 30 px is good), mat cut off, phone tilted more than 15 degrees, mat too small in the frame. Numbered slot boxes are drawn over the preview from the markers.
-3. **Take mat photo**. A full-resolution still (the camera's maximum-resolution mode where it has one) is uploaded with its capture details. If the network is down the JPEG stays in the app's cache and is retried until the PC has it.
-4. Every second the phone asks the PC how the slots read and shows a chip per slot: *pending, matched, check, not on bill, unread, empty*, with the bill line when known.
-5. **Rescan slot n** re-shoots the same mat for just that slot (same mat id, `only=n`).
+* **Attached to bill ...** - the shop PC has it.
+* **Saved. It will be sent when the shop PC is reachable.** - the photo is kept on the phone and sent on its own when the PC is back in range.
+* **Not attached. ...** - the shop PC refused it (for example no such bill). Tap **Try again** to fix the bill number, or cancel.
 
-The phone never accepts anything: confirming slots happens on the PC.
+The photo is saved on the phone first and keeps one id (a UUID made when the photo is taken), so a dropped Wi-Fi never loses it and a retry is never counted twice. Waiting photos are also retried in the background, even when the app is closed. At most 20 wait at once.
 
-### Print and place the mat
+### What the phone sends
 
-Download the true-scale sheet from the PC's shop server (`/station/mat-layouts/a4-6.pdf` or `a3-20.pdf`; `.png` also works). Print at **100% / actual size** (not "fit to page") on matte white paper, and check with a ruler that a corner marker is 20 mm wide. Lay it flat on a dark or plain table, away from reflections.
-
-| Sheet | Slots | Phone height above the mat |
-|---|---|---|
-| A4 landscape (297 x 210 mm), 2 x 3 | 6 | about 35-40 cm |
-| A3 landscape (420 x 297 mm), 5 x 4 | 20 | about 55 cm |
-
-Hold the phone flat and parallel to the sheet. Turn the phone so the sheet's long side runs along the phone's long side to fill the frame. Keep the four corner markers clear of hands and strips.
-
-## Capture strategies (chosen automatically)
-
-The app reads the back camera's Camera2 capabilities once and picks:
-
-* **A - full manual**: the phone has the MANUAL_SENSOR capability and adjustable focus. Exposure time, ISO and focus distance are fixed from what the camera's own auto settled on (exposure is capped near 1/125 s to avoid hand shake, ISO is raised instead).
-* **B - locked auto**: only AE lock is available. Auto exposure and autofocus are locked, with an exposure compensation (see torch).
-* **C - plain auto**: nothing can be locked; the camera runs as normal.
-
-The strategy, the camera profile id, exposure, ISO and resolution are recorded with every scan (the `X-Capture-Meta` header / `meta` field).
-
-## Torch, polariser film and lighting
-
-Settings (bill list, counter and mat screens) has:
-
-* **Torch**: *off*, *on*, or *torch + polariser film*. The last is the same torch setting but means your crossed polariser film is fitted over the torch and lens to cut glare off foil; the screen reminds you, and it is recorded as `polariser`. A bare torch is exposed 0.5 EV darker, the film 0.5 EV brighter.
-* **Lighting** in the shop: daylight, tube, LED or dim - noted for the trial log.
-* **Photos per scan** (burst size, default 3).
-
-Settings are kept on the phone.
-
-## Trial mode
-
-Switch **Trial mode** on in Settings. Each scan then carries `trial: true` and the PC keeps a row in its strip-trial log (phone model/profile, strategy, torch, exposure, resolution, strips per photo, slot, lighting, attempt) so each strip can be judged afterwards and the best setup found. With it off nothing is logged.
+`POST /prescriptions` with the phone's device key, JSON `{prescriptionId, saleId, billNo, takenAt, note, photo}`. `saleId` comes from `GET /station/current` (only set when the PC is at the counter); `billNo` and `note` are left out when empty; `photo` is the base64 JPEG. The answer is `{prescriptionId, billNo, replayed}`; `422` means no bill was named and `400` a bad photo.
 
 ## Troubleshooting
 
-* **"Station: idle"** - nothing is open on the PC screen. Start a sale (counter) or open a bill in Receiving on the PC.
-* **"Can't reach the shop PC"** - the phone must be on the shop Wi-Fi with RxPharma open on the PC. Scans and mat photos wait on the phone and are sent when it is back in range.
+* **"Station: idle"** - nothing is open on the PC screen. You can still attach a photo by typing the bill number.
+* **"Can't reach the shop PC"** - the phone must be on the shop Wi-Fi with RxPharma open on the PC. Photos wait on the phone and are sent when it is back in range.
 * **Wrong shop / "not found at its usual address"** - pair again from the PC's QR.
-* **"Could not see all four corner markers"** (422) - hold the phone higher so the whole sheet shows, keep the markers clear, and check the sheet was printed at 100%.
-* **Text too small** - the guide wants at least 20 px of text height; move closer (A4: 35-40 cm, A3: 55 cm) or use the A4 sheet for fewer strips.
-* **"Glare in every photo"** - tilt the sheet or strip, turn the torch off, or use the polariser film.
-* **Blurred** - hold steady, let it focus (tap the picture to focus), and keep light on the strips.
-* **Volume key does nothing** - it only fires on the counter and mat screens.
-* **Waiting scans after a restart** - scans and mat photos are kept on the phone and retried when the app is open again and the PC is in reach.
+* **"Too many photos are waiting"** - get in range of the shop PC so the waiting photos can be sent.
+* **Waiting photos after a restart** - they are kept on the phone and retried when the PC is in reach.
 * Gradle crashes with "insufficient memory" - see the Tests note above.

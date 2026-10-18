@@ -82,7 +82,13 @@ def test_an_amendment_keeps_what_the_bill_said_who_changed_it_and_why(container)
         "invoiceId": invoice_id, "lineId": line, "rate": 8000, "taxable": 15000, "reason": "scheme not applied on the bill"}))
     [am] = qb.dispatch(Query(name="receiving.getAmendments", params={"invoiceId": invoice_id})).data
     assert am["original"] == {"rate": 8877, "taxable": 17000} and am["actual"] == {"rate": 8000, "taxable": 15000}
-    assert (am["reason"], am["by"]) == ("scheme not applied on the bill", "mitesh")
+    assert (am["reason"], am["by"], am["noteRaised"]) == ("scheme not applied on the bill", "mitesh", False)
+    cb.dispatch(Command(name="receiving.markAmendmentNote", correlation="bc-d-note", payload={
+        "invoiceId": invoice_id, "amendmentId": am["amendmentId"]}))
+    assert qb.dispatch(Query(name="receiving.getAmendments", params={"invoiceId": invoice_id})).data[0]["noteRaised"] is True
+    cb.dispatch(Command(name="receiving.markAmendmentNote", correlation="bc-d-note2", payload={
+        "invoiceId": invoice_id, "amendmentId": am["amendmentId"], "raised": False}))
+    assert qb.dispatch(Query(name="receiving.getAmendments", params={"invoiceId": invoice_id})).data[0]["noteRaised"] is False
     assert am["amountChange"] == (8000 - 8877) * 3 and am["taxableChange"] == -2000
     inv = qb.dispatch(Query(name="receiving.getInvoice", params={"id": invoice_id})).data
     assert inv["lines"][0]["rate"] == 8000 and inv["amount"] == 8000 * 3           # the bill's value follows its lines

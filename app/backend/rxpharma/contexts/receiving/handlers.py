@@ -408,7 +408,7 @@ def _invoice_view(session: Session, invoice_id: str, line_versions: dict[str, in
         amount=inv.amount, status=inv.status, source=inv.source,
         lines=[
             InvoiceLineView(
-                lineId=l.line_id, medId=l.med_id, medName=l.med_name, orderedQty=l.ordered_qty,
+                lineId=l.line_id, medId=l.med_id, medName=l.med_name, orderedQty=l.ordered_qty, freeQty=l.free_qty,
                 batchNo=l.batch_no, exp=l.exp, mrp=l.mrp, rate=l.rate, verified=l.verified,
                 receivedQty=l.received_qty, confidence=l.confidence, matchedBrand=l.matched_brand,
                 batches=[LineBatchView(**b) for b in json.loads(l.batches_json or "[]")],

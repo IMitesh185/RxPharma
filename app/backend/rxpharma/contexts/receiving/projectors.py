@@ -36,6 +36,7 @@ class InvoiceLineRow(Base):
     med_id: Mapped[str] = mapped_column(String)
     med_name: Mapped[str] = mapped_column(String, default="")
     ordered_qty: Mapped[int] = mapped_column(Integer, default=0)
+    free_qty: Mapped[int] = mapped_column(Integer, default=0)            # free (scheme) packs on top of ordered_qty
     batch_no: Mapped[str] = mapped_column(String, default="")
     exp: Mapped[str] = mapped_column(String, default="")
     mrp: Mapped[int] = mapped_column(Integer, default=0)
@@ -75,7 +76,7 @@ class InvoiceProjector:
 
     name = "rcv_purchase_invoices"
     context = "receiving"
-    version = 2          # v2: the distributor's GSTIN is kept on each invoice (rebuilt from the log on start)
+    version = 3          # v3: free packs on each line (rebuilt from the log on start); v2: distributor GSTIN
 
     def handles(self, event_type: str) -> bool:
         return event_type in ("InvoiceImported", "LineBound", "LineVerified", "GoodsAccepted", "LineAmended")
@@ -86,7 +87,7 @@ class InvoiceProjector:
             row = session.execute(select(InvoiceLineRow).where(InvoiceLineRow.line_id == p["lineId"])).scalars().first()
             if row is None:
                 return
-            columns = {"orderedQty": "ordered_qty", "batchNo": "batch_no", "exp": "exp", "mrp": "mrp", "rate": "rate"}
+            columns = {"orderedQty": "ordered_qty", "freeQty": "free_qty", "batchNo": "batch_no", "exp": "exp", "mrp": "mrp", "rate": "rate"}
             for key, value in p.get("actual", {}).items():
                 if key in columns:
                     setattr(row, columns[key], value)
@@ -110,6 +111,7 @@ class InvoiceProjector:
                     session.add(InvoiceLineRow(
                         line_id=ln["lineId"], invoice_id=p["invoiceId"], med_id=ln["medId"],
                         med_name=ln.get("medName", ""), ordered_qty=ln["orderedQty"], batch_no=ln.get("batchNo", ""),
+                        free_qty=int(ln.get("freeQty", 0) or 0),
                         exp=ln.get("exp", ""), mrp=ln.get("mrp", 0), rate=ln.get("rate", 0),
                         confidence=ln.get("confidence", 1.0), matched_brand=ln.get("matchedBrand", ""),
                     ))
@@ -195,6 +197,7 @@ class AmendmentRow(Base):
     taxable_change: Mapped[int] = mapped_column(Integer, default=0)    # paise, net taxable value
     actor: Mapped[str] = mapped_column(String, default="")
     at: Mapped[str] = mapped_column(String, default="")
+    note_raised: Mapped[bool] = mapped_column(Boolean, default=False)  # the credit/debit note for this correction was raised
 
 
 def outcomes_for(session: Session, discrepancy_ids: list[str]) -> dict[str, OutcomeRow]:
@@ -210,10 +213,15 @@ class AmendmentProjector:
     version = 1
 
     def handles(self, event_type: str) -> bool:
-        return event_type == "LineAmended"
+        return event_type in ("LineAmended", "AmendmentNoteMarked")
 
     def apply(self, session: Session, ev: EventRow) -> None:
         p = json.loads(ev.payload)
+        if ev.type == "AmendmentNoteMarked":
+            row = session.execute(select(AmendmentRow).where(AmendmentRow.event_id == p["amendmentEventId"])).scalars().first()
+            if row is not None:
+                row.note_raised = bool(p.get("raised", True))
+            return
         session.add(AmendmentRow(
             event_id=ev.event_id, invoice_id=p["invoiceId"], line_id=p["lineId"],
             original_json=json.dumps(p.get("original", {})), actual_json=json.dumps(p.get("actual", {})),

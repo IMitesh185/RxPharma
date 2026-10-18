@@ -11,6 +11,7 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
         AmendLineHandler,
         DecideDiscrepancyHandler,
         GetAmendmentsQuery,
+        MarkAmendmentNoteHandler,
         VerifyAllAsBilledHandler,
     )
     from .handlers import (
@@ -45,7 +46,7 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
         ImportInvoiceHandler(), OpenReceiptHandler(), BindLineHandler(), VerifyLineHandler(),
         RaiseDiscrepancyHandler(), ExpectCreditNoteHandler(), AcceptGoodsHandler(),
         RecordScanHandler(), ConfirmScanHandler(), DiscardScanHandler(), SetCountHandler(), ConfirmLineHandler(),
-        VerifyAllAsBilledHandler(), AmendLineHandler(), DecideDiscrepancyHandler(),
+        VerifyAllAsBilledHandler(), AmendLineHandler(), DecideDiscrepancyHandler(), MarkAmendmentNoteHandler(),
     ):
         command_bus.register(h)
     for q in (
