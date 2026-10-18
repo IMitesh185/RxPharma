@@ -1,0 +1,820 @@
+"""Distributor & Procurement (E06/E07/E02, Module 05) — decide what to buy, from
+whom, and whether a deal is real. A Purchase Order runs Draft -> Placed and is
+closed when Receiving accepts the goods. A **Scheme** is evaluated on landed cost
+vs **expiry risk**: a short-dated "bait" offer is recommended for decline (CON-5).
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from sqlalchemy import Integer, String, Text, delete, select
+from sqlalchemy.orm import Mapped, Session, mapped_column
+
+from ...contracts.envelopes import Query
+from ...contracts.errors import DomainRejection, ErrorCode
+from ...contracts.buying import (
+    CustomerOrderCloseInput,
+    CustomerOrderInput,
+    CustomerOrderView,
+    PlaceOrderInput,
+    PlacedLine,
+    PlacedOrder,
+    SupplierOption,
+    SuppliersView,
+    ToOrderRow,
+    ToOrderView,
+)
+from ...contracts.m5 import (
+    DistributorAccountView,
+    DistributorBillView,
+    DistributorDirectoryRow,
+    DistributorDirectoryView,
+    DistributorUpsertInput,
+    OrderComposeInput,
+    OrderLineView,
+    OrderPlaceInput,
+    PurchaseOrderView,
+    SchemeAcceptInput,
+    SchemeDeclineInput,
+    SchemeEvaluateInput,
+    SchemeView,
+)
+from ...kernel.buses import HandlerContext, HandlerResult
+from ...kernel.db import Base
+from ...kernel.event_store import EventRow, NewEvent
+
+_PO = "purchaseorder"
+_SCHEME = "scheme"
+_DIST = "distributor"
+_CUSTORDER = "customerorder"
+_EXPIRY_RISK_DAYS = 120
+# "Fast mover" = at least this many base units sold in the trailing week.
+_FAST_UNITS_PER_WEEK = 7
+# Order-when-at-or-below level (base units) until per-medicine levels exist.
+_REORDER_LEVEL = 30
+
+
+class ProcDistributorRow(Base):
+    __tablename__ = "proc_distributors"
+
+    name: Mapped[str] = mapped_column(String, primary_key=True)
+    terms: Mapped[str] = mapped_column(String, default="")
+    email: Mapped[str] = mapped_column(String, default="")   # bill sender — the mailbox only fetches from these
+    phones: Mapped[str] = mapped_column(String, default="[]")  # JSON list (a distributor may have several)
+    pan: Mapped[str] = mapped_column(String, default="")
+    gst: Mapped[str] = mapped_column(String, default="")
+    dl: Mapped[str] = mapped_column(String, default="")
+
+
+class ProcPORow(Base):
+    __tablename__ = "proc_purchase_orders"
+
+    po_id: Mapped[str] = mapped_column(String, primary_key=True)
+    distributor: Mapped[str] = mapped_column(String, index=True)
+    lines_json: Mapped[str] = mapped_column(Text, default="[]")
+    channel: Mapped[str] = mapped_column(String, default="")   # how a placed order was sent: mail|delivery|whatsapp
+    status: Mapped[str] = mapped_column(String, default="draft")  # draft|placed|received|closed
+
+
+class ProcSchemeRow(Base):
+    __tablename__ = "proc_schemes"
+
+    scheme_id: Mapped[str] = mapped_column(String, primary_key=True)
+    distributor: Mapped[str] = mapped_column(String, index=True)
+    med_id: Mapped[str] = mapped_column(String)
+    buy_qty: Mapped[int] = mapped_column(Integer)
+    free_qty: Mapped[int] = mapped_column(Integer)
+    exp: Mapped[str] = mapped_column(String)
+    rate: Mapped[int] = mapped_column(Integer)
+    effective_cost: Mapped[int] = mapped_column(Integer, default=0)
+    expiry_risk: Mapped[str] = mapped_column(String, default="")
+    recommendation: Mapped[str] = mapped_column(String, default="")
+    status: Mapped[str] = mapped_column(String, default="evaluated")
+
+
+class ProcCustomerOrderRow(Base):
+    """A customer asked the shop to procure a medicine — the demand signal that
+    tops the Buying list. Fed here from the counter/Customer screen; closed when
+    ordered or cancelled."""
+    __tablename__ = "proc_customer_orders"
+
+    order_id: Mapped[str] = mapped_column(String, primary_key=True)
+    customer_id: Mapped[str] = mapped_column(String, default="")
+    customer_name: Mapped[str] = mapped_column(String, default="")
+    med_id: Mapped[str] = mapped_column(String, default="")
+    med_name: Mapped[str] = mapped_column(String, default="")
+    qty: Mapped[int] = mapped_column(Integer, default=1)
+    needed_by: Mapped[str] = mapped_column(String, default="")
+    note: Mapped[str] = mapped_column(String, default="")
+    status: Mapped[str] = mapped_column(String, default="open")   # open | ordered | cancelled
+    created_at: Mapped[str] = mapped_column(String, default="")
+    kind: Mapped[str] = mapped_column(String, default="customer")   # customer | catch
+
+
+@dataclass
+class POState:
+    exists: bool = False
+    status: str = "draft"
+    distributor: str = ""
+
+
+def fold_po(events: list[EventRow]) -> POState:
+    st = POState()
+    for ev in events:
+        p = json.loads(ev.payload)
+        if ev.type == "PurchaseOrderDrafted":
+            st.exists = True
+            st.status = "draft"
+            st.distributor = p["distributor"]
+        elif ev.type == "PurchaseOrderPlaced":
+            st.status = "placed"
+    return st
+
+
+@dataclass
+class SchemeState:
+    exists: bool = False
+    status: str = "evaluated"
+
+
+def fold_scheme(events: list[EventRow]) -> SchemeState:
+    st = SchemeState()
+    for ev in events:
+        if ev.type == "SchemeEvaluated":
+            st.exists = True
+            st.status = "evaluated"
+        elif ev.type == "SchemeAccepted":
+            st.status = "accepted"
+        elif ev.type == "SchemeDeclined":
+            st.status = "declined"
+    return st
+
+
+class DistributorUpsertHandler:
+    name = "distributor.upsert"
+    context = "procurement"
+
+    def handle(self, payload: dict, ctx: HandlerContext) -> HandlerResult:
+        data = DistributorUpsertInput(**payload)
+        existing = ctx.session.get(ProcDistributorRow, data.name)
+        cur_phones = json.loads(existing.phones) if (existing and existing.phones) else []
+        # Merge: only fields PRESENT in the payload change; the rest are preserved,
+        # so setting a distributor's mail sender never wipes its GST/DL/phones.
+        def pick(key: str, cur):  # noqa: ANN001, ANN202
+            return payload[key] if key in payload else cur
+        merged = {
+            "terms": pick("terms", existing.terms if existing else ""),
+            "email": pick("email", existing.email if existing else ""),
+            "phones": data.phones if "phones" in payload else cur_phones,
+            "pan": pick("pan", existing.pan if existing else ""),
+            "gst": pick("gst", existing.gst if existing else ""),
+            "dl": pick("dl", existing.dl if existing else ""),
+        }
+        ev = NewEvent(_DIST, data.name, "DistributorUpserted", {"name": data.name, **merged})
+        return HandlerResult(events=[ev], result={"name": data.name})
+
+
+class OrderComposeHandler:
+    name = "order.compose"
+    context = "procurement"
+
+    def handle(self, payload: dict, ctx: HandlerContext) -> HandlerResult:
+        data = OrderComposeInput(**payload)
+        if not data.lines:
+            raise DomainRejection(ErrorCode.VALIDATION_FAILED, "order", "an order needs at least one line")
+        po_id = ctx.idgen.uuid7()
+        lines = [{"medId": ln.medId, "qty": ln.qty} for ln in data.lines]
+        ev = NewEvent(_PO, po_id, "PurchaseOrderDrafted", {
+            "poId": po_id, "distributor": data.distributor, "lines": lines,
+        })
+        return HandlerResult(events=[ev], result={"poId": po_id})
+
+
+class OrderPlaceHandler:
+    name = "order.place"
+    context = "procurement"
+
+    def handle(self, payload: dict, ctx: HandlerContext) -> HandlerResult:
+        data = OrderPlaceInput(**payload)
+        st = fold_po(ctx.load(_PO, data.poId))
+        if not st.exists:
+            raise DomainRejection(ErrorCode.NOT_FOUND, "order", "no such purchase order")
+        if st.status != "draft":
+            raise DomainRejection(ErrorCode.ILLEGAL_TRANSITION, "order.status", f"order is {st.status}")
+        ev = NewEvent(_PO, data.poId, "PurchaseOrderPlaced", {"poId": data.poId, "distributor": st.distributor})
+        return HandlerResult(events=[ev], result={"ok": True})
+
+
+class SchemeEvaluateHandler:
+    name = "scheme.evaluate"
+    context = "procurement"
+
+    def handle(self, payload: dict, ctx: HandlerContext) -> HandlerResult:
+        data = SchemeEvaluateInput(**payload)
+        total = data.buyQty + data.freeQty
+        effective = (data.buyQty * data.rate) // total if total else data.rate
+        today = ctx.clock.wall_iso()[:10]
+        near = (date.fromisoformat(today) + timedelta(days=_EXPIRY_RISK_DAYS)).isoformat()
+        risk = "high" if data.exp <= near else "low"        # short-dated bait -> high risk (CON-5)
+        recommendation = "decline" if risk == "high" else "accept"
+        scheme_id = ctx.idgen.uuid7()
+        ev = NewEvent(_SCHEME, scheme_id, "SchemeEvaluated", {
+            "schemeId": scheme_id, "distributor": data.distributor, "medId": data.medId,
+            "buyQty": data.buyQty, "freeQty": data.freeQty, "exp": data.exp, "rate": data.rate,
+            "effectiveCost": effective, "expiryRisk": risk, "recommendation": recommendation,
+        })
+        return HandlerResult(events=[ev], result={
+            "schemeId": scheme_id, "effectiveCost": effective, "expiryRisk": risk, "recommendation": recommendation,
+        })
+
+
+class SchemeAcceptHandler:
+    name = "scheme.accept"
+    context = "procurement"
+
+    def handle(self, payload: dict, ctx: HandlerContext) -> HandlerResult:
+        data = SchemeAcceptInput(**payload)
+        st = fold_scheme(ctx.load(_SCHEME, data.schemeId))
+        if not st.exists:
+            raise DomainRejection(ErrorCode.SCHEME_NOT_EVALUATED, "scheme", "evaluate the scheme first")
+        if st.status != "evaluated":
+            raise DomainRejection(ErrorCode.ILLEGAL_TRANSITION, "scheme.status", f"scheme is {st.status}")
+        ev = NewEvent(_SCHEME, data.schemeId, "SchemeAccepted", {"schemeId": data.schemeId, "qty": data.qty})
+        return HandlerResult(events=[ev], result={"ok": True})
+
+
+class SchemeDeclineHandler:
+    name = "scheme.decline"
+    context = "procurement"
+
+    def handle(self, payload: dict, ctx: HandlerContext) -> HandlerResult:
+        data = SchemeDeclineInput(**payload)
+        st = fold_scheme(ctx.load(_SCHEME, data.schemeId))
+        if not st.exists:
+            raise DomainRejection(ErrorCode.SCHEME_NOT_EVALUATED, "scheme", "evaluate the scheme first")
+        if st.status != "evaluated":
+            raise DomainRejection(ErrorCode.ILLEGAL_TRANSITION, "scheme.status", f"scheme is {st.status}")
+        ev = NewEvent(_SCHEME, data.schemeId, "SchemeDeclined", {"schemeId": data.schemeId, "reason": data.reason})
+        return HandlerResult(events=[ev], result={"ok": True})
+
+
+class PlaceCustomerOrderHandler:
+    """custorder.place — log that a customer wants a medicine we must procure. The
+    medicine is resolved to a catalogued product when possible (so it merges into
+    the to-order list); an unknown name is kept as-is for a new-medicine order."""
+    name = "custorder.place"
+    context = "procurement"
+
+    def handle(self, payload: dict, ctx: HandlerContext) -> HandlerResult:
+        data = CustomerOrderInput(**payload)
+        med_id = data.medId
+        if not med_id and data.medName:
+            best = (ctx.query("inventory.resolveProduct", {"name": data.medName}) or {}).get("best")
+            if best:
+                med_id = best["productId"]
+        oid = ctx.idgen.uuid7()
+        ev = NewEvent(_CUSTORDER, oid, "CustomerOrderPlaced", {
+            "orderId": oid, "customerId": data.customerId, "customerName": data.customerName,
+            "medId": med_id, "medName": data.medName, "qty": data.qty,
+            "neededBy": data.neededBy, "note": data.note, "kind": data.kind, "createdAt": ctx.clock.wall_iso()[:10],
+        })
+        return HandlerResult(events=[ev], result={"orderId": oid, "medId": med_id})
+
+
+class CloseCustomerOrderHandler:
+    name = "custorder.close"
+    context = "procurement"
+
+    def handle(self, payload: dict, ctx: HandlerContext) -> HandlerResult:
+        data = CustomerOrderCloseInput(**payload)
+        row = ctx.session.get(ProcCustomerOrderRow, data.orderId)
+        if row is None:
+            raise DomainRejection(ErrorCode.NOT_FOUND, "customerOrder", "no such customer order")
+        if row.status != "open":
+            raise DomainRejection(ErrorCode.ILLEGAL_TRANSITION, "customerOrder.status", f"order is {row.status}")
+        ev = NewEvent(_CUSTORDER, data.orderId, "CustomerOrderClosed", {
+            "orderId": data.orderId, "outcome": data.outcome,
+        })
+        return HandlerResult(events=[ev], result={"ok": True})
+
+
+class PlaceOrderNowHandler:
+    """order.placeNow — place a purchase order to one distributor from the Buying
+    preview. Stored intent only (Draft+Placed in one step); it becomes a purchase
+    bill at Receiving, never here. Line rate/MRP are snapshotted for reference."""
+    name = "order.placeNow"
+    context = "procurement"
+
+    def handle(self, payload: dict, ctx: HandlerContext) -> HandlerResult:
+        data = PlaceOrderInput(**payload)
+        po_id = ctx.idgen.uuid7()
+        lines = [
+            {"medId": l.medId, "name": l.name, "qty": l.qty, "packSize": l.packSize,
+             "purchaseRate": l.purchaseRate, "mrp": l.mrp}
+            for l in data.lines
+        ]
+        events = [
+            NewEvent(_PO, po_id, "PurchaseOrderDrafted", {"poId": po_id, "distributor": data.distributor, "lines": lines, "channel": data.channel}),
+            NewEvent(_PO, po_id, "PurchaseOrderPlaced", {"poId": po_id, "distributor": data.distributor}),
+        ]
+        return HandlerResult(events=events, result={"poId": po_id})
+
+
+class ProcDistributorProjector:
+    name = "proc_distributors"
+    context = "procurement"
+    version = 1
+
+    def handles(self, event_type: str) -> bool:
+        return event_type == "DistributorUpserted"
+
+    def apply(self, session: Session, ev: EventRow) -> None:
+        p = json.loads(ev.payload)
+        row = session.get(ProcDistributorRow, p["name"])
+        if row is None:
+            session.add(ProcDistributorRow(
+                name=p["name"], terms=p.get("terms", ""), email=p.get("email", ""),
+                phones=json.dumps(p.get("phones", [])), pan=p.get("pan", ""),
+                gst=p.get("gst", ""), dl=p.get("dl", ""),
+            ))
+        else:
+            row.terms = p.get("terms", row.terms)
+            row.email = p.get("email", "")
+            row.phones = json.dumps(p.get("phones", []))
+            row.pan = p.get("pan", "")
+            row.gst = p.get("gst", "")
+            row.dl = p.get("dl", "")
+
+    def reset(self, session: Session) -> None:
+        session.execute(delete(ProcDistributorRow))
+
+
+class ProcPOProjector:
+    name = "proc_purchase_orders"
+    context = "procurement"
+    version = 1
+
+    def handles(self, event_type: str) -> bool:
+        return event_type in ("PurchaseOrderDrafted", "PurchaseOrderPlaced", "GoodsAccepted")
+
+    def apply(self, session: Session, ev: EventRow) -> None:
+        p = json.loads(ev.payload)
+        if ev.type == "PurchaseOrderDrafted":
+            if session.get(ProcPORow, p["poId"]) is None:
+                session.add(ProcPORow(
+                    po_id=p["poId"], distributor=p["distributor"], lines_json=json.dumps(p["lines"]),
+                    channel=p.get("channel", ""), status="draft",
+                ))
+        elif ev.type == "PurchaseOrderPlaced":
+            row = session.get(ProcPORow, p["poId"])
+            if row is not None:
+                row.status = "placed"
+        elif ev.type == "GoodsAccepted":
+            # close the oldest open order for that distributor (fulfilment signal)
+            dist = p.get("distributor")
+            if dist:
+                po = session.execute(
+                    select(ProcPORow).where(ProcPORow.distributor == dist, ProcPORow.status == "placed")
+                    .order_by(ProcPORow.po_id)
+                ).scalars().first()
+                if po is not None:
+                    po.status = "received"
+
+    def reset(self, session: Session) -> None:
+        session.execute(delete(ProcPORow))
+
+
+class ProcSchemeProjector:
+    name = "proc_schemes"
+    context = "procurement"
+    version = 1
+
+    def handles(self, event_type: str) -> bool:
+        return event_type in ("SchemeEvaluated", "SchemeAccepted", "SchemeDeclined")
+
+    def apply(self, session: Session, ev: EventRow) -> None:
+        p = json.loads(ev.payload)
+        if ev.type == "SchemeEvaluated":
+            if session.get(ProcSchemeRow, p["schemeId"]) is None:
+                session.add(ProcSchemeRow(
+                    scheme_id=p["schemeId"], distributor=p["distributor"], med_id=p["medId"],
+                    buy_qty=p["buyQty"], free_qty=p["freeQty"], exp=p["exp"], rate=p["rate"],
+                    effective_cost=p["effectiveCost"], expiry_risk=p["expiryRisk"],
+                    recommendation=p["recommendation"], status="evaluated",
+                ))
+        else:
+            row = session.get(ProcSchemeRow, p["schemeId"])
+            if row is not None:
+                row.status = "accepted" if ev.type == "SchemeAccepted" else "declined"
+
+    def reset(self, session: Session) -> None:
+        session.execute(delete(ProcSchemeRow))
+
+
+class ProcCustomerOrderProjector:
+    name = "proc_customer_orders"
+    context = "procurement"
+    version = 1
+
+    def handles(self, event_type: str) -> bool:
+        return event_type in ("CustomerOrderPlaced", "CustomerOrderClosed")
+
+    def apply(self, session: Session, ev: EventRow) -> None:
+        p = json.loads(ev.payload)
+        if ev.type == "CustomerOrderPlaced":
+            if session.get(ProcCustomerOrderRow, p["orderId"]) is None:
+                session.add(ProcCustomerOrderRow(
+                    order_id=p["orderId"], customer_id=p.get("customerId") or "",
+                    customer_name=p.get("customerName") or "", med_id=p.get("medId") or "",
+                    med_name=p.get("medName") or "", qty=int(p.get("qty", 1)),
+                    needed_by=p.get("neededBy") or "", note=p.get("note") or "",
+                    status="open", created_at=p.get("createdAt") or "", kind=p.get("kind") or "customer",
+                ))
+        elif ev.type == "CustomerOrderClosed":
+            row = session.get(ProcCustomerOrderRow, p["orderId"])
+            if row is not None:
+                row.status = p.get("outcome", "ordered")
+
+    def reset(self, session: Session) -> None:
+        session.execute(delete(ProcCustomerOrderRow))
+
+
+def _po_view(row: ProcPORow) -> PurchaseOrderView:
+    lines = [OrderLineView(medId=l["medId"], qty=l["qty"]) for l in json.loads(row.lines_json)]
+    return PurchaseOrderView(poId=row.po_id, distributor=row.distributor, status=row.status, lines=lines)
+
+
+def _scheme_view(row: ProcSchemeRow) -> SchemeView:
+    return SchemeView(
+        schemeId=row.scheme_id, distributor=row.distributor, medId=row.med_id, buyQty=row.buy_qty,
+        freeQty=row.free_qty, exp=row.exp, rate=row.rate, effectiveCost=row.effective_cost,
+        expiryRisk=row.expiry_risk, recommendation=row.recommendation, status=row.status,
+    )
+
+
+class GetIncomingQuery:
+    name = "order.getIncoming"
+
+    def read(self, params: dict, session: Session) -> list[dict]:
+        rows = session.execute(
+            select(ProcPORow).where(ProcPORow.status.in_(("draft", "placed"))).order_by(ProcPORow.po_id.desc())
+        ).scalars()
+        return [_po_view(r).model_dump() for r in rows]
+
+
+class GetOrderQuery:
+    name = "order.get"
+
+    def read(self, params: dict, session: Session) -> dict | None:
+        row = session.get(ProcPORow, params["id"])
+        return _po_view(row).model_dump() if row is not None else None
+
+
+class GetDistributorMasterQuery:
+    name = "distributor.getMaster"
+
+    def read(self, params: dict, session: Session) -> list[dict]:
+        rows = session.execute(select(ProcDistributorRow).order_by(ProcDistributorRow.name)).scalars()
+        return [{
+            "name": r.name, "terms": r.terms, "email": r.email or "",
+            "phones": json.loads(r.phones) if r.phones else [],
+            "pan": r.pan or "", "gst": r.gst or "", "dl": r.dl or "",
+        } for r in rows]
+
+
+class GetActiveSchemesQuery:
+    name = "scheme.getActive"
+
+    def read(self, params: dict, session: Session) -> list[dict]:
+        rows = session.execute(
+            select(ProcSchemeRow).where(ProcSchemeRow.status.in_(("evaluated", "accepted"))).order_by(ProcSchemeRow.scheme_id.desc())
+        ).scalars()
+        return [_scheme_view(r).model_dump() for r in rows]
+
+
+class GetOpenCustomerOrdersQuery:
+    name = "custorder.getOpen"
+
+    def read(self, params: dict, session: Session) -> list[dict]:
+        rows = session.execute(
+            select(ProcCustomerOrderRow).where(ProcCustomerOrderRow.status == "open")
+            .order_by(ProcCustomerOrderRow.created_at)
+        ).scalars()
+        return [
+            CustomerOrderView(
+                orderId=r.order_id, customerId=r.customer_id or None, customerName=r.customer_name,
+                medId=r.med_id or None, medName=r.med_name, qty=r.qty, neededBy=r.needed_by,
+                note=r.note, createdAt=r.created_at, kind=r.kind,
+            ).model_dump()
+            for r in rows
+        ]
+
+
+class _Composed:
+    """Base for distributor reads that compose Receiving (bills) + Payments (money)
+    through the query bus, so the account never keeps its own second ledger."""
+
+    def __init__(self, query_bus) -> None:  # noqa: ANN001
+        self._qb = query_bus
+
+    def _q(self, name: str, params: dict | None = None):
+        return self._qb.dispatch(Query(name=name, params=params or {})).data
+
+
+class GetDistributorDirectoryQuery(_Composed):
+    """distributor.getDirectory — the landing list. Each row is a distributor, the
+    sum of their UNPAID bills (plus any bounce penalty), and their most recent
+    purchase bill. The pinned total is Σ owed, so rows always sum to it."""
+
+    name = "distributor.getDirectory"
+
+    def read(self, params: dict, session: Session) -> dict:
+        masters = {m["name"] for m in self._q("distributor.getMaster")}
+        settled = self._q("payments.getBillSettlements") or {}
+        invoices = self._q("receiving.getInvoicesByDistributor")   # all, newest-first
+        owed: dict[str, int] = {}
+        latest: dict[str, dict] = {}
+        counts: dict[str, int] = {}
+        for inv in invoices:
+            name = inv["distributor"]
+            counts[name] = counts.get(name, 0) + 1
+            latest.setdefault(name, inv)           # first seen == newest
+            if inv["status"] == "accepted":
+                st = settled.get(inv["invoiceId"], {})
+                if not st.get("paid", False):
+                    owed[name] = owed.get(name, 0) + inv["amount"] + st.get("penalty", 0)
+        rows = [
+            DistributorDirectoryRow(
+                name=name,
+                owed=owed.get(name, 0),
+                lastBillId=(latest.get(name) or {}).get("invoiceId", ""),
+                lastBillNo=(latest.get(name) or {}).get("invoiceNo", ""),
+                lastBillDate=(latest.get(name) or {}).get("date", ""),
+                billCount=counts.get(name, 0),
+            )
+            for name in (masters | set(latest))
+        ]
+        rows.sort(key=lambda r: (-r.owed, r.name))   # most pressing first
+        return DistributorDirectoryView(totalOwed=sum(owed.values()), rows=rows).model_dump()
+
+
+class GetDistributorAccountQuery(_Composed):
+    """distributor.getAccount — one distributor's purchase bills, each simply Paid
+    or Unpaid (the pharmacist decides which, in any order). Owed is Σ unpaid
+    (amount + any accrued bounce penalty); a paid bill carries how and when it was
+    settled. No second ledger — paid/unpaid comes straight from bill settlements."""
+
+    name = "distributor.getAccount"
+
+    def read(self, params: dict, session: Session) -> dict:
+        distributor = params["distributor"]
+        settled = self._q("payments.getBillSettlements", {"distributor": distributor}) or {}
+        invoices = self._q("receiving.getInvoicesByDistributor", {"distributor": distributor})
+        gross = paid_amount = owed = 0
+        bills = []
+        for inv in invoices:                                   # newest-first for display
+            accepted = inv["status"] == "accepted"
+            st = settled.get(inv["invoiceId"], {})
+            is_paid = bool(st.get("paid", False))
+            penalty = st.get("penalty", 0)
+            amount = inv["amount"]
+            outstanding = 0 if (is_paid or not accepted) else amount + penalty
+            if accepted:
+                gross += amount
+                paid_amount += amount if is_paid else 0
+                owed += 0 if is_paid else amount + penalty
+            bills.append(DistributorBillView(
+                invoiceId=inv["invoiceId"], invoiceNo=inv["invoiceNo"], date=inv["date"],
+                status=inv["status"], amount=amount, penalty=penalty, outstanding=outstanding,
+                paid=is_paid, paidAt=st.get("paidAt", ""), method=st.get("method", ""),
+                reference=st.get("reference", ""),
+            ))
+        master = {m["name"]: m for m in self._q("distributor.getMaster")}
+        info = master.get(distributor, {})
+        return DistributorAccountView(
+            distributor=distributor, gross=gross, paidAmount=paid_amount, owed=owed, bills=bills,
+            phones=info.get("phones", []), email=info.get("email", ""),
+            pan=info.get("pan", ""), gst=info.get("gst", ""), dl=info.get("dl", ""),
+        ).model_dump()
+
+
+class GetToOrderQuery(_Composed):
+    """order.getSuggestions {days?, level?, fast?} — the ranked "what to order"
+    list. Tier 1 = customer orders (on top), Tier 2 = fast movers / short-shelf-
+    life stock, Tier 3 = recently-sold stock that has run low. Well-stocked fast
+    movers are shown too. Suggested quantities are a starting point to edit; the
+    low-shelf-life flag is internal (ranking only), never shown as a field."""
+    name = "order.getSuggestions"
+
+    def read(self, params: dict, session: Session) -> dict:
+        days = int(params.get("days") or 7)
+        level = int(params.get("level") or _REORDER_LEVEL)
+        fast_at = int(params.get("fast") or _FAST_UNITS_PER_WEEK)
+        wall = session.query(EventRow.wall).order_by(EventRow.hlc.desc()).first()
+        today = date.fromisoformat((wall[0][:10] if wall else date.today().isoformat()))
+        today_iso = today.isoformat()
+        week_from = (today - timedelta(days=days - 1)).isoformat()
+        recent_from = (today - timedelta(days=1)).isoformat()   # yesterday + today
+
+        products = {p["productId"]: p for p in self._q("inventory.listProducts")}
+        week = (self._q("report.salesByProduct", {"from": week_from, "to": today_iso}) or {}).get("byProduct", {})
+        recent = (self._q("report.salesByProduct", {"from": recent_from, "to": today_iso}) or {}).get("byProduct", {})
+        short_life = {e["productId"] for e in self._q("inventory.getExpiring") if e.get("status") == "short_dated"}
+        runlow = {r["productId"] for r in (self._q("inventory.getRunningLow", {"level": level}) or {}).get("rows", [])}
+        supply = self._q("receiving.getSupplyByProduct") or {}
+        scheme_by_key = {
+            (s["distributor"], s["medId"]): f"{s['buyQty']} + {s['freeQty']} free"
+            for s in (self._q("scheme.getActive") or [])
+        }
+        on_order: dict[str, int] = {}
+        for po in (self._q("order.getIncoming") or []):
+            for ln in po.get("lines", []):
+                on_order[ln["medId"]] = on_order.get(ln["medId"], 0) + int(ln.get("qty", 0))
+
+        # customer demand: merge into the product master when the med is known,
+        # else keep as a standalone new-medicine order.
+        cust_by_pid: dict[str, dict] = {}
+        cust_unmatched: list[dict] = []
+        for o in self._q("custorder.getOpen"):
+            pid = o.get("medId")
+            if pid and pid in products:
+                agg = cust_by_pid.setdefault(pid, {"qty": 0, "names": [], "ids": [], "neededBy": "", "kinds": set()})
+                agg["qty"] += o["qty"]
+                agg["ids"].append(o["orderId"])
+                agg["kinds"].add(o.get("kind") or "customer")
+                if o.get("customerName"):
+                    agg["names"].append(o["customerName"])
+                nb = o.get("neededBy") or ""
+                agg["neededBy"] = nb if not agg["neededBy"] else (min(agg["neededBy"], nb) if nb else agg["neededBy"])
+            else:
+                cust_unmatched.append(o)
+
+        rows: list[dict] = []
+        for pid in set(runlow) | set(week) | set(recent) | set(cust_by_pid):
+            pr = products.get(pid)
+            if pr is None:
+                continue
+            on_hand = int(pr["onHand"])
+            oo = on_order.get(pid, 0)
+            avail = on_hand + oo                                 # already-ordered stock counts as covered
+            pack = max(int(pr.get("packSize") or 1), 1)
+            wk, rc = week.get(pid, 0), recent.get(pid, 0)
+            cust = cust_by_pid.get(pid, {})
+            kinds = cust.get("kinds", set())
+            has_customer = "customer" in kinds
+            has_catch = "catch" in kinds
+            is_fast = wk >= fast_at and oo == 0                  # a fast mover already on order is on the way, not "to order"
+            is_short = pid in short_life
+            is_out = avail == 0
+            is_low = 0 < avail <= level
+            reasons: list[str] = []
+            if has_customer:
+                reasons.append("customer")
+            elif has_catch:
+                reasons.append("catch")
+            if is_fast:
+                reasons.append("fast")
+            if rc > 0 and avail <= level:
+                reasons.append("recent")
+            if is_out:
+                reasons.append("out")
+            elif is_low:
+                reasons.append("low")
+            if not reasons:
+                continue
+            tier = 1 if has_customer else 2 if has_catch else (3 if (is_fast or is_short) else 4)
+            sup = supply.get(pid, {})
+            dist = sup.get("distributor", "")
+            target = wk * 2                                      # ~2 weeks' cover
+            base = max(cust.get("qty", 0), max(0, target - avail))
+            if base == 0 and (is_out or is_low):
+                base = max(pack, level)                          # restock to about the level
+            suggested = ((base + pack - 1) // pack) * pack if base > 0 else 0
+            rows.append(ToOrderRow(
+                productId=pid, name=pr["brand"], molecule=pr.get("molecule", ""),
+                strength=pr.get("strength", ""), form=pr.get("form", ""), packSize=pack,
+                onHand=on_hand, onOrder=oo, soldRecent=rc, soldWeek=wk, reasons=reasons, tier=tier,
+                distributor=dist, purchaseRate=sup.get("rate", 0), mrp=sup.get("mrp", 0),
+                schemeText=scheme_by_key.get((dist, pid), ""),
+                customerNames=cust.get("names", []), customerOrderIds=cust.get("ids", []),
+                customerQty=cust.get("qty", 0), neededBy=cust.get("neededBy", ""),
+                lowShelfLife=is_short, suggestedQty=suggested,
+            ).model_dump())
+
+        for o in cust_unmatched:
+            kind = o.get("kind") or "customer"
+            rows.append(ToOrderRow(
+                productId="", name=o["medName"], packSize=1, onHand=0, reasons=[kind],
+                tier=1 if kind == "customer" else 2,
+                customerNames=[o["customerName"]] if o.get("customerName") else [],
+                customerOrderIds=[o["orderId"]], customerQty=o["qty"], neededBy=o.get("neededBy", ""),
+                suggestedQty=o["qty"],
+            ).model_dump())
+
+        def _key(r: dict):
+            t = r["tier"]
+            if t == 1 or t == 2:
+                return (t, r["neededBy"] or "9999-99-99", -r["customerQty"])
+            if t == 3:
+                return (t, -r["soldWeek"], r["onHand"])
+            return (t, -r["soldRecent"], r["onHand"])
+        rows.sort(key=_key)
+
+        return ToOrderView(
+            rows=rows,
+            customerCount=sum(1 for r in rows if "customer" in r["reasons"]),
+            catchCount=sum(1 for r in rows if "catch" in r["reasons"]),
+            fastCount=sum(1 for r in rows if "fast" in r["reasons"]),
+            restockCount=sum(1 for r in rows if any(x in r["reasons"] for x in ("recent", "low", "out"))),
+            sentCount=len(self._q("order.getPlaced") or []),
+        ).model_dump()
+
+
+class GetSuppliersQuery(_Composed):
+    """order.getSuppliers {medId} — the distributor/scheme comparison for one
+    medicine: every distributor who has supplied it, their per-strip cost and MRP,
+    and any active scheme, cheapest effective cost first. The editable order qty
+    lives on the client; this only supplies the options."""
+
+    name = "order.getSuppliers"
+
+    def read(self, params: dict, session: Session) -> dict:
+        med_id = params.get("medId") or params.get("id") or ""
+        product = self._q("inventory.getProduct", {"id": med_id}) if med_id else None
+        pack = max(int((product or {}).get("packSize") or 1), 1)
+        suppliers = self._q("receiving.getSuppliersForProduct", {"medId": med_id}) or []
+        scheme_by_dist: dict[str, dict] = {}
+        for s in (self._q("scheme.getActive") or []):
+            if s.get("medId") == med_id:
+                scheme_by_dist[s["distributor"]] = s          # latest evaluated wins
+        rows = []
+        for sup in suppliers:
+            dist = sup["distributor"]
+            rate = int(sup.get("rate") or 0)
+            mrp = int(sup.get("mrp") or 0)
+            sc = scheme_by_dist.get(dist)
+            effective = int(sc["effectiveCost"]) if (sc and sc.get("effectiveCost")) else rate
+            rows.append(SupplierOption(
+                distributor=dist, perStripCost=rate, mrp=mrp, effectiveCost=effective,
+                schemeBuyQty=int((sc or {}).get("buyQty", 0)), schemeFreeQty=int((sc or {}).get("freeQty", 0)),
+                schemeText=(f"{sc['buyQty']} + {sc['freeQty']} free" if sc else ""),
+                lastDate=sup.get("date", ""),
+            ).model_dump())
+        rows.sort(key=lambda r: (r["effectiveCost"] or r["perStripCost"], r["distributor"]))
+        return SuppliersView(
+            medId=med_id, name=(product or {}).get("brand", ""), packSize=pack, rows=rows,
+        ).model_dump()
+
+
+class GetPlacedOrdersQuery:
+    """order.getPlaced {distributor?} — orders already sent to distributors and
+    awaiting delivery. They persist (never vanish on send) until Receiving
+    reconciles them; a shortfall then re-surfaces on the to-order list. Only
+    channel-tagged sends appear here (the seed's composed POs are excluded)."""
+
+    name = "order.getPlaced"
+
+    def read(self, params: dict, session: Session) -> list[dict]:
+        q = select(ProcPORow).where(ProcPORow.status == "placed", ProcPORow.channel != "")
+        dist = params.get("distributor")
+        if dist:
+            q = q.where(ProcPORow.distributor == dist)
+        out = []
+        for row in session.execute(q.order_by(ProcPORow.po_id.desc())).scalars():
+            rich = []
+            total = 0
+            for l in json.loads(row.lines_json):
+                pack = max(int(l.get("packSize") or 1), 1)
+                strips = -(-int(l.get("qty") or 0) // pack)      # ceil base units -> strips
+                rate = int(l.get("purchaseRate") or 0)
+                amount = strips * rate
+                total += amount
+                rich.append(PlacedLine(
+                    medId=l.get("medId", ""), name=l.get("name", ""), strips=strips,
+                    packSize=pack, perStripCost=rate, mrp=int(l.get("mrp") or 0), amount=amount,
+                ).model_dump())
+            out.append(PlacedOrder(
+                poId=row.po_id, distributor=row.distributor, channel=row.channel or "",
+                status=row.status, itemCount=len(rich), total=total, lines=rich,
+            ).model_dump())
+        return out
+
+
+def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
+    for h in (
+        DistributorUpsertHandler(), OrderComposeHandler(), OrderPlaceHandler(),
+        SchemeEvaluateHandler(), SchemeAcceptHandler(), SchemeDeclineHandler(),
+        PlaceCustomerOrderHandler(), CloseCustomerOrderHandler(), PlaceOrderNowHandler(),
+    ):
+        command_bus.register(h)
+    for q in (
+        GetIncomingQuery(), GetOrderQuery(), GetDistributorMasterQuery(), GetActiveSchemesQuery(),
+        GetOpenCustomerOrdersQuery(), GetPlacedOrdersQuery(),
+        GetDistributorDirectoryQuery(query_bus), GetDistributorAccountQuery(query_bus),
+        GetToOrderQuery(query_bus), GetSuppliersQuery(query_bus),
+    ):
+        query_bus.register(q)
+    for p in (ProcDistributorProjector(), ProcPOProjector(), ProcSchemeProjector(), ProcCustomerOrderProjector()):
+        projections.register(p)

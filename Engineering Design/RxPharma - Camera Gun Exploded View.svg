@@ -1,0 +1,443 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000" font-family="Segoe UI, Arial, Helvetica, sans-serif">
+<title>RxPharma Camera Gun - Exploded View (Prototype v0.1)</title>
+<defs>
+  <linearGradient id="foil" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#f3f5f8"/><stop offset="0.5" stop-color="#c7ced8"/><stop offset="1" stop-color="#e6e9ee"/>
+  </linearGradient>
+  <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#f5f7fa"/><stop offset="1" stop-color="#dbe1e8"/>
+  </linearGradient>
+  <linearGradient id="bodyDark" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#cfd6df"/><stop offset="1" stop-color="#b6c0cb"/>
+  </linearGradient>
+  <linearGradient id="milk" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9eef3"/>
+  </linearGradient>
+  <radialGradient id="ledGlow"><stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#fff4b8"/><stop offset="1" stop-color="#f2c94c"/></radialGradient>
+  <radialGradient id="glass" cx="0.4" cy="0.4"><stop offset="0" stop-color="#4b6fa0"/><stop offset="1" stop-color="#0b1220"/></radialGradient>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+  <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
+  <style>
+    .f * { vector-effect: non-scaling-stroke; }
+    .t { font-size: 12px; fill: #1e293b; }
+    .s { font-size: 11px; fill: #475569; }
+    .h { font-size: 15px; font-weight: 700; fill: #0f172a; }
+    .asm { stroke: #94a3b8; stroke-width: 1; stroke-dasharray: 5 4; fill: none; }
+    .axis { stroke: #2563eb; stroke-width: 1.1; stroke-dasharray: 16 4 3 4; fill: none; }
+    .lead { stroke: #0f172a; stroke-width: 0.9; fill: none; }
+    .bc { fill: #ffffff; stroke: #0f172a; stroke-width: 1.3; }
+    .bn { font-size: 10.5px; font-weight: 700; text-anchor: middle; fill: #0f172a; }
+    .edge { stroke: #475569; stroke-width: 1.2; }
+    .mono { font-family: Consolas, 'Courier New', monospace; font-size: 11.5px; fill: #111827; }
+  </style>
+</defs>
+
+<rect width="1600" height="1000" fill="#ffffff"/>
+
+<!-- Title and legend -->
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">RxPharma Camera Gun — Exploded View</text>
+<text x="40" y="74" font-size="13" fill="#475569">Prototype v0.1 · Arducam IMX323 1080p camera · 2 × 1 W LEDs · crossed linear polarisers · trigger switches the LEDs · 7 Oct 2026</text>
+<line x1="1300" y1="44" x2="1345" y2="44" class="axis"/><text x="1352" y="48" class="s">camera axis</text>
+<line x1="1300" y1="66" x2="1345" y2="66" class="asm"/><text x="1352" y="70" class="s">assembly path</text>
+<circle cx="1468" cy="55" r="10" class="bc"/><text x="1468" y="59" class="bn">n</text><text x="1484" y="59" class="s">part number</text>
+<line x1="40" y1="88" x2="1560" y2="88" stroke="#e2e8f0" stroke-width="1.5"/>
+<line x1="1095" y1="100" x2="1095" y2="990" stroke="#e2e8f0" stroke-width="1.5"/>
+
+<!-- Assembly steps -->
+<text x="40" y="118" class="h">How it goes together</text>
+<text x="40" y="142" class="t">1. Camera (1): push the lens through the front plate (8b) and screw the board onto 4 standoffs behind it.</text>
+<text x="40" y="163" class="t">2. Lens film (2): sits in a ring (8e) over the lens. Later, turn it until the foil looks matte in the preview.</text>
+<text x="40" y="184" class="t">3. LEDs (3): one in each pocket of 8b, then a diffuser (6), then LED film (2) on top with its lines vertical.</text>
+<text x="40" y="205" class="t">4. Head shell (8c) closes the back. The nose (8a) glues to the front plate; its tip is 90 mm from the lens.</text>
+<text x="40" y="226" class="t">5. Grip (8d): trigger switch (5) and the two resistors (4) go inside. Wire as shown, then screw it under the head.</text>
+<text x="40" y="247" class="t">6. Both cables leave the grip bottom: camera cable → PC, LED cable (7) → 5 V phone charger.</text>
+<text x="40" y="300" font-size="11" font-weight="700" letter-spacing="1" fill="#64748b">EXPLODED VIEW — FRONT OF THE GUN (STRIP SIDE) ON THE LEFT</text>
+
+<!-- Camera axis and assembly paths (drawn first, behind parts) -->
+<line x1="50" y1="520" x2="1005" y2="520" class="axis"/>
+<line x1="422" y1="492" x2="697" y2="492" class="asm"/>
+<line x1="478" y1="548" x2="753" y2="548" class="asm"/>
+<line x1="319.8" y1="416.8" x2="685.8" y2="416.8" class="asm"/>
+<line x1="398.2" y1="623.2" x2="764.2" y2="623.2" class="asm"/>
+<line x1="715.5" y1="483.3" x2="865.5" y2="483.3" class="asm"/>
+<line x1="734.5" y1="502.3" x2="884.5" y2="502.3" class="asm"/>
+<line x1="734.5" y1="556.7" x2="884.5" y2="556.7" class="asm"/>
+<line x1="715.5" y1="537.7" x2="865.5" y2="537.7" class="asm"/>
+<line x1="969.2" y1="588" x2="969.2" y2="640" class="asm"/>
+<line x1="890" y1="670" x2="946" y2="670" class="asm"/>
+<line x1="898" y1="724" x2="957" y2="724" class="asm"/>
+
+<!-- 8c Head shell (open front box) -->
+<polygon points="897.08,457.28 932.92,493.12 1004.92,493.12 969.08,457.28" fill="#f1f5f9" class="edge"/>
+<polygon points="932.92,493.12 1004.92,493.12 1004.92,582.72 932.92,582.72" fill="url(#bodyDark)" class="edge"/>
+<g class="f" transform="matrix(0.56 0.56 0 1.6 915 520)">
+  <rect x="-32" y="-28" width="64" height="56" fill="url(#body)" stroke="#475569" stroke-width="1.2"/>
+  <rect x="-29.5" y="-25.5" width="59" height="51" fill="#5b6778" stroke="#334155" stroke-width="1"/>
+</g>
+
+<!-- 8d Grip (exploded downward) -->
+<g class="f" transform="matrix(1.6 0 0 1.6 926.36 626.96)">
+  <polygon points="0,0 34,0 52,70 54,88 48,97 24,98 17,92 10,58 4,30" fill="#c3ccd6" stroke="#475569" stroke-width="1.2"/>
+</g>
+<polygon points="926.36,626.96 980.76,626.96 996.44,642.64 942.04,642.64" fill="#eef2f6" class="edge"/>
+<polygon points="926.36,626.96 932.76,674.96 942.36,719.76 953.56,774.16 969.24,789.84 958.04,735.44 948.44,690.64 942.04,642.64" fill="#d5dce4" class="edge"/>
+<g class="f" transform="matrix(1.6 0 0 1.6 942.04 642.64)">
+  <polygon points="0,0 34,0 52,70 54,88 48,97 24,98 17,92 10,58 4,30" fill="url(#body)" stroke="#475569" stroke-width="1.2"/>
+  <rect x="3" y="12" width="20" height="11" rx="1" fill="#334155"/>
+  <ellipse cx="36" cy="96" rx="5" ry="1.5" fill="#334155"/>
+</g>
+
+<!-- 5 Trigger microswitch (side view) -->
+<rect x="856" y="662" width="32" height="16" rx="1.5" fill="#1f2937" stroke="#0f172a"/>
+<rect x="868" y="658" width="6" height="4" fill="#6b7280"/>
+<line x1="886" y1="662" x2="843" y2="655" stroke="#9ca3af" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="886" cy="662" r="1.6" fill="#6b7280"/>
+<rect x="859" y="678" width="3" height="7" fill="#cbd5e1"/>
+<rect x="870.5" y="678" width="3" height="7" fill="#cbd5e1"/>
+<rect x="882" y="678" width="3" height="7" fill="#cbd5e1"/>
+
+<!-- 4 Resistors 6.8 ohm (blue, grey, gold, gold) -->
+<line x1="846" y1="716" x2="898" y2="716" stroke="#64748b" stroke-width="1.2"/>
+<rect x="858" y="712" width="26" height="8" rx="3.5" fill="#e8d5a9" stroke="#a08455"/>
+<rect x="862" y="712" width="2.5" height="8" fill="#2563eb"/><rect x="867" y="712" width="2.5" height="8" fill="#6b7280"/><rect x="872" y="712" width="2.5" height="8" fill="#b8860b"/><rect x="878.5" y="712" width="2.5" height="8" fill="#b8860b"/>
+<line x1="846" y1="732" x2="898" y2="732" stroke="#64748b" stroke-width="1.2"/>
+<rect x="858" y="728" width="26" height="8" rx="3.5" fill="#e8d5a9" stroke="#a08455"/>
+<rect x="862" y="728" width="2.5" height="8" fill="#2563eb"/><rect x="867" y="728" width="2.5" height="8" fill="#6b7280"/><rect x="872" y="728" width="2.5" height="8" fill="#b8860b"/><rect x="878.5" y="728" width="2.5" height="8" fill="#b8860b"/>
+
+<!-- 1 Camera cable and 7 LED cable -->
+<path d="M996,799 C994,842 928,852 922,903" stroke="#1f2937" stroke-width="4" fill="none" stroke-linecap="round"/>
+<rect x="912" y="903" width="20" height="24" rx="2" fill="#374151"/>
+<rect x="915" y="927" width="14" height="16" fill="#d1d5db" stroke="#94a3b8"/>
+<path d="M1007,799 C1011,845 1030,855 1032,903" stroke="#94a3b8" stroke-width="5.5" fill="none" stroke-linecap="round"/>
+<path d="M1007,799 C1011,845 1030,855 1032,903" stroke="#f8fafc" stroke-width="3" fill="none" stroke-linecap="round"/>
+<rect x="1022" y="903" width="20" height="24" rx="2" fill="#e5e7eb" stroke="#94a3b8"/>
+<rect x="1025" y="927" width="14" height="16" fill="#d1d5db" stroke="#94a3b8"/>
+<text x="922" y="962" text-anchor="middle" class="t">Camera cable (1)</text>
+<text x="922" y="977" text-anchor="middle" class="s">→ PC USB port</text>
+<text x="1032" y="962" text-anchor="middle" class="t">LED cable (7)</text>
+<text x="1032" y="977" text-anchor="middle" class="s">→ 5 V charger (1 A+)</text>
+
+<!-- M2 screws x4 -->
+<g stroke="#6b7280" stroke-width="2">
+  <line x1="851.5" y1="483.3" x2="865.5" y2="483.3"/>
+  <line x1="870.5" y1="502.3" x2="884.5" y2="502.3"/>
+  <line x1="870.5" y1="556.7" x2="884.5" y2="556.7"/>
+  <line x1="851.5" y1="537.7" x2="865.5" y2="537.7"/>
+</g>
+<g fill="#4b5563">
+  <rect x="865.5" y="479.3" width="3.5" height="8" rx="1"/>
+  <rect x="884.5" y="498.3" width="3.5" height="8" rx="1"/>
+  <rect x="884.5" y="552.7" width="3.5" height="8" rx="1"/>
+  <rect x="865.5" y="533.7" width="3.5" height="8" rx="1"/>
+</g>
+<text x="872" y="586" text-anchor="middle" class="s">M2 screws ×4</text>
+
+<!-- 1 Camera board + M12 lens -->
+<g class="f" transform="matrix(0.56 0.56 0 1.6 834.6 520)">
+  <rect x="-19" y="-19" width="38" height="38" rx="1.5" fill="#14532d" stroke="#0f3d22" stroke-width="1"/>
+</g>
+<g class="f" transform="matrix(0.56 0.56 0 1.6 832 520)">
+  <rect x="-19" y="-19" width="38" height="38" rx="1.5" fill="#1f7a4a" stroke="#14532d" stroke-width="1.1"/>
+  <circle cx="-17" cy="-17" r="1.4" fill="#e5e7eb" stroke="#9ca3af"/>
+  <circle cx="17" cy="-17" r="1.4" fill="#e5e7eb" stroke="#9ca3af"/>
+  <circle cx="17" cy="17" r="1.4" fill="#e5e7eb" stroke="#9ca3af"/>
+  <circle cx="-17" cy="17" r="1.4" fill="#e5e7eb" stroke="#9ca3af"/>
+  <rect x="9" y="9" width="7" height="7" fill="#0b1220"/>
+</g>
+<polygon points="817.92,502.72 826.88,511.68 836.48,511.68 827.52,502.72" fill="#374151"/>
+<polygon points="826.88,511.68 836.48,511.68 836.48,537.28 826.88,537.28" fill="#1f2937"/>
+<g class="f" transform="matrix(0.56 0.56 0 1.6 822.4 520)">
+  <rect x="-8" y="-8" width="16" height="16" fill="#111827" stroke="#0b1220" stroke-width="1"/>
+</g>
+<polygon points="798.71,508.13 821.11,508.13 823.70,531.87 801.30,531.87" fill="#1f2937"/>
+<g class="f" transform="matrix(0.56 0.56 0 1.6 800 520)">
+  <circle r="7" fill="#374151" stroke="#0b1220" stroke-width="1"/>
+  <circle r="4.6" fill="url(#glass)"/>
+  <circle cx="-1.6" cy="-1.6" r="1.1" fill="#ffffff" opacity="0.6"/>
+</g>
+
+<!-- 8b Front plate (4 mm) -->
+<g class="f" transform="matrix(0.56 0.56 0 1.6 731.4 520)">
+  <rect x="-70" y="-40" width="140" height="80" rx="4" fill="#c4ccd6" stroke="#475569" stroke-width="1.1"/>
+</g>
+<g class="f" transform="matrix(0.56 0.56 0 1.6 725 520)">
+  <rect x="-70" y="-40" width="140" height="80" rx="4" fill="url(#body)" stroke="#475569" stroke-width="1.3"/>
+  <rect x="-66" y="-16" width="32" height="32" rx="2" fill="#e2e8f0" stroke="#94a3b8"/>
+  <rect x="34" y="-16" width="32" height="32" rx="2" fill="#e2e8f0" stroke="#94a3b8"/>
+  <circle cx="-50" cy="0" r="2" fill="#334155"/>
+  <circle cx="50" cy="0" r="2" fill="#334155"/>
+  <circle r="8" fill="#1e293b"/>
+  <circle cx="-17" cy="-17" r="1.3" fill="#334155"/><circle cx="17" cy="-17" r="1.3" fill="#334155"/>
+  <circle cx="17" cy="17" r="1.3" fill="#334155"/><circle cx="-17" cy="17" r="1.3" fill="#334155"/>
+  <circle cx="-66" cy="-36" r="1.3" fill="#334155"/><circle cx="66" cy="-36" r="1.3" fill="#334155"/>
+  <circle cx="66" cy="36" r="1.3" fill="#334155"/><circle cx="-66" cy="36" r="1.3" fill="#334155"/>
+</g>
+
+<!-- 2 + 8e Lens film in rotating ring (film lines horizontal) -->
+<g class="f" transform="matrix(0.56 0.56 0 1.6 660 520)">
+  <path d="M-11,0 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0 Z M-7.5,0 a7.5,7.5 0 1,0 15,0 a7.5,7.5 0 1,0 -15,0 Z" fill="url(#body)" fill-rule="evenodd" stroke="#475569" stroke-width="1.2"/>
+  <circle r="7.5" fill="#64748b" fill-opacity="0.3" stroke="#334155" stroke-width="0.8"/>
+  <g stroke="#334155" stroke-width="0.9">
+    <line x1="-4.5" y1="-6" x2="4.5" y2="-6"/><line x1="-6.3" y1="-4" x2="6.3" y2="-4"/>
+    <line x1="-7.2" y1="-2" x2="7.2" y2="-2"/><line x1="-7.5" y1="0" x2="7.5" y2="0"/>
+    <line x1="-7.2" y1="2" x2="7.2" y2="2"/><line x1="-6.3" y1="4" x2="6.3" y2="4"/>
+    <line x1="-4.5" y1="6" x2="4.5" y2="6"/>
+  </g>
+  <rect x="-2" y="-14.5" width="4" height="3.5" fill="url(#body)" stroke="#475569" stroke-width="1"/>
+</g>
+<path d="M671,503 Q684,520 671,537" fill="none" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+<!-- 3 LEDs on 20 mm aluminium stars -->
+<g class="f" transform="matrix(0.56 0.56 0 1.6 602.6 520)">
+  <circle cx="-50" r="10" fill="#9aa5b1"/>
+  <circle cx="50" r="10" fill="#9aa5b1"/>
+</g>
+<line x1="578" y1="488.5" x2="596" y2="488.5" stroke="#dc2626" stroke-width="1.6"/>
+<line x1="578" y1="495.5" x2="596" y2="495.5" stroke="#111827" stroke-width="1.6"/>
+<line x1="634" y1="544.5" x2="647" y2="544.5" stroke="#dc2626" stroke-width="1.6"/>
+<line x1="634" y1="551.5" x2="647" y2="551.5" stroke="#111827" stroke-width="1.6"/>
+<g class="f" transform="matrix(0.56 0.56 0 1.6 600 520)">
+  <circle cx="-50" r="10" fill="#d5dbe2" stroke="#64748b" stroke-width="1"/>
+  <circle cx="50" r="10" fill="#d5dbe2" stroke="#64748b" stroke-width="1"/>
+  <g fill="#ffffff">
+    <circle cx="-40" cy="0" r="1.6"/><circle cx="-45" cy="8.66" r="1.6"/><circle cx="-55" cy="8.66" r="1.6"/>
+    <circle cx="-60" cy="0" r="1.6"/><circle cx="-55" cy="-8.66" r="1.6"/><circle cx="-45" cy="-8.66" r="1.6"/>
+    <circle cx="60" cy="0" r="1.6"/><circle cx="55" cy="8.66" r="1.6"/><circle cx="45" cy="8.66" r="1.6"/>
+    <circle cx="40" cy="0" r="1.6"/><circle cx="45" cy="-8.66" r="1.6"/><circle cx="55" cy="-8.66" r="1.6"/>
+  </g>
+  <g fill="#d4a017">
+    <rect x="-58.5" y="-2" width="3" height="4"/><rect x="-44.5" y="-2" width="3" height="4"/>
+    <rect x="41.5" y="-2" width="3" height="4"/><rect x="55.5" y="-2" width="3" height="4"/>
+  </g>
+  <rect x="-53.5" y="-3.5" width="7" height="7" fill="#f8fafc" stroke="#94a3b8"/>
+  <rect x="46.5" y="-3.5" width="7" height="7" fill="#f8fafc" stroke="#94a3b8"/>
+  <circle cx="-50" r="2.8" fill="url(#ledGlow)" stroke="#e0b400" stroke-width="0.6"/>
+  <circle cx="50" r="2.8" fill="url(#ledGlow)" stroke="#e0b400" stroke-width="0.6"/>
+</g>
+
+<!-- 6 Diffusers (3 mm opal acrylic) -->
+<g class="f" transform="matrix(0.56 0.56 0 1.6 529.8 520)">
+  <rect x="-65" y="-15" width="30" height="30" fill="#dfe5ec" stroke="#94a3b8"/>
+  <rect x="35" y="-15" width="30" height="30" fill="#dfe5ec" stroke="#94a3b8"/>
+</g>
+<g class="f" transform="matrix(0.56 0.56 0 1.6 525 520)">
+  <rect x="-65" y="-15" width="30" height="30" fill="url(#milk)" stroke="#94a3b8"/>
+  <rect x="35" y="-15" width="30" height="30" fill="url(#milk)" stroke="#94a3b8"/>
+</g>
+
+<!-- 2 LED polariser films (lines vertical) -->
+<g class="f" transform="matrix(0.56 0.56 0 1.6 450 520)">
+  <rect x="-65" y="-15" width="30" height="30" fill="#64748b" fill-opacity="0.28" stroke="#334155" stroke-width="1"/>
+  <rect x="35" y="-15" width="30" height="30" fill="#64748b" fill-opacity="0.28" stroke="#334155" stroke-width="1"/>
+  <g stroke="#334155" stroke-width="0.8" opacity="0.7">
+    <line x1="-62" y1="-15" x2="-62" y2="15"/><line x1="-59" y1="-15" x2="-59" y2="15"/><line x1="-56" y1="-15" x2="-56" y2="15"/>
+    <line x1="-53" y1="-15" x2="-53" y2="15"/><line x1="-50" y1="-15" x2="-50" y2="15"/><line x1="-47" y1="-15" x2="-47" y2="15"/>
+    <line x1="-44" y1="-15" x2="-44" y2="15"/><line x1="-41" y1="-15" x2="-41" y2="15"/><line x1="-38" y1="-15" x2="-38" y2="15"/>
+    <line x1="38" y1="-15" x2="38" y2="15"/><line x1="41" y1="-15" x2="41" y2="15"/><line x1="44" y1="-15" x2="44" y2="15"/>
+    <line x1="47" y1="-15" x2="47" y2="15"/><line x1="50" y1="-15" x2="50" y2="15"/><line x1="53" y1="-15" x2="53" y2="15"/>
+    <line x1="56" y1="-15" x2="56" y2="15"/><line x1="59" y1="-15" x2="59" y2="15"/><line x1="62" y1="-15" x2="62" y2="15"/>
+  </g>
+</g>
+
+<!-- 8a Nose frame (90 mm) -->
+<line x1="174.68" y1="412.48" x2="319.8" y2="416.8" stroke="#475569" stroke-width="5" stroke-linecap="round"/>
+<line x1="174.68" y1="412.48" x2="319.8" y2="416.8" stroke="#e2e8f0" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="174.68" y1="546.88" x2="319.8" y2="544.8" stroke="#475569" stroke-width="5" stroke-linecap="round"/>
+<line x1="174.68" y1="546.88" x2="319.8" y2="544.8" stroke="#e2e8f0" stroke-width="2.6" stroke-linecap="round"/>
+<g class="f" transform="matrix(0.56 0.56 0 1.6 359 520)">
+  <path d="M-70,-40 H70 V40 H-70 Z M-64,-34 V34 H64 V-34 Z" fill="url(#body)" fill-rule="evenodd" stroke="#475569" stroke-width="1.2"/>
+</g>
+<g class="f" transform="matrix(0.56 0.56 0 1.6 215 520)">
+  <path d="M-72,-42 H72 V42 H-72 Z M-66,-38 V38 H66 V-38 Z" fill="url(#body)" fill-rule="evenodd" stroke="#1f2937" stroke-width="2"/>
+</g>
+<line x1="255.32" y1="493.12" x2="398.2" y2="495.2" stroke="#475569" stroke-width="5" stroke-linecap="round"/>
+<line x1="255.32" y1="493.12" x2="398.2" y2="495.2" stroke="#e2e8f0" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="255.32" y1="627.52" x2="398.2" y2="623.2" stroke="#475569" stroke-width="5" stroke-linecap="round"/>
+<line x1="255.32" y1="627.52" x2="398.2" y2="623.2" stroke="#e2e8f0" stroke-width="2.6" stroke-linecap="round"/>
+
+<!-- Medicine strip at the nose tip (blister side towards us; printed side faces the camera) -->
+<g class="f" transform="matrix(0.56 0.56 0 1.6 100 520)">
+  <rect x="-64" y="-36" width="128" height="72" fill="#dbeafe" fill-opacity="0.35" stroke="#2563eb" stroke-width="1" stroke-dasharray="5 4"/>
+  <rect x="-58" y="-27" width="116" height="54" rx="3" fill="url(#foil)" stroke="#8b95a3" stroke-width="1"/>
+  <g fill="#f8fafc" stroke="#9aa4b1" stroke-width="1">
+    <circle cx="-42" cy="-11" r="7.5"/><circle cx="-21" cy="-11" r="7.5"/><circle cx="0" cy="-11" r="7.5"/><circle cx="21" cy="-11" r="7.5"/><circle cx="42" cy="-11" r="7.5"/>
+    <circle cx="-42" cy="11" r="7.5"/><circle cx="-21" cy="11" r="7.5"/><circle cx="0" cy="11" r="7.5"/><circle cx="21" cy="11" r="7.5"/><circle cx="42" cy="11" r="7.5"/>
+  </g>
+  <g fill="#ffffff" opacity="0.85">
+    <circle cx="-44" cy="-13" r="2.5"/><circle cx="-23" cy="-13" r="2.5"/><circle cx="-2" cy="-13" r="2.5"/><circle cx="19" cy="-13" r="2.5"/><circle cx="40" cy="-13" r="2.5"/>
+    <circle cx="-44" cy="9" r="2.5"/><circle cx="-23" cy="9" r="2.5"/><circle cx="-2" cy="9" r="2.5"/><circle cx="19" cy="9" r="2.5"/><circle cx="40" cy="9" r="2.5"/>
+  </g>
+</g>
+<text x="40" y="648" class="t" font-weight="700">Strip at the nose tip</text>
+<text x="40" y="664" class="s">printed side faces the camera</text>
+<text x="40" y="679" class="s">camera view ≈ 128 × 72 mm</text>
+
+<!-- Nose length dimension -->
+<line x1="215" y1="596" x2="215" y2="708" stroke="#64748b" stroke-width="0.8"/>
+<line x1="359" y1="632" x2="359" y2="708" stroke="#64748b" stroke-width="0.8"/>
+<line x1="215" y1="700" x2="359" y2="700" stroke="#334155" stroke-width="1" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<text x="287" y="722" text-anchor="middle" class="s">nose: 90 mm, lens → strip</text>
+
+<!-- Part balloons -->
+<line x1="247" y1="383" x2="247.2" y2="413" class="lead"/><circle cx="247.2" cy="414" r="1.8" fill="#0f172a"/>
+<circle cx="247" cy="372" r="11" class="bc"/><text x="247" y="376" class="bn">8a</text>
+<text x="263" y="376" class="t">Nose frame</text>
+
+<line x1="429" y1="391" x2="422" y2="468" class="lead"/><circle cx="422" cy="469" r="1.8" fill="#0f172a"/>
+<circle cx="430" cy="380" r="11" class="bc"/><text x="430" y="384" class="bn">2</text>
+<text x="446" y="384" class="t">LED film ×2 (lines vertical)</text>
+
+<line x1="701" y1="383" x2="712" y2="442" class="lead"/><circle cx="712" cy="443" r="1.8" fill="#0f172a"/>
+<circle cx="700" cy="372" r="11" class="bc"/><text x="700" y="376" class="bn">8b</text>
+<text x="716" y="376" class="t">Front plate</text>
+
+<line x1="841" y1="410" x2="824" y2="487" class="lead"/><circle cx="824" cy="488" r="1.8" fill="#0f172a"/>
+<circle cx="845" cy="400" r="11" class="bc"/><text x="845" y="404" class="bn">1</text>
+<text x="861" y="404" class="t">Camera board + lens</text>
+
+<line x1="1001" y1="447" x2="960" y2="474" class="lead"/><circle cx="959" cy="475" r="1.8" fill="#0f172a"/>
+<circle cx="1010" cy="440" r="11" class="bc"/><text x="1010" y="444" class="bn">8c</text>
+<text x="1026" y="444" class="t">Head shell</text>
+
+<line x1="549" y1="641" x2="553" y2="573" class="lead"/><circle cx="553" cy="572" r="1.8" fill="#0f172a"/>
+<circle cx="548" cy="652" r="11" class="bc"/><text x="548" y="656" class="bn">6</text>
+<text x="548" y="680" text-anchor="middle" class="t">Diffuser ×2</text>
+
+<line x1="624" y1="641" x2="628" y2="566" class="lead"/><circle cx="628" cy="565" r="1.8" fill="#0f172a"/>
+<circle cx="624" cy="652" r="11" class="bc"/><text x="624" y="656" class="bn">3</text>
+<text x="624" y="680" text-anchor="middle" class="t">LED ×2</text>
+
+<line x1="711" y1="643" x2="662" y2="540" class="lead"/><circle cx="662" cy="539" r="1.8" fill="#0f172a"/>
+<circle cx="718" cy="652" r="11" class="bc"/><text x="718" y="656" class="bn">2</text>
+<text x="718" y="680" text-anchor="middle" class="t">Lens film in ring (8e)</text>
+<text x="718" y="695" text-anchor="middle" class="s">lines horizontal = crossed 90°</text>
+
+<line x1="840" y1="645" x2="848" y2="655" class="lead"/>
+<circle cx="836" cy="634" r="11" class="bc"/><text x="836" y="638" class="bn">5</text>
+<text x="821" y="638" text-anchor="end" class="t">Trigger switch</text>
+
+<line x1="837" y1="723" x2="847" y2="718" class="lead"/>
+<circle cx="826" cy="724" r="11" class="bc"/><text x="826" y="728" class="bn">4</text>
+<text x="811" y="728" text-anchor="end" class="t">6.8 Ω resistors ×2</text>
+
+<line x1="1052" y1="708" x2="1021" y2="730" class="lead"/><circle cx="1020" cy="730.5" r="1.8" fill="#0f172a"/>
+<circle cx="1060" cy="700" r="11" class="bc"/><text x="1060" y="704" class="bn">8d</text>
+<text x="1060" y="682" text-anchor="middle" class="t">Grip</text>
+
+<!-- (A) What the camera sees -->
+<text x="1110" y="118" class="h">What the camera sees at the nose tip</text>
+<rect x="1176" y="135" width="332.8" height="187.2" fill="#f8fafc" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="6 4"/>
+<rect x="1191.6" y="158.4" width="301.6" height="140.4" rx="6" fill="url(#foil)" stroke="#8b95a3"/>
+<g fill="none" stroke="#aab3be" stroke-width="1.3">
+  <circle cx="1228" cy="197.4" r="19.5"/><circle cx="1282.6" cy="197.4" r="19.5"/><circle cx="1337.2" cy="197.4" r="19.5"/>
+  <circle cx="1228" cy="259.8" r="19.5"/><circle cx="1282.6" cy="259.8" r="19.5"/><circle cx="1337.2" cy="259.8" r="19.5"/>
+</g>
+<text x="1282.6" y="233" text-anchor="middle" font-size="12" font-weight="700" fill="#1d4ed8">MetXL 12.5</text>
+<rect x="1378" y="188" width="100" height="76" fill="#fef3c7" fill-opacity="0.45" stroke="#d97706" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="1384" y="205" class="mono">B.No. GT05866</text>
+<text x="1384" y="223" class="mono">MFD. 03/2026</text>
+<text x="1384" y="241" class="mono">EXP. 02/2029</text>
+<text x="1384" y="259" class="mono">MRP ₹109.69</text>
+<text x="1384" y="282" font-size="11" fill="#b45309">batch / expiry / MRP</text>
+<text x="1342" y="315" text-anchor="middle" class="s">≈15 px per mm → 2 mm print ≈ 30 px tall</text>
+<line x1="1176" y1="334" x2="1508.8" y2="334" stroke="#334155" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<text x="1342" y="349" text-anchor="middle" class="s">128 mm</text>
+<line x1="1162" y1="135" x2="1162" y2="322.2" stroke="#334155" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<text x="1154" y="232" text-anchor="middle" class="s" transform="rotate(-90 1154 232)">72 mm</text>
+
+<!-- (B) Top view, to scale -->
+<text x="1110" y="378" class="h">Top view to scale: light angle and focus</text>
+<rect x="1232" y="396" width="220" height="28" fill="#dcfce7"/>
+<text x="1458" y="414" font-size="11" fill="#15803d">sharp ±1 cm</text>
+<rect x="1260.8" y="408" width="162.4" height="4" fill="#9ca3af"/>
+<line x1="1244" y1="536" x2="1241.2" y2="410" stroke="#94a3b8" stroke-width="3"/>
+<line x1="1440" y1="536" x2="1442.8" y2="410" stroke="#94a3b8" stroke-width="3"/>
+<line x1="1342" y1="531.5" x2="1252.4" y2="410" stroke="#2563eb" stroke-dasharray="4 3"/>
+<line x1="1342" y1="531.5" x2="1431.6" y2="410" stroke="#2563eb" stroke-dasharray="4 3"/>
+<line x1="1272" y1="523" x2="1339" y2="413" stroke="#d97706" stroke-width="1.6" marker-end="url(#arrA)"/>
+<line x1="1412" y1="523" x2="1345" y2="413" stroke="#d97706" stroke-width="1.6" marker-end="url(#arrA)"/>
+<text x="1282" y="468" text-anchor="end" font-size="11" fill="#b45309">≈30°</text>
+<rect x="1297.2" y="541.6" width="89.6" height="63" fill="none" stroke="#94a3b8" stroke-dasharray="3 2"/>
+<rect x="1244" y="536" width="196" height="5.6" fill="url(#body)" stroke="#475569"/>
+<rect x="1258" y="523.5" width="28" height="2" fill="#64748b"/>
+<rect x="1258" y="525.5" width="28" height="4" fill="#ffffff" stroke="#94a3b8" stroke-width="0.6"/>
+<rect x="1262" y="529.5" width="20" height="6.5" fill="#fde68a" stroke="#b45309" stroke-width="0.6"/>
+<rect x="1398" y="523.5" width="28" height="2" fill="#64748b"/>
+<rect x="1398" y="525.5" width="28" height="4" fill="#ffffff" stroke="#94a3b8" stroke-width="0.6"/>
+<rect x="1402" y="529.5" width="20" height="6.5" fill="#fde68a" stroke="#b45309" stroke-width="0.6"/>
+<rect x="1332.2" y="536" width="19.6" height="28" fill="#1f2937"/>
+<rect x="1326.6" y="531.5" width="30.8" height="4.5" fill="url(#body)" stroke="#475569" stroke-width="0.6"/>
+<rect x="1330.8" y="564" width="22.4" height="8.4" fill="#0b1220"/>
+<rect x="1315.4" y="572.4" width="53.2" height="2.6" fill="#1f7a4a"/>
+<line x1="1480" y1="410" x2="1480" y2="536" stroke="#334155" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<text x="1488" y="477" class="s">90 mm</text>
+<line x1="1342" y1="580" x2="1342" y2="622" stroke="#64748b" stroke-width="0.8"/>
+<line x1="1412" y1="540" x2="1412" y2="622" stroke="#64748b" stroke-width="0.8"/>
+<line x1="1342" y1="616" x2="1412" y2="616" stroke="#334155" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<text x="1377" y="631" text-anchor="middle" class="s">50 mm</text>
+<text x="1110" y="652" class="s">LEDs 50 mm either side of the lens hit the strip at ≈30°, so foil glare</text>
+<text x="1110" y="667" class="s">bounces away from the lens; the crossed polarisers remove the rest.</text>
+
+<!-- (C) Wiring: LED cable only -->
+<text x="1110" y="690" class="h">Wiring: LED cable only</text>
+<text x="1290" y="690" class="s">(camera has its own USB cable)</text>
+<text x="1138" y="729" text-anchor="end" font-size="11" fill="#dc2626">+5 V</text>
+<line x1="1142" y1="725" x2="1193" y2="725" stroke="#dc2626" stroke-width="2"/>
+<circle cx="1196" cy="725" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.4"/>
+<circle cx="1244" cy="725" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.4"/>
+<line x1="1198" y1="723.5" x2="1238" y2="709" stroke="#0f172a" stroke-width="2"/>
+<text x="1220" y="746" text-anchor="middle" class="s">trigger (5)</text>
+<text x="1220" y="759" text-anchor="middle" font-size="10" fill="#64748b">COM → NO</text>
+<line x1="1247" y1="725" x2="1306" y2="725" stroke="#dc2626" stroke-width="2"/>
+<circle cx="1290" cy="725" r="3" fill="#dc2626"/>
+<line x1="1290" y1="725" x2="1290" y2="775" stroke="#dc2626" stroke-width="2"/>
+<line x1="1290" y1="775" x2="1306" y2="775" stroke="#dc2626" stroke-width="2"/>
+<rect x="1306" y="718" width="44" height="14" fill="#ffffff" stroke="#0f172a" stroke-width="1.4"/>
+<rect x="1306" y="768" width="44" height="14" fill="#ffffff" stroke="#0f172a" stroke-width="1.4"/>
+<text x="1328" y="712" text-anchor="middle" class="s">6.8 Ω (4)</text>
+<line x1="1350" y1="725" x2="1372" y2="725" stroke="#0f172a" stroke-width="1.6"/>
+<line x1="1350" y1="775" x2="1372" y2="775" stroke="#0f172a" stroke-width="1.6"/>
+<polygon points="1372,715 1372,735 1390,725" fill="#fde68a" stroke="#0f172a" stroke-width="1.3"/>
+<polygon points="1372,765 1372,785 1390,775" fill="#fde68a" stroke="#0f172a" stroke-width="1.3"/>
+<line x1="1390" y1="715" x2="1390" y2="735" stroke="#0f172a" stroke-width="2"/>
+<line x1="1390" y1="765" x2="1390" y2="785" stroke="#0f172a" stroke-width="2"/>
+<line x1="1380" y1="711" x2="1388" y2="702" stroke="#d97706" stroke-width="1.2" marker-end="url(#arrA)"/>
+<line x1="1387" y1="713" x2="1395" y2="704" stroke="#d97706" stroke-width="1.2" marker-end="url(#arrA)"/>
+<text x="1381" y="752" text-anchor="middle" class="s">LED (3)</text>
+<line x1="1390" y1="725" x2="1470" y2="725" stroke="#0f172a" stroke-width="1.6"/>
+<line x1="1390" y1="775" x2="1470" y2="775" stroke="#0f172a" stroke-width="1.6"/>
+<line x1="1470" y1="725" x2="1470" y2="830" stroke="#0f172a" stroke-width="1.6"/>
+<circle cx="1470" cy="775" r="3" fill="#0f172a"/>
+<line x1="1142" y1="830" x2="1470" y2="830" stroke="#0f172a" stroke-width="2"/>
+<text x="1138" y="834" text-anchor="end" class="s">GND</text>
+<text x="1112" y="776" class="s">LED cable (7)</text>
+<text x="1112" y="791" class="s">→ 5 V charger</text>
+<text x="1110" y="852" class="s">≈250 mA per LED, ≈0.5 A total. The camera cable plugs straight into the PC.</text>
+
+<!-- (D) Notes -->
+<text x="1110" y="884" class="h">Notes</text>
+<text x="1110" y="904" class="s">• Parts are pulled apart along the camera axis; that spacing is not to scale.</text>
+<text x="1110" y="921" class="s">• Part sizes are true. The nose tip sits 90 mm from the lens.</text>
+<text x="1110" y="938" class="s">• LED films: lines vertical. Lens film: lines horizontal (crossed 90°).</text>
+<text x="1110" y="955" class="s">• Turn the lens ring while watching the preview until the foil looks matte.</text>
+<text x="1110" y="972" class="s">• Build the first one in foam board; 3D-print in PETG once the tests pass.</text>
+
+<!-- Parts list -->
+<text x="40" y="772" class="h">Parts</text>
+<g font-size="12" font-weight="700" fill="#334155">
+  <text x="44" y="794">No.</text><text x="92" y="794">Part</text><text x="372" y="794">Qty</text><text x="428" y="794">What to buy</text>
+</g>
+<line x1="40" y1="800" x2="880" y2="800" stroke="#cbd5e1"/>
+<g class="t">
+  <text x="44" y="818">1</text><text x="92" y="818">Camera board + 4 mm lens + 1 m USB cable</text><text x="372" y="818">1</text><text x="428" y="818">Arducam 1080P Low Light Low Distortion (Sony IMX323)</text>
+  <text x="44" y="836">2</text><text x="92" y="836">Linear polariser film</text><text x="372" y="836">3 pcs</text><text x="428" y="836">A4 linear sheet, clear (not matte): 2 squares + 1 disc</text>
+  <text x="44" y="854">3</text><text x="92" y="854">LED on 20 mm aluminium star</text><text x="372" y="854">2</text><text x="428" y="854">1 W white, 6000–6500 K</text>
+  <text x="44" y="872">4</text><text x="92" y="872">Resistor</text><text x="372" y="872">2</text><text x="428" y="872">6.8 Ω, 2 W</text>
+  <text x="44" y="890">5</text><text x="92" y="890">Trigger microswitch</text><text x="372" y="890">1</text><text x="428" y="890">Omron SS-5GL hinge lever (5 A) or equivalent</text>
+  <text x="44" y="908">6</text><text x="92" y="908">Diffuser</text><text x="372" y="908">2</text><text x="428" y="908">3 mm opal acrylic, 30 × 30 mm</text>
+  <text x="44" y="926">7</text><text x="92" y="926">LED power cable</text><text x="372" y="926">1</text><text x="428" y="926">Any USB-A cable, cut: red = +5 V, black = GND</text>
+  <text x="44" y="944">8a–e</text><text x="92" y="944">Body: nose, plate, shell, grip, lens ring</text><text x="372" y="944">1 set</text><text x="428" y="944">Foam board first; 3D-printed PETG later</text>
+  <text x="44" y="962">–</text><text x="92" y="962">M2 screws + 5 mm standoffs</text><text x="372" y="962">4</text><text x="428" y="962">Generic</text>
+</g>
+</svg>

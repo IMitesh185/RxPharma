@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dashboard — visual mockup</title>
+<style>
+  :root{
+    --bg:#f4f1ea; --bg-rail:#efece3; --surface:#fff; --surface-2:#faf8f3; --surface-3:#f3f0e8;
+    --line:#e6e1d5; --line-2:#dcd6c7; --line-strong:#cfc8b6;
+    --ink:#211f1a; --ink-2:#6a655b; --ink-3:#9a9488; --ink-inv:#fbfaf6;
+    --brand:#2f6b58; --brand-2:#26584a; --brand-weak:#e6f0eb;
+    --amber:#9a6a12; --amber-weak:#f6ecd6; --red:#b03a2c; --red-weak:#f6e2dd;
+    --green:#2c7a52; --green-weak:#e0f0e6;
+    --sh-1:0 1px 2px rgba(30,26,18,.05),0 1px 3px rgba(30,26,18,.05);
+    --sh-2:0 2px 6px rgba(30,26,18,.07),0 6px 18px rgba(30,26,18,.07);
+    --r-sm:7px; --r:10px; --r-lg:14px; --rail-w:244px;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-font-smoothing:antialiased}
+  .app{display:grid;grid-template-columns:var(--rail-w) 1fr;min-height:100vh}
+  svg{display:block}
+
+  /* ---- rail ---- */
+  .rail{background:var(--bg-rail);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px}
+  .brand{display:flex;align-items:center;gap:10px;padding:6px 8px 16px}
+  .logo{width:34px;height:34px;border-radius:9px;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px}
+  .brandtext b{display:block;font-size:14px;letter-spacing:.2px}
+  .brandtext span{font-size:11px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.09em}
+  .navgroup{margin-top:12px}
+  .navgroup h6{margin:10px 10px 4px;font-size:10px;letter-spacing:.11em;text-transform:uppercase;color:var(--ink-3);font-weight:700}
+  .nav{display:flex;flex-direction:column;gap:2px}
+  .navitem{display:flex;align-items:center;gap:10px;border:0;background:transparent;color:var(--ink-2);
+    padding:8px 10px;border-radius:9px;font-size:13.5px;cursor:pointer;text-align:left;width:100%}
+  .navitem:hover{background:var(--surface-3);color:var(--ink)}
+  .navitem.on{background:var(--brand-weak);color:var(--brand-2);font-weight:640}
+  .navitem svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.6}
+  .foot{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px 8px;border-top:1px solid var(--line)}
+  .ava{width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}
+  .who b{display:block;font-size:13px}
+  .who span{font-size:11px;color:var(--ink-3)}
+
+  /* ---- main ---- */
+  .main{display:flex;flex-direction:column;min-width:0}
+  .topbar{display:flex;align-items:center;gap:14px;padding:12px 22px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+  .search{flex:1;min-width:120px;max-width:360px;white-space:nowrap;display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line-2);
+    border-radius:10px;padding:8px 12px;color:var(--ink-3);font-size:13px;overflow:hidden}
+  .search svg{flex:none}
+  .search kbd{margin-left:auto;font-family:var(--mono);font-size:11px;background:var(--surface-3);border:1px solid var(--line-2);border-radius:5px;padding:1px 5px;color:var(--ink-2)}
+  .spacer{flex:1}
+  .shop{font-weight:680;font-size:14px;color:var(--ink);white-space:nowrap}
+  .attn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--amber);color:var(--amber);
+    background:var(--amber-weak);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:620;cursor:pointer}
+  .attn .dot{min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--red);color:#fff;font-size:11px;
+    display:grid;place-items:center;font-weight:700}
+
+  .content{padding:22px;max-width:1180px}
+  .sec{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);font-weight:700;margin:0 2px 10px}
+
+  /* ---- money tiles ---- */
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .tiles.q{grid-template-columns:repeat(4,1fr);margin-top:14px}
+  .tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px 16px 14px;
+    box-shadow:var(--sh-1);position:relative;cursor:pointer;transition:box-shadow .15s,transform .15s}
+  .tile:hover{box-shadow:var(--sh-2);transform:translateY(-1px)}
+  .tile .lab{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);font-weight:700}
+  .tile .big{font-size:27px;font-weight:680;margin:8px 0 2px;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+  .tile .sub{font-size:12.5px;color:var(--ink-2)}
+  .tile .sub .go{color:var(--brand);font-weight:640}
+  .tile .amb{color:var(--amber);font-weight:600}
+  .tile .ic{position:absolute;top:14px;right:14px;width:20px;height:20px;stroke:var(--ink-3);fill:none;stroke-width:1.6}
+  .tile.acc-amber{background:linear-gradient(0deg,var(--surface),var(--surface));border-color:var(--line)}
+  .tile.acc-amber .big{color:var(--ink)}
+  .tile.ghost{border-style:dashed;border-color:var(--line-strong);background:transparent;box-shadow:none;cursor:default}
+  .tile.ghost .lab{color:var(--ink-3)}
+  .tile.ghost .big{color:var(--ink-3);font-size:15px;font-weight:600;margin-top:12px}
+  .tile.qtile{border-color:var(--amber);background:var(--amber-weak)}
+  .tile.qtile .ic{stroke:var(--amber)}
+  .qnote{font-size:11.5px;color:var(--ink-3);margin:8px 2px 0}
+
+  /* ---- two lists ---- */
+  .lists{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-1);overflow:hidden}
+  .phead{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+  .phead h3{margin:0;font-size:15px}
+  .phead .muted{font-size:12px;color:var(--ink-3)}
+  .phead .right{margin-left:auto;display:flex;align-items:center;gap:6px}
+  .newbtn{display:inline-flex;align-items:center;gap:6px;background:var(--brand);color:#fff;border:0;border-radius:8px;
+    padding:6px 11px;font-size:12.5px;font-weight:600;cursor:pointer}
+  .newbtn svg{width:14px;height:14px;stroke:#fff;stroke-width:2;fill:none}
+  .link{display:inline-flex;align-items:center;gap:4px;color:var(--brand);font-size:12.5px;font-weight:620;cursor:pointer}
+  .row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+  .row:last-child{border-bottom:0}
+  .row:hover{background:var(--surface-2)}
+  .rava{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;flex:none}
+  .rsq{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;flex:none;background:var(--brand-weak);color:var(--brand)}
+  .rsq svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6}
+  .rtext{flex:1;min-width:0}
+  .rtext .nm{font-size:13.5px;font-weight:600}
+  .rtext .nm .tag{margin-left:7px;font-size:10px;font-weight:700;color:var(--amber);background:var(--amber-weak);border-radius:4px;padding:1px 6px;letter-spacing:.03em;text-transform:uppercase}
+  .rtext .sub{font-size:12px;color:var(--ink-2);margin-top:1px}
+  .rtext .sub.done{color:var(--green)}
+  .chev{width:16px;height:16px;stroke:var(--ink-3);fill:none;stroke-width:1.8;flex:none}
+  .foot-note{margin:20px 2px 0;font-size:11.5px;color:var(--ink-3)}
+  .divider{margin:26px 2px 12px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);font-weight:700;
+    display:flex;align-items:center;gap:10px}
+  .divider::before,.divider::after{content:"";height:1px;background:var(--line-2);flex:1}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ================= RAIL ================= -->
+  <aside class="rail">
+    <div class="brand">
+      <div class="logo">Rx</div>
+      <div class="brandtext"><b>RxPharma</b><span>Pharmacy OS</span></div>
+    </div>
+
+    <div class="nav">
+      <button class="navitem on">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        Dashboard
+      </button>
+      <button class="navitem">
+        <svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6"/></svg>
+        Billing
+      </button>
+    </div>
+
+    <div class="navgroup">
+      <h6>Buy &amp; Stock</h6>
+      <div class="nav">
+        <button class="navitem"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/></svg>Orders</button>
+        <button class="navitem"><svg viewBox="0 0 24 24"><path d="M3 7h13l5 5v5h-2M3 7v10h2"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="17.5" cy="17.5" r="2"/></svg>Receiving</button>
+        <button class="navitem"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="1"/><path d="M3 8l3-4h12l3 4M12 8v12"/></svg>Stock</button>
+        <button class="navitem"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Expiry</button>
+      </div>
+    </div>
+
+    <div class="navgroup">
+      <h6>People &amp; Money</h6>
+      <div class="nav">
+        <button class="navitem"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/></svg>Customers</button>
+        <button class="navitem"><svg viewBox="0 0 24 24"><path d="M3 7h11v8H3zM14 10h4l3 3v2h-7"/><circle cx="7" cy="17" r="1.8"/><circle cx="17" cy="17" r="1.8"/></svg>Deliveries</button>
+        <button class="navitem"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M16 14h2"/></svg>Payments</button>
+        <button class="navitem"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M18.4 5.6l-2 2M7.6 16.4l-2 2"/></svg>Settings</button>
+      </div>
+    </div>
+
+    <div class="foot">
+      <div class="ava">P</div>
+      <div class="who"><b>Priya</b><span>Pharmacist</span></div>
+    </div>
+  </aside>
+
+  <!-- ================= MAIN ================= -->
+  <div class="main">
+    <div class="topbar">
+      <div class="search">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+        Find a medicine, person, bill, batch…
+        <kbd>⌘K</kbd>
+      </div>
+      <div class="spacer"></div>
+      <div class="shop">Sunrise Medical &amp; General Stores</div>
+      <button class="attn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 16H3L12 3z"/><path d="M12 10v4M12 17v.5"/></svg>
+        Attention
+        <span class="dot">3</span>
+      </button>
+    </div>
+
+    <div class="content">
+      <div class="sec">Today at a glance</div>
+
+      <!-- money tiles: normal 3-up -->
+      <div class="tiles">
+        <div class="tile">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h5"/></svg>
+          <div class="lab">Today's sales</div>
+          <div class="big">₹18,240</div>
+          <div class="sub">12 bills · <span class="go">open today's bills ›</span></div>
+        </div>
+
+        <div class="tile acc-amber">
+          <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/></svg>
+          <div class="lab">Pay to distributors</div>
+          <div class="big">₹42,000</div>
+          <div class="sub"><span class="amb">next: Ajanta · in 2 days</span> · <span class="go">open payments ›</span></div>
+        </div>
+
+        <div class="tile">
+          <svg class="ic" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="1"/><path d="M4 8l2-4h12l2 4M12 8v12"/></svg>
+          <div class="lab">Running out — order soon</div>
+          <div class="big">8 medicines</div>
+          <div class="sub"><span class="go">start an order ›</span></div>
+        </div>
+      </div>
+
+      <!-- two lists -->
+      <div class="lists">
+        <div class="panel">
+          <div class="phead">
+            <h3>Deliveries today</h3>
+            <span class="muted">to hand over today</span>
+            <div class="right">
+              <button class="newbtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> New</button>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="rava" style="background:#7a8a5a">AG</div>
+            <div class="rtext"><div class="nm">Anjali Gupta <span class="tag">2 short</span></div><div class="sub">4 items · by 6:00 PM</div></div>
+            <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <div class="row">
+            <div class="rava" style="background:#5a7a8a">MR</div>
+            <div class="rtext"><div class="nm">Mr. Rao</div><div class="sub">1 item · by 7:00 PM</div></div>
+            <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <div class="row">
+            <div class="rava" style="background:#8a6a5a">SJ</div>
+            <div class="rtext"><div class="nm">Sharma ji</div><div class="sub">3 items · by 6:00 PM</div></div>
+            <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <div class="row">
+            <div class="rava" style="background:#6a7a6a">VJ</div>
+            <div class="rtext"><div class="nm">Verma ji</div><div class="sub done">✓ handed over</div></div>
+            <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="phead">
+            <h3>Orders coming in</h3>
+            <span class="muted">open to import the bill</span>
+            <div class="right"><span class="link">Buying ›</span></div>
+          </div>
+
+          <div class="row">
+            <div class="rsq"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/></svg></div>
+            <div class="rtext"><div class="nm">Ajanta Distributors</div><div class="sub">14 items · import bill when it arrives</div></div>
+            <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <div class="row">
+            <div class="rsq"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/></svg></div>
+            <div class="rtext"><div class="nm">Kynoch Agencies</div><div class="sub">9 items · import bill when it arrives</div></div>
+            <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="foot-note">Sample numbers — placement &amp; behaviour, not final.</div>
+
+      <!-- ---- design note: how the quarterly tile slots in ---- -->
+      <div class="divider">when the quarterly expiry review is due, the money row becomes</div>
+      <div class="tiles q">
+        <div class="tile">
+          <div class="lab">Today's sales</div><div class="big">₹18,240</div><div class="sub">12 bills</div>
+        </div>
+        <div class="tile acc-amber">
+          <div class="lab">Pay to distributors</div><div class="big">₹42,000</div><div class="sub"><span class="amb">Ajanta · 2 days</span></div>
+        </div>
+        <div class="tile">
+          <div class="lab">Running out</div><div class="big">8 medicines</div><div class="sub">order soon</div>
+        </div>
+        <div class="tile qtile">
+          <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
+          <div class="lab">Expiry check due</div>
+          <div class="big" style="font-size:19px">23 batches</div>
+          <div class="sub"><span class="amb">review &amp; send back for credit ›</span></div>
+        </div>
+      </div>
+      <div class="qnote">Most days it stays a clean 3-up row. The 4th tile only appears when the quarterly check is due, then goes away — never a blank box, never a scroll.</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

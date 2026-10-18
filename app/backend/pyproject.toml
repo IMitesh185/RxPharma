@@ -1,0 +1,10 @@
+[project]
+name = "rxpharma-backend"
+version = "0.0.0"
+description = "RxPharma backend — Python/FastAPI event-sourced core (single source of business logic)."
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"

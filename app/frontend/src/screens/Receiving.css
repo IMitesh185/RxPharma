@@ -1,0 +1,42 @@
+.mail__heading { margin: 0 0 0.85rem; font-size: 1.25rem; }
+.mail__tabs { display: flex; gap: 0.5rem; border-bottom: 1px solid var(--line); margin: 1rem 0; }
+.mail__tabs button { min-height: 2.5rem; padding: 0.5rem 0.85rem; font-size: 0.9rem; color: var(--ink-2); border: 0; border-bottom: 3px solid transparent; background: transparent; }
+.mail__tabs button[aria-selected="true"] { color: var(--brand); border-bottom-color: var(--brand); font-weight: 650; }
+.mail__tabs button span { margin-left: 0.5rem; font-variant-numeric: tabular-nums; }
+.mail__loaderror { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; color: var(--red); margin-bottom: 0.75rem; }
+.rcvck__dirty { color: var(--amber); font-weight: 600; font-size: 0.875rem; }
+.rcvck__batches { min-width: 31rem; }
+.rcvck__batchscroll { width: 100%; overflow: auto; }.rcvck__presence { font-size: 0.8125rem; color: var(--ink-2); background: var(--brand-weak); padding: 0.45rem 0.75rem; border-radius: 0.375rem; margin-bottom: 0.75rem; }
+.rcvck__unplaced { border: 1px solid var(--amber); border-radius: 0.5rem; padding: 0.6rem 0.75rem; margin-bottom: 0.75rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.mat { border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.6rem 0.75rem; margin-bottom: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.mat__head { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; font-size: 0.8125rem; }
+.mat__sum { color: var(--ink-2); }
+.mat__print { margin-left: auto; display: inline-flex; gap: 0.75rem; font-size: 0.75rem; }
+.mat__grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.mat__slot { border: 1px solid var(--line); border-left-width: 3px; border-radius: 0.375rem; padding: 0.4rem 0.5rem; font-size: 0.78rem; display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; background: var(--surface); }
+.mat__slot--match, .mat__slot--done { border-left-color: var(--green, #0f8a52); }
+.mat__slot--check, .mat__slot--ambiguous { border-left-color: var(--amber); }
+.mat__slot--not_on_bill, .mat__slot--unread, .mat__slot--unmatched { border-left-color: var(--red); }
+.mat__slot--waiting { outline: 2px dashed var(--amber); }
+.mat__slothd { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+.mat__n { font-weight: 700; }
+.mat__chip { font-size: 0.68rem; font-weight: 700; padding: 0.05rem 0.4rem; border-radius: 999px; border: 1px solid var(--line); }
+.mat__chip--match, .mat__chip--done { color: var(--green, #0f8a52); }
+.mat__chip--check, .mat__chip--ambiguous, .mat__chip--pending { color: var(--amber); }
+.mat__chip--not_on_bill, .mat__chip--unread, .mat__chip--unmatched { color: var(--red); }
+.mat__try { font-size: 0.68rem; color: var(--ink-2); }
+.mat__reason, .mat__line, .mat__wait { font-size: 0.72rem; color: var(--ink-2); }
+.mat__acts, .mat__review { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+.mat__review { flex-direction: column; align-items: stretch; }
+.mat__err { color: var(--red); margin: 0; }
+.mat__warn { color: var(--amber); margin: 0; font-size: 0.75rem; }
+.rcvck__unplacedhd { font-weight: 650; font-size: 0.875rem; color: var(--amber); }
+.rcvck__devices { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px dashed var(--line); }
+.rcvck__scan { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; font-size: 0.8125rem; padding: 0.3rem 0.5rem; border-left: 3px solid var(--line); background: var(--surface); }
+.rcvck__scan--match, .rcvck__scan--done, .rcvck__scan--manual { border-left-color: var(--green, #0f8a52); }
+.rcvck__scan--check, .rcvck__scan--ambiguous { border-left-color: var(--amber); }
+.rcvck__scan--not_on_bill, .rcvck__scan--unread { border-left-color: var(--red); }
+.rcvck__scanacts { display: inline-flex; align-items: center; gap: 0.35rem; }
+.rcvck__scanacts select { font-size: 0.8125rem; padding: 0.25rem; max-width: 16rem; }
+.rcvck__counts { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; font-size: 0.8125rem; color: var(--ink-2); }
+.rcvck__conflict { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; font-size: 0.8125rem; color: var(--amber); background: var(--surface); border: 1px solid var(--amber); border-radius: 0.375rem; padding: 0.4rem 0.6rem; margin-top: 0.4rem; }

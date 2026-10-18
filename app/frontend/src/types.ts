@@ -1,0 +1,776 @@
+// Read DTOs returned by the backend query bus (presentation types only).
+
+export type BatchRef = {
+  batchId: string;
+  productId: string;
+  batchNo: string;
+  exp: string;
+  mrp: number;
+  purchaseRate: number;
+  purchaseRateKnown?: boolean;
+  purchaseGstBps?: number | null;
+  effectivePurchaseCost?: number | null;   // paise per pack after every discount, before GST
+  qty: number;
+  status: string;
+  mfg?: string | null;
+  sourceInvoiceId?: string | null;
+  locationId?: string | null;
+  needsCount?: boolean;                    // more was sold than the record held; the shelf must be counted
+};
+
+export type MedView = {
+  productId: string;
+  brand: string;
+  molecule: string;
+  strength: string;
+  form: string;
+  schedule: string;
+  packSize: number;
+  inStock: boolean;
+  bestBatch: BatchRef | null;
+};
+export type ProductView = {
+  productId: string;
+  brand: string;
+  molecule: string;
+  strength: string;
+  form: string;
+  schedule: string;
+  packSize: number;
+  stripsPerBox?: number;                   // 0 = not stated
+  packKnown?: boolean;                     // false: tablets per strip was assumed
+};
+
+export type SubstituteProposal = {
+  forBrand: string;
+  molecule: string;
+  candidates: MedView[];
+};
+
+export type ResolveResult = {
+  exact: MedView[];
+  substitute: SubstituteProposal | null;
+};
+
+export type SaleLineView = {
+  lineId: string;
+  medId: string;
+  medName: string;
+  batchId: string | null;
+  qty: number;
+  price: number;
+  mrp: number;
+  packSize: number;
+  saleUnit: "strip" | "tab" | "unit";
+  displayQty: number;
+  lineDiscount: number;
+  discountMode: "inherit" | "amount" | "percent" | string;
+  discountValue: number;
+  effectiveDiscountBps: number;
+  lineTotal: number;
+  scheduled: boolean;
+};
+
+export type SaleView = {
+  saleId: string;
+  billNo?: string | null;
+  status: string;
+  customerId: string | null;
+  patientId: string | null;
+  label?: string | null;
+  counter?: number | null;
+  method: string | null;
+  scheduled: boolean;
+  lines: SaleLineView[];
+  gross: number;
+  itemDiscount: number;
+  billDiscountMode: "amount" | "percent";
+  billDiscountValue: number;
+  billDiscount: number;
+  discountTotal: number;
+  adjustment: number;
+  roundTo: 0 | 50 | 100;
+  roundOff: number;
+  total: number;
+};
+
+// Light row for the counter board (sale.getCounters): one per in-flight order.
+export type CounterRow = {
+  saleId: string;
+  counter: number | null;
+  label: string | null;
+  status: string;            // open | parked
+  customerId: string | null;
+  itemCount: number;
+  total: number;
+};
+
+// ---- M2 Receiving & Inventory / U2 provenance --------------------------------
+
+export type LineBatchView = {
+  batchNo: string;
+  exp: string;
+  mrp: number;                   // paise
+  receivedQty: number;
+};
+
+export type InvoiceLineView = {
+  lineId: string;
+  medId: string;
+  medName: string;
+  orderedQty: number;
+  batchNo: string;
+  exp: string;
+  mrp: number;
+  rate: number;
+  verified: boolean;
+  receivedQty: number;
+  confidence: number;
+  matchedBrand: string;
+  batches: LineBatchView[];      // one bill line can arrive as several batches
+  version: number;               // times this line was confirmed on its receipt (0 = never)
+};
+
+export type InvoiceView = {
+  invoiceId: string;
+  distributor: string;
+  invoiceNo: string;
+  date: string;
+  amount: number;
+  status: string;
+  source: string;
+  lines: InvoiceLineView[];
+};
+
+export type DiscrepancyView = {
+  discrepancyId: string;
+  receiptId: string;
+  lineId: string | null;
+  kind: string;
+  qty: number;
+  status: string;
+  expectedCn: number;
+  note: string;
+  outcome?: "accept" | "amend" | "return" | "hold" | "";   // what the pharmacist decided; "" = not yet
+  outcomeNote?: string;
+};
+
+export type ScanVerdict = "match" | "check" | "ambiguous" | "not_on_bill" | "unread" | "manual";
+
+export type ScanView = {
+  scanId: string;
+  lineId: string;
+  deviceId: string;
+  status: "proposed" | "confirmed" | "discarded" | string;
+  verdict: ScanVerdict | string;
+  reason: string;
+  flags: string[];
+  choices: string[];             // line ids the strip could belong to
+  elsewhere: Record<string, unknown> | null;
+  medName: string;
+  batchNo: string;               // as read
+  exp: string;                   // as read
+  mrp: number;                   // as read, paise
+  confirmed: LineBatchView | null;
+  at: string;
+};
+
+export type CountView = {
+  lineId: string;
+  batchNo: string;               // letters and digits only, as matched
+  deviceId: string;
+  qty: number;
+};
+
+export type ReceiptView = {
+  receiptId: string;
+  invoiceId: string;
+  status: string;
+  invoice: InvoiceView | null;
+  discrepancies: DiscrepancyView[];
+  version: number;               // changes whenever anything is recorded on this receipt
+  scans: ScanView[];
+  counts: CountView[];
+  recount: string[];             // lines recounted after they were checked
+};
+
+// A device that is on a receiving bill right now (receiving.getPresence).
+export type PresenceView = {
+  deviceId: string;
+  name: string;
+  owner: string;
+  lineId: string;
+  queued: number;                // scans the device has taken but not sent yet
+  seenSecondsAgo: number;
+  holdsUnsent: boolean;
+};
+
+// ---- Phone scanner stations (what the PC screen is doing, and what the phone sent) ----
+
+export type StationMode = "idle" | "counter" | "receiving";
+
+export type StationState = {
+  station: string;
+  name: string;
+  mode: StationMode;
+  saleId: string;
+  receiptId: string;
+  active: boolean;
+  updatedAt: string;
+  phones: number;
+};
+
+export type StationResult = {
+  seq: number;
+  kind: "counter" | "receiving" | "slot" | string;
+  scanId: string;
+  station: string;
+  at: string;
+  deviceId: string;
+  deviceName: string;
+  // counter: the strip read; receiving: {receiptId, proposal, status}; slot: a mat slot + matId/receiptId
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  payload: any;
+};
+
+export type MatLayout = {
+  name: string;
+  label: string;
+  slots: number;
+  widthMm: number;
+  heightMm: number;
+  cols: number;
+  rows: number;
+  markerIds?: number[];
+};
+
+export type Slot = {
+  slot: number;
+  attempt: number;
+  state: "pending" | "read" | "empty" | "unreadable" | string;
+  scanId: string;
+  text: string;
+  verdict: string;
+  lineId: string;
+  medName: string;
+  batchNo: string;
+  exp: string;
+  reason: string;
+  flags: string[];
+  duplicateOf: number | null;
+  status: string;                // proposed | confirmed | discarded | "" until a scan exists
+};
+
+export type MatView = {
+  matId: string;
+  layout: string;
+  receiptId: string;
+  state: "reading" | "done" | string;
+  pxPerMm: number;
+  textPx: number;
+  warnings: string[];
+  slots: Slot[];
+  summary: { total: number; read: number; matched: number; check: number; unmatched: number; empty: number; unreadable: number };
+};
+
+// ---- Spoken counter requests (inventory.interpretSpoken / matchSpokenBatch) ----
+
+// A batch held for a medicine (inventory.getProductBatches), and the richer form the spoken query returns.
+export type HeldBatch = {
+  batchId: string;
+  batchNo: string;
+  exp: string;                   // ISO date
+  mrp: number;                   // paise
+  qty: number;                   // base units held
+  status: string;
+  tail?: string;                 // last four characters of the batch number
+  expLabel?: string;             // MM/YY
+  label?: string;
+  empty?: boolean;               // the record shows none left (only listed when asked for)
+};
+
+export type SpokenBatchMatch = {
+  heard: string;
+  reason: "unique" | "ambiguous" | "none";
+  batchId: string | null;
+  candidates: HeldBatch[];
+};
+
+export type SpokenPlanLine = {
+  qty: number;
+  unit: "strip" | "tab" | "unit";
+  base: number;                  // tablets (or whole units)
+  saidUnit: string | null;
+  assumedUnit: boolean;
+  boxes?: number | null;
+  error: string | null;
+  batchHeard: string;
+  batchState: "unsaid" | "unique" | "ambiguous" | "unknown" | "implied";
+  batchId: string | null;
+  fits: string[];
+};
+
+export type SpokenPlan = {
+  state: "ready" | "choose" | "unknown" | "short" | "unit_error";
+  error: string | null;
+  lines: SpokenPlanLine[];
+  shortBase: number;
+  shortBatchId: string | null;
+};
+
+export type SpokenCandidate = {
+  productId: string;
+  brand: string;
+  molecule: string;
+  strength: string;
+  form: string;
+  schedule: string;
+  packSize: number;
+  score: number;
+  stripsPerBox: number;
+  packKnown: boolean;
+  inStock: boolean;
+  batches: HeldBatch[];
+  batchChoice: "none" | "single" | "choose";
+  plan: SpokenPlan;
+};
+
+export type SpokenResult = {
+  heard: string;
+  qty: number;
+  unit: "strip" | "tab" | "box" | "unit" | null;
+  decision: "add" | "choose_product" | "out_of_stock" | "no_match";
+  candidates: SpokenCandidate[];
+};
+
+export type InboundView = {
+  invoiceId: string;
+  distributor: string;
+  invoiceNo: string;
+  date: string;
+  status: string;
+  lineCount: number;
+};
+
+export type OcrProposalLine = {
+  medId: string;
+  medName: string;
+  orderedQty: number;
+  batchNo: string;
+  exp: string;
+  mrp: number;
+  rate: number;
+  confidence: number;
+};
+
+export type OcrProposal = {
+  distributor: string;
+  invoiceNo: string;
+  date: string;
+  source: string;
+  lines: OcrProposalLine[];
+};
+
+export type ProvenanceBuyer = { saleId: string; customerId: string | null; qty: number; hlc: string };
+
+export type OriginView = { invoiceId: string; distributor: string; invoiceNo: string; date: string };
+
+export type ProvenanceView = {
+  batchId: string;
+  productId: string | null;
+  batchNo: string | null;
+  exp: string | null;
+  origin: OriginView | null;
+  buyers: ProvenanceBuyer[];
+};
+
+// ---- M3 Open/Close/Cash/Cold-chain -------------------------------------------
+
+export type ColdReadingRef = { tempC: number | null; takenAt: string; inRange: boolean };
+
+export type ColdStateView = {
+  state: string;                 // intact | excursion
+  hasRecord: boolean;
+  lastReading: ColdReadingRef | null;
+  openExcursionId: string | null;
+  lastDisposition: string | null;
+};
+
+export type CashReconView = {
+  date: string;
+  status: string;
+  floatAmount: number;
+  takings: number;
+  closingCount: number;
+  variance: number;
+};
+
+export type ReadinessReceiptView = {
+  date: string;
+  kind: string;                  // open | close
+  coldOk: boolean;
+  coldHasRecord: boolean;
+  coldNote: string;
+  floatOk: boolean;
+  hlc: string;
+};
+
+export type ReadinessStatusView = {
+  date: string;
+  dayState: string;              // none | opened | trading | counted | reconciled | closed
+  coldOk: boolean;
+  coldHasRecord: boolean;
+  coldNote: string;
+  floatOk: boolean;
+  reconciliation: CashReconView | null;
+  receipts: ReadinessReceiptView[];
+};
+
+export type ExpiringBatchView = {
+  batchId: string;
+  productId: string;
+  batchNo: string;
+  exp: string;
+  qty: number;
+  status: string;
+};
+
+// ---- M4 Compliance & Readiness / recall -------------------------------------
+
+export type RecallBuyer = { saleId: string; customerId: string | null; qty: number };
+
+export type RecallView = {
+  recallId: string;
+  batchId: string;
+  reason: string;
+  status: string;
+  buyerCount: number;
+};
+
+export type RecallExposureView = {
+  recallId: string;
+  batchId: string;
+  status: string;
+  buyers: RecallBuyer[];
+};
+
+export type LicenceView = { number: string; holder: string; validTill: string; status: string };
+
+export type InspectionView = { id: number; date: string; kind: string };
+
+export type ProduceResult = { kind: string; producedAt: string; artifact: unknown };
+
+// ---- M5 Procurement & Payments (W4/W5) --------------------------------------
+
+export type DistributorMaster = { name: string; terms: string; email?: string; phones?: string[]; pan?: string; gst?: string; dl?: string };
+
+export type DistributorPayable = {
+  name: string;
+  terms: string;
+  gross: number;
+  appliedCn: number;
+  paid: number;
+  trueNet: number;
+  due: number;
+  pendingCns: number;
+};
+
+export type CreditNoteView = { cnId: string; distributor: string; amount: number; status: string };
+
+export type SchemeView = {
+  schemeId: string;
+  distributor: string;
+  medId: string;
+  buyQty: number;
+  freeQty: number;
+  exp: string;
+  rate: number;
+  effectiveCost: number;
+  expiryRisk: string;
+  recommendation: string;
+  status: string;
+};
+
+export type OrderLineView = { medId: string; qty: number };
+
+export type PurchaseOrderView = {
+  poId: string;
+  distributor: string;
+  status: string;
+  lines: OrderLineView[];
+};
+
+// Distributor account (the ledger a shopkeeper reads). Each bill is simply Paid
+// or Unpaid (the pharmacist decides which, in any order); owed is Σ the unpaid
+// bills plus any accrued bounce penalty.
+export type DistributorBillView = {
+  invoiceId: string;
+  invoiceNo: string;
+  date: string;
+  status: string;                // imported | verified | accepted
+  amount: number;                // landed value (paise) = Σ rate*orderedQty
+  penalty: number;               // accrued bounce/penalty charges (paise)
+  outstanding: number;           // amount + penalty when unpaid, else 0
+  paid: boolean;
+  paidAt: string;                // when it was settled
+  method: string;                // cheque | cash | upi
+  reference: string;             // cheque number / UPI ref
+};
+
+export type DistributorAccountView = {
+  distributor: string;
+  gross: number;                 // Σ accepted bill amounts
+  paidAmount: number;            // Σ settled bill amounts
+  owed: number;                  // Σ unpaid (amount + penalty)
+  bills: DistributorBillView[];
+  phones: string[];              // identity kept for bill retention / inspector
+  email: string;
+  pan: string;
+  gst: string;
+  dl: string;
+};
+
+export type DistributorDirectoryRow = {
+  name: string;
+  owed: number;                  // real outstanding from the payables ledger
+  lastBillId: string;
+  lastBillNo: string;
+  lastBillDate: string;
+  billCount: number;
+};
+
+export type DistributorDirectoryView = {
+  totalOwed: number;             // Σ owed across every distributor
+  rows: DistributorDirectoryRow[];
+};
+
+// Buying — the "what to order" ranked list. A customer order tops the stack; fast
+// movers and recently-sold-low stock follow. lowShelfLife is an internal ranking
+// flag (not rendered). suggestedQty is a starting point the pharmacist edits.
+export type ToOrderRow = {
+  productId: string;             // blank when a customer asked for an uncatalogued med
+  name: string;
+  molecule: string;
+  strength: string;
+  form: string;
+  packSize: number;
+  onHand: number;
+  onOrder: number;
+  soldRecent: number;
+  soldWeek: number;
+  reasons: string[];             // customer | fast | recent | low | out
+  tier: number;                  // 1 customer · 2 fast/short-life · 3 recently-sold-low
+  distributor: string;           // last supplier (routes the reorder); blank if never bought
+  purchaseRate: number;          // paise per pack, last paid
+  mrp: number;                   // paise per pack, last seen
+  schemeText: string;            // default distributor's scheme, e.g. "10 + 1 free"; blank if none
+  customerNames: string[];
+  customerOrderIds: string[];
+  customerQty: number;
+  neededBy: string;
+  lowShelfLife: boolean;
+  suggestedQty: number;
+};
+
+export type ToOrderView = {
+  rows: ToOrderRow[];
+  customerCount: number;
+  fastCount: number;
+  restockCount: number;
+  sentCount: number;
+  catchCount: number;
+};
+
+// Distributor/scheme comparison for one medicine (order.getSuppliers).
+export type SupplierOption = {
+  distributor: string;
+  perStripCost: number;        // paise per strip (list rate last paid)
+  mrp: number;                 // paise per strip
+  effectiveCost: number;       // paise per strip after a scheme's free goods
+  schemeBuyQty: number;
+  schemeFreeQty: number;
+  schemeText: string;          // "10 + 1 free"; blank when no scheme
+  lastDate: string;
+};
+export type SuppliersView = {
+  medId: string;
+  name: string;
+  packSize: number;
+  rows: SupplierOption[];
+};
+
+// An order already sent to a distributor, awaiting delivery (order.getPlaced).
+export type PlacedLine = {
+  medId: string;
+  name: string;
+  strips: number;
+  packSize: number;
+  perStripCost: number;
+  mrp: number;
+  amount: number;
+};
+export type PlacedOrder = {
+  poId: string;
+  distributor: string;
+  channel: string;             // mail | delivery | whatsapp
+  status: string;
+  itemCount: number;
+  total: number;
+  lines: PlacedLine[];
+};
+
+// ---- M6 Expiry & Returns (W6) ------------------------------------------------
+
+export type ReturnView = {
+  returnId: string;
+  batchId: string;
+  distributor: string;
+  qty: number;
+  status: string;                // prepared | dispatched | accepted
+  credit: number;
+};
+
+// ---- M7 Customer Credit (Udhar W7) & Home Delivery (W8) ----------------------
+
+export type ReceivableView = {
+  customerId: string;
+  name: string | null;
+  phone: string | null;          // null = verified no-phone (O-16)
+  optIn: boolean;
+  balance: number;
+  bucket0_30: number;
+  bucket31_60: number;
+  bucket60plus: number;
+  oldestDays: number;
+};
+
+export type MessageView = {
+  jobId: string;
+  to: string | null;
+  kind: string;                  // udhar | delivery
+  body: string;
+  status: string;                // queued | sent
+};
+
+export type DeliveryView = {
+  deliveryId: string;
+  customerId: string;
+  patientId: string | null;
+  byTime: string;
+  status: string;                // scheduled | dispatched | delivered | settled
+  receiver: string | null;       // proxy who received (distinct from patient)
+  total: number;
+  method: string | null;
+};
+
+// ---- M8 Reporting (W11) — reconstructions of the event log ------------------
+
+export type DayBookRow = { saleId: string; method: string; total: number; scheduled: boolean; customerId: string | null };
+export type DayBookReport = { date: string; total: number; count: number; byMethod: Record<string, number>; rows: DayBookRow[] };
+
+export type GstRow = { date: string; turnover: number };
+export type GstReport = { turnover: number; saleCount: number; rows: GstRow[] };
+
+export type ReceivablesReport = { total: number; bucket0_30: number; bucket31_60: number; bucket60plus: number; count: number; rows: ReceivableView[] };
+
+export type PayablesReport = { totalDue: number; totalTrueNet: number; totalGross: number; count: number; rows: DistributorPayable[] };
+
+export type ExpiryReport = { unitsAtRisk: number; byStatus: Record<string, number>; count: number; rows: ExpiringBatchView[] };
+
+export type SchemeMarginReport = { count: number; acceptedCount: number; rows: SchemeView[] };
+
+export type RegisterRow = { entryId: string; saleId: string; patient: string | null; drug: string; qty: number; prescriber: string | null; date: string; closed: boolean };
+export type RegisterReport = { count: number; open: number; rows: RegisterRow[] };
+
+export type AdherenceRow = { customerId: string; purchases: number; lastPurchase: string };
+export type AdherenceReport = { patients: number; rows: AdherenceRow[] };
+
+// ---- Doctors master & Customers directory -----------------------------------
+
+export type DoctorView = {
+  doctorId: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  speciality: string;
+  regNo: string;
+};
+
+export type CustomerListView = {
+  customerId: string;
+  name: string | null;
+  phone: string | null;          // null = verified no-phone (O-16)
+  address: string | null;
+  isPatient: boolean;
+  optIn: boolean;
+  balance: number;               // outstanding udhar (0 = clear)
+  doctorId: string | null;
+  doctorName: string | null;
+  doctorAddress: string | null;
+};
+
+// ---- Dashboard (the shop at a glance) ---------------------------------------
+
+export type RunningLowRow = { productId: string; brand: string; onHand: number };
+export type RunningLow = { level: number; finished: number; low: number; count: number; rows: RunningLowRow[] };
+
+// ---- Receiving import · Stage 1: bills from the mailbox ----------------------
+
+export type MailStatusView = {
+  configured: boolean;
+  address: string;
+  host: string;
+  lastFetchAt: string;
+  lastError: string;
+  encrypted: boolean;            // false only in a non-Windows dev fallback
+  waiting: number;               // fetched bills not yet brought in
+};
+
+export type MailInboundView = {
+  fetchId: string;
+  distributor: string;           // best-effort guess; "" when unknown (shows sender)
+  sender: string;
+  subject: string;
+  filename: string;
+  fmt: string;                   // pdf | xls | csv
+  size: number;
+  receivedAt: string;
+  status: string;                // fetched | brought_in | dismissed
+  parseStatus: string;           // pending | parsed | needs_ocr | unreadable
+  invoiceNo: string;
+  totalItems: number;            // sum of line quantities (0 until parsed)
+  billValue: number;             // paise (0 until parsed)
+  lineCount: number;
+};
+
+export type ParsedLineView = {
+  medName: string;
+  batchNo: string;
+  exp: string;                   // MM/YY as printed on the bill
+  pack: string;                  // as printed ("10 TABS")
+  qty: number;                   // 0 when it could not be established
+  mrp: number;                   // paise
+  rate: number;                  // paise
+  amount: number;                // paise
+  free?: number;                 // free (scheme) units, when the file states them
+  taxable?: number;              // paise, after every discount, before GST
+  gstBps?: number;
+  hsn?: string;
+  productCode?: string;
+  mfr?: string;
+};
+
+export type BillLinesView = {
+  fetchId: string;
+  invoiceNo: string;
+  distributor: string;
+  date: string;                  // as printed on the bill
+  parseStatus: string;
+  totalItems: number;
+  billValue: number;
+  broughtIn: boolean;            // already taken into receiving
+  lines: ParsedLineView[];
+  vendorGstin?: string;
+  buyerGstin?: string;
+  warnings?: string[];           // for the pharmacist to look at; never blocks
+};

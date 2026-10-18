@@ -1,0 +1,194 @@
+"""Inventory read models (Module 02 §9). The **batchlot** is the lot identity —
+including `source_invoice_id`, a **DB-enforced FK** to the purchase invoice so a
+batch can never reference a non-existent invoice (the O-17 dangling class,
+prevented structurally). The **holding** carries the physical truth folded from
+events (ADR-014): quantity, location, condition, saleability — never an
+overwritten scalar on the batch. FEFO reads batchlot⋈holding.
+"""
+from __future__ import annotations
+
+import json
+
+from sqlalchemy import Boolean, ForeignKey, Integer, String, delete
+from sqlalchemy.orm import Mapped, Session, mapped_column
+
+from ...kernel.db import Base
+from ...kernel.event_store import EventRow
+from ...kernel.projection import stored
+from .identity import canonical_key, pack_size
+
+
+class ProductRow(Base):
+    __tablename__ = "inv_products"
+
+    product_id: Mapped[str] = mapped_column(String, primary_key=True)
+    brand: Mapped[str] = mapped_column(String, index=True)
+    molecule: Mapped[str] = mapped_column(String, index=True)
+    strength: Mapped[str] = mapped_column(String)
+    form: Mapped[str] = mapped_column(String)
+    pack: Mapped[str] = mapped_column(String, default="")
+    schedule: Mapped[str] = mapped_column(String, default="otc")
+    pack_size: Mapped[int] = mapped_column(Integer, default=1)  # units per pack (tablets/strip)
+    # One identity per medicine, tolerant of unit/spelling ("Crocin 650" ==
+    # "Crocin 650mg"); catalogue dedups on this so a purchase can't fork a SKU.
+    canonical_key: Mapped[str] = mapped_column(String, index=True, default="")
+
+
+class BatchLotRow(Base):
+    __tablename__ = "inv_batchlots"
+
+    batch_id: Mapped[str] = mapped_column(String, primary_key=True)
+    product_id: Mapped[str] = mapped_column(String, index=True)
+    batch_no: Mapped[str] = mapped_column(String)
+    mfg: Mapped[str | None] = mapped_column(String, nullable=True)
+    exp: Mapped[str] = mapped_column(String, index=True)   # ISO date
+    mrp: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String, default="received", index=True)
+    barcode: Mapped[str | None] = mapped_column(String, nullable=True)
+    # O-17: a batch's origin invoice must exist — enforced at the DB.
+    source_invoice_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("rcv_purchase_invoices.invoice_id"), nullable=True, index=True
+    )
+
+
+class HoldingRow(Base):
+    __tablename__ = "inv_holdings"
+
+    batch_id: Mapped[str] = mapped_column(String, primary_key=True)  # one holding per batch (M2 base)
+    location_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    qty: Mapped[int] = mapped_column(Integer, default=0)             # event fold (ADR-014)
+    condition: Mapped[str] = mapped_column(String, default="ok")
+    saleable: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class CatalogueProjector:
+    name = "inv_products"
+    context = "inventory"
+    version = 1
+
+    def handles(self, event_type: str) -> bool:
+        return event_type == "ProductCatalogued"
+
+    def apply(self, session: Session, ev: EventRow) -> None:
+        p = json.loads(ev.payload)
+        if session.get(ProductRow, p["productId"]) is not None:
+            return
+        key = p.get("canonicalKey") or canonical_key(p["brand"], p.get("strength", ""), p.get("form", ""))
+        ps = p.get("packSize") or pack_size(p.get("form", ""), p.get("pack", ""))
+        session.add(ProductRow(
+            product_id=p["productId"], brand=p["brand"], molecule=p["molecule"],
+            strength=p["strength"], form=p["form"], pack=p.get("pack", ""),
+            schedule=p.get("schedule", "otc"), canonical_key=key, pack_size=ps,
+        ))
+
+    def reset(self, session: Session) -> None:
+        session.execute(delete(ProductRow))
+
+
+class BatchLotProjector:
+    """The lot identity (inv_batchlots). Quantity lives in the holding, not here."""
+
+    name = "inv_batchlots"
+    context = "inventory"
+    version = 1
+
+    def handles(self, event_type: str) -> bool:
+        return event_type in ("BatchLotReceived", "BatchMarkedSaleable", "BatchLabelled", "BatchShortDated", "BatchExpired", "BatchRecalled", "BatchReturned", "BatchDisposed")
+
+    def apply(self, session: Session, ev: EventRow) -> None:
+        p = json.loads(ev.payload)
+        if ev.type == "BatchLotReceived":
+            if stored(session, BatchLotRow, p["batchId"]):
+                return
+            session.add(BatchLotRow(
+                batch_id=p["batchId"], product_id=p["productId"], batch_no=p["batchNo"],
+                mfg=p.get("mfg"), exp=p["exp"], mrp=p["mrp"], status="received",
+                source_invoice_id=p.get("sourceInvoiceId"),
+            ))
+        elif ev.type == "BatchMarkedSaleable":
+            row = session.get(BatchLotRow, p["batchId"])
+            if row is not None and row.status == "received":
+                row.status = "saleable"
+        elif ev.type == "BatchLabelled":
+            row = session.get(BatchLotRow, p["batchId"])
+            if row is not None:
+                row.barcode = p.get("barcode")
+        elif ev.type == "BatchShortDated":
+            row = session.get(BatchLotRow, p["batchId"])
+            if row is not None and row.status == "saleable":
+                row.status = "short_dated"
+        elif ev.type == "BatchExpired":
+            row = session.get(BatchLotRow, p["batchId"])
+            if row is not None and row.status in ("saleable", "short_dated"):
+                row.status = "expired"
+        elif ev.type == "BatchRecalled":
+            row = session.get(BatchLotRow, p["batchId"])
+            if row is not None:
+                row.status = "recalled"
+        elif ev.type == "BatchReturned":
+            row = session.get(BatchLotRow, p["batchId"])
+            if row is not None:
+                row.status = "returned"
+        elif ev.type == "BatchDisposed":
+            row = session.get(BatchLotRow, p["batchId"])
+            if row is not None:
+                row.status = "disposed"
+
+    def reset(self, session: Session) -> None:
+        session.execute(delete(BatchLotRow))
+
+
+class HoldingProjector:
+    """The physical truth (inv_holdings): quantity fold + location + saleability.
+
+    v2: on-hand is no longer floored at zero. When two counters sell the last strip
+    at once both sales stand, so the record goes below zero and asks for a count
+    (`needsCount`) instead of silently hiding the oversell."""
+
+    name = "inv_holdings"
+    context = "inventory"
+    version = 2
+
+    def handles(self, event_type: str) -> bool:
+        return event_type in (
+            "BatchLotReceived", "BatchMarkedSaleable", "BatchPlaced",
+            "StockDecremented", "InventoryAdjusted", "BatchExpired", "BatchRecalled",
+            "BatchReturned", "BatchDisposed",
+        )
+
+    def apply(self, session: Session, ev: EventRow) -> None:
+        p = json.loads(ev.payload)
+        if ev.type == "BatchLotReceived":
+            if not stored(session, HoldingRow, p["batchId"]):
+                session.add(HoldingRow(batch_id=p["batchId"], qty=p["qty"], condition="ok", saleable=False))
+            return
+        row = session.get(HoldingRow, p["batchId"])
+        if row is None:
+            return
+        if ev.type == "BatchMarkedSaleable":
+            row.saleable = True
+            if p.get("locationId"):
+                row.location_id = p["locationId"]
+        elif ev.type == "BatchPlaced":
+            row.location_id = p["locationId"]
+        elif ev.type == "StockDecremented":
+            row.qty = row.qty - p["qty"]
+        elif ev.type == "InventoryAdjusted":
+            row.qty = row.qty + p["delta"]
+        elif ev.type == "BatchExpired":
+            row.saleable = False
+            row.condition = "expired"
+        elif ev.type == "BatchRecalled":
+            row.saleable = False
+            row.condition = "recalled"
+        elif ev.type == "BatchReturned":
+            row.saleable = False
+            row.qty = 0
+            row.condition = "returned"
+        elif ev.type == "BatchDisposed":
+            row.saleable = False
+            row.qty = 0
+            row.condition = "disposed"
+
+    def reset(self, session: Session) -> None:
+        session.execute(delete(HoldingRow))

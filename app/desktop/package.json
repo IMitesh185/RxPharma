@@ -1,0 +1,14 @@
+{
+  "name": "rxpharma-desktop",
+  "version": "0.0.0",
+  "private": true,
+  "description": "RxPharma desktop shell (Electron). Shell logic only — spawns the Python/FastAPI backend on localhost and loads the React UI. No business logic here.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/printing.test.cjs tests/runtime.test.cjs"
+  },
+  "devDependencies": {
+    "electron": "43.7.9"
+  }
+}

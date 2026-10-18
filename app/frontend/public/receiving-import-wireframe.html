@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RxPharma · Receiving — Part 1: Bringing the bill in</title>
+  <style>
+    :root {
+      --bg:#f4f1ea; --rail:#efece3; --surface:#fff; --surface-2:#faf8f3; --surface-3:#f3f0e8;
+      --line:#e6e1d5; --line-2:#d7d0bf; --ink:#211f1a; --ink-2:#686258; --ink-3:#979084;
+      --brand:#2f6b58; --brand-2:#245646; --brand-weak:#e4f0e9; --green:#2c7a52; --green-weak:#e0f0e6;
+      --amber:#986812; --amber-weak:#f6ecd6; --red:#ae3c2f; --red-weak:#f6e2dd; --blue:#2c6288; --blue-weak:#e4eef5;
+      --shadow:0 .1rem .25rem rgba(31,27,20,.06),0 .45rem 1.25rem rgba(31,27,20,.06);
+      --r:.55rem; --font:"Segoe UI",Verdana,sans-serif; --mono:Consolas,"Courier New",monospace;
+    }
+    * { box-sizing:border-box; }
+    html { font-size:clamp(13px,.38vw + 10px,17px); }
+    body { margin:0; color:var(--ink); background:var(--bg); font-family:var(--font); font-size:.8rem; line-height:1.4; font-variant-numeric:tabular-nums; }
+    h1,h2,h3 { margin:0; }
+    button { font:inherit; cursor:pointer; }
+    .page { max-width:74rem; margin:0 auto; padding:1.4rem 1.1rem 4rem; }
+
+    /* Scope banner */
+    .scope { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.9rem; align-items:center; padding:1rem 1.1rem; background:linear-gradient(180deg,#fff, var(--surface-2)); border:1px solid var(--line); border-left:.35rem solid var(--brand); border-radius:var(--r); box-shadow:var(--shadow); }
+    .scope .mark { display:grid; place-items:center; width:2.6rem; height:2.6rem; color:#fff; background:var(--brand); border-radius:.6rem; font-size:1.3rem; }
+    .scope h1 { font-size:1.15rem; }
+    .scope p { margin:.2rem 0 0; color:var(--ink-2); font-size:.72rem; }
+    .parts { display:inline-flex; gap:.3rem; margin-top:.5rem; }
+    .parts span { padding:.14rem .5rem; border-radius:999rem; font-size:.6rem; font-weight:800; }
+    .parts .now { color:#fff; background:var(--brand); }
+    .parts .next { color:var(--ink-2); background:var(--surface-3); border:1px dashed var(--line-2); }
+
+    /* Stage scaffolding */
+    .stage { margin-top:1.5rem; }
+    .stage-head { display:flex; align-items:baseline; gap:.6rem; margin-bottom:.6rem; }
+    .stage-tag { padding:.18rem .55rem; color:var(--brand-2); background:var(--brand-weak); border-radius:999rem; font-size:.62rem; font-weight:800; letter-spacing:.04em; }
+    .stage-head h2 { font-size:1rem; }
+    .stage-head p { margin:0; color:var(--ink-3); font-size:.7rem; }
+
+    /* Faux app frame */
+    .frame { background:var(--surface-2); border:1px solid var(--line-2); border-radius:.7rem; box-shadow:var(--shadow); overflow:hidden; }
+    .frame-bar { display:flex; align-items:center; gap:.5rem; padding:.45rem .7rem; background:var(--rail); border-bottom:1px solid var(--line); color:var(--ink-3); font-size:.62rem; }
+    .frame-bar .dot { width:.55rem; height:.55rem; border-radius:50%; background:var(--line-2); }
+    .frame-bar b { color:var(--ink-2); font-weight:700; }
+    .frame-body { padding:.7rem; }
+
+    .screen-head { display:flex; align-items:center; gap:.7rem; margin-bottom:.6rem; }
+    .screen-head h3 { font-size:1rem; font-weight:750; }
+    .screen-head p { margin:.1rem 0 0; color:var(--ink-2); font-size:.66rem; }
+    .push { margin-left:auto; }
+
+    .btn { padding:.36rem .7rem; color:var(--ink); background:var(--surface); border:1px solid var(--line-2); border-radius:.42rem; font-weight:650; }
+    .btn:hover { border-color:var(--brand); }
+    .btn.primary { color:#fff; background:var(--brand); border-color:var(--brand); }
+    .btn.primary:hover { background:var(--brand-2); }
+    .btn.ghost { color:var(--ink-2); background:transparent; }
+    .btn.small { padding:.24rem .5rem; font-size:.66rem; }
+    .btn.wide { width:100%; }
+
+    .panel { display:flex; flex-direction:column; min-width:0; background:var(--surface); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); overflow:hidden; }
+    .panel-head { display:flex; align-items:center; gap:.6rem; min-height:2.35rem; padding:.45rem .65rem; background:var(--surface-2); border-bottom:1px solid var(--line); }
+    .panel-head h4 { margin:0; font-size:.78rem; }
+    .panel-head small { color:var(--ink-3); }
+    .panel-body { padding:.2rem 0; }
+
+    .pill { display:inline-flex; align-items:center; gap:.22rem; padding:.1rem .42rem; border-radius:999rem; font-size:.59rem; font-weight:750; white-space:nowrap; }
+    .pill.must { color:var(--red); background:var(--red-weak); }
+    .pill.soon { color:var(--amber); background:var(--amber-weak); }
+    .pill.ok { color:var(--green); background:var(--green-weak); }
+    .pill.info { color:var(--blue); background:var(--blue-weak); }
+    .pill.neutral { color:var(--ink-2); background:var(--surface-3); }
+    .count { display:grid; place-items:center; min-width:1.25rem; height:1.25rem; color:var(--brand); background:var(--brand-weak); border-radius:999rem; font-size:.62rem; font-weight:800; }
+    .muted { color:var(--ink-2); } .faint { color:var(--ink-3); } .mono { font-family:var(--mono); font-size:.72rem; }
+    .money { font-weight:750; white-space:nowrap; }
+    .not-sale { color:var(--red); font-weight:750; }
+
+    /* Format badges */
+    .fmt { padding:.08rem .38rem; border-radius:.3rem; font-size:.55rem; font-weight:800; letter-spacing:.03em; }
+    .fmt.pdf { color:var(--red); background:var(--red-weak); }
+    .fmt.xls { color:var(--green); background:var(--green-weak); }
+    .fmt.csv { color:var(--blue); background:var(--blue-weak); }
+
+    /* Import inbox */
+    .inbox-grid { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(15rem,.65fr); gap:.6rem; }
+    .drop { display:grid; place-items:center; min-height:5.2rem; margin:.6rem; padding:.9rem; color:var(--ink-2); background:var(--surface-2); border:1px dashed var(--line-2); border-radius:.5rem; text-align:center; }
+    .drop b { display:block; color:var(--ink); font-size:.88rem; margin-bottom:.15rem; }
+    .drop .fmts { display:inline-flex; gap:.3rem; margin-top:.5rem; }
+    .arrival { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.55rem; padding:.6rem .7rem; border-top:1px solid var(--line); }
+    .arrival:first-child { border-top:0; }
+    .arrival .status-line { display:flex; align-items:center; gap:.35rem; margin-bottom:.25rem; flex-wrap:wrap; }
+    .arrival h4 { font-size:.82rem; }
+    .arrival p { margin:.15rem 0 0; color:var(--ink-2); font-size:.65rem; }
+    .arrival .act { display:flex; flex-direction:column; align-items:flex-end; justify-content:center; gap:.35rem; }
+    .aside-block { padding:.65rem; border-top:1px solid var(--line); }
+    .aside-block:first-child { border-top:0; }
+    .aside-block h4 { margin:0 0 .3rem; font-size:.72rem; }
+    .aside-block p { margin:.2rem 0; color:var(--ink-2); font-size:.66rem; }
+    .src-row { display:flex; align-items:center; gap:.5rem; padding:.32rem 0; color:var(--ink-2); font-size:.66rem; border-top:1px dashed var(--line); }
+    .src-row:first-of-type { border-top:0; }
+    .src-row .ico { width:1.25rem; text-align:center; }
+
+    /* Reading one bill — step chrome */
+    .steps { display:grid; grid-template-columns:repeat(4,1fr); gap:.25rem; margin:.1rem 0 .6rem; padding:.25rem; background:var(--surface-3); border:1px solid var(--line); border-radius:.5rem; }
+    .steps span { display:flex; align-items:center; justify-content:center; gap:.35rem; padding:.4rem; color:var(--ink-3); border-radius:.36rem; font-weight:700; font-size:.72rem; }
+    .steps span.on { color:var(--ink); background:var(--surface); box-shadow:0 .08rem .2rem rgba(0,0,0,.08); }
+    .steps span .n { display:grid; place-items:center; width:1.15rem; height:1.15rem; background:var(--surface-3); border-radius:50%; font-size:.62rem; }
+    .steps span.on .n { color:#fff; background:var(--brand); }
+    .steps span.mut { opacity:.7; }
+
+    .read-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(15rem,20rem); gap:.6rem; }
+
+    .source-card { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.7rem; margin:.6rem; padding:.7rem; background:var(--surface-2); border:1px solid var(--line); border-radius:.5rem; }
+    .source-card .fileico { display:grid; place-items:center; width:2.6rem; height:2.6rem; color:var(--red); background:var(--red-weak); border-radius:.5rem; font-size:1.2rem; font-weight:800; }
+    .source-card b { display:block; font-size:.82rem; }
+    .source-card small { color:var(--ink-3); font-size:.63rem; }
+
+    .parsed { display:grid; grid-template-columns:repeat(4,1fr); gap:.35rem; padding:0 .6rem .5rem; }
+    .stat { padding:.5rem; background:var(--surface-2); border:1px solid var(--line); border-radius:.42rem; }
+    .stat b { display:block; font-size:1rem; }
+    .stat.good b { color:var(--green); } .stat.warn b { color:var(--amber); }
+    .stat small { color:var(--ink-3); font-size:.6rem; }
+
+    table { width:100%; border-collapse:collapse; }
+    .lines { table-layout:auto; }
+    .lines th { position:sticky; top:0; padding:.4rem .55rem; color:var(--ink-3); background:var(--surface-3); border-bottom:1px solid var(--line-2); font-size:.54rem; letter-spacing:.05em; text-align:left; text-transform:uppercase; }
+    .lines td { padding:.5rem .55rem; border-bottom:1px solid var(--line); vertical-align:middle; font-size:.7rem; }
+    .lines tbody tr:last-child td { border-bottom:0; }
+    .lines tbody tr:hover td { background:#fcfbf8; }
+    .lines .right { text-align:right; } .lines .center { text-align:center; }
+    .med b { display:block; font-size:.74rem; }
+    .med small { display:block; color:var(--ink-3); font-size:.6rem; }
+    .arrow { color:var(--brand); font-weight:800; }
+    .lowconf { padding:0 .18rem; background:var(--amber-weak); box-shadow:inset 0 -2px 0 var(--amber); border-radius:.2rem; cursor:help; }
+    .qtycell b { color:var(--ink); } .qtycell small { color:var(--ink-3); }
+    .matchtick { color:var(--green); font-weight:800; }
+
+    /* Callouts */
+    .callouts { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; margin-top:.6rem; }
+    .callout { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.5rem; padding:.6rem .7rem; border-radius:.5rem; font-size:.68rem; }
+    .callout .ci { font-size:.95rem; line-height:1; }
+    .callout.auto { color:#20623f; background:var(--green-weak); border:1px solid #bfe0cc; }
+    .callout.you { color:#7a5410; background:var(--amber-weak); border:1px solid #e6d5a8; }
+    .callout b { display:block; margin-bottom:.1rem; }
+    @media (max-width:52em){ .callouts,.inbox-grid,.read-grid,.parsed { grid-template-columns:1fr; } .parsed { grid-template-columns:1fr 1fr; } }
+
+    /* Handoff */
+    .handoff { margin-top:1.5rem; padding:1rem 1.1rem; background:linear-gradient(180deg,var(--surface),var(--surface-2)); border:1px solid var(--line); border-left:.35rem solid var(--amber); border-radius:var(--r); box-shadow:var(--shadow); }
+    .handoff h3 { font-size:.92rem; }
+    .handoff p { margin:.35rem 0 0; color:var(--ink-2); font-size:.72rem; }
+    .handoff .chip { display:inline-block; margin:.5rem .3rem 0 0; padding:.2rem .55rem; background:var(--surface-3); border:1px dashed var(--line-2); border-radius:999rem; font-size:.63rem; font-weight:700; color:var(--ink-2); }
+
+    .legend { margin:.55rem 0 0; color:var(--ink-3); font-size:.62rem; }
+    .legend b { color:var(--ink-2); }
+  </style>
+</head>
+<body>
+  <div class="page">
+
+    <!-- SCOPE -->
+    <div class="scope">
+      <div class="mark">&#8681;</div>
+      <div>
+        <h1>Receiving — bringing the bill in</h1>
+        <p>Turning whatever the distributor emailed (PDF, Excel or CSV) into one clean, structured purchase bill — lined up against the order you placed. The pharmacist only touches what the bill can't prove.</p>
+        <div class="parts">
+          <span class="now">Part 1 · Import the bill  &mdash;  this page</span>
+          <span class="next">Part 2 · Verify every strip  &mdash;  next</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- STAGE 1 — INBOX -->
+    <section class="stage">
+      <div class="stage-head">
+        <span class="stage-tag">Stage 1</span>
+        <h2>The bills waiting to come in</h2>
+        <p>One place for every channel &mdash; no more archaeology across email, WhatsApp and portals.</p>
+      </div>
+
+      <div class="frame">
+        <div class="frame-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><b>RxPharma</b> &rsaquo; Receiving &rsaquo; Bills to bring in</div>
+        <div class="frame-body">
+          <div class="screen-head">
+            <div><h3>Bills to bring in</h3><p>Today &middot; 4 waiting. Nothing here is saleable until it&rsquo;s brought in, matched and counted.</p></div>
+            <span class="count push">4</span>
+          </div>
+
+          <div class="inbox-grid">
+            <section class="panel">
+              <div class="panel-head"><h4>Waiting</h4><small class="push">from email &amp; drop-ins</small></div>
+
+              <div class="drop">
+                <span>
+                  <b>Drop a bill here &mdash; or connect the distributor mailbox</b>
+                  <span class="muted">Any of the three formats lands here. You never pick a reader.</span>
+                  <span class="fmts"><span class="fmt pdf">PDF</span><span class="fmt xls">XLSX</span><span class="fmt csv">CSV</span></span>
+                </span>
+              </div>
+
+              <div class="panel-body">
+                <div class="arrival">
+                  <div>
+                    <div class="status-line"><span class="fmt pdf">PDF</span><span class="pill info">From email &middot; 9:14 am</span><span class="pill ok">Matched to PO-2471</span></div>
+                    <h4>AMI Enterprises &middot; Invoice 2A/68334</h4>
+                    <p>4 medicines &middot; &#8377;720 &middot; scanned bill &mdash; layout recognised (read 23 times before)</p>
+                    <p class="not-sale">Not for sale until brought in &amp; counted</p>
+                  </div>
+                  <div class="act"><span class="pill ok">Read &#10003;</span><button class="btn primary small">Bring in &rsaquo;</button></div>
+                </div>
+
+                <div class="arrival">
+                  <div>
+                    <div class="status-line"><span class="fmt xls">XLSX</span><span class="pill info">From email &middot; 9:02 am</span><span class="pill ok">Matched to PO-2472</span></div>
+                    <h4>HealthFirst Pharma &middot; Invoice HF-8931</h4>
+                    <p>14 medicines &middot; &#8377;28,460 &middot; clean spreadsheet &mdash; every column mapped</p>
+                    <p class="not-sale">Not for sale until brought in &amp; counted</p>
+                  </div>
+                  <div class="act"><span class="pill ok">Read &#10003;</span><button class="btn small">Bring in &rsaquo;</button></div>
+                </div>
+
+                <div class="arrival">
+                  <div>
+                    <div class="status-line"><span class="fmt pdf">PDF</span><span class="pill soon">Faint scan</span><span class="pill ok">Matched to PO-2467</span></div>
+                    <h4>Bluebird Traders &middot; Invoice BT-4428</h4>
+                    <p>8 medicines &middot; &#8377;18,220 &middot; 3 fields unclear on the scan &mdash; we&rsquo;ll ask you to glance at those</p>
+                  </div>
+                  <div class="act"><span class="pill soon">3 to check</span><button class="btn small">Bring in &rsaquo;</button></div>
+                </div>
+
+                <div class="arrival">
+                  <div>
+                    <div class="status-line"><span class="fmt csv">CSV</span><span class="pill neutral">Dropped in</span><span class="pill must">No order found</span></div>
+                    <h4>Metro Distributors &middot; Invoice MT-7714</h4>
+                    <p>Bill has no matching placed order &mdash; bring it in on its own, it still won&rsquo;t be saleable until counted</p>
+                  </div>
+                  <div class="act"><button class="btn small">Bring in &rsaquo;</button></div>
+                </div>
+              </div>
+            </section>
+
+            <aside class="panel">
+              <div class="panel-head"><h4>Where bills come from</h4></div>
+              <div class="aside-block">
+                <div class="src-row"><span class="ico">&#9993;</span><span><b>Distributor email</b> &mdash; attachments pulled in automatically</span></div>
+                <div class="src-row"><span class="ico">&#128242;</span><span><b>WhatsApp / portal</b> &mdash; forward or drop the file here</span></div>
+                <div class="src-row"><span class="ico">&#128196;</span><span><b>Paper copy</b> &mdash; kept for the inspector; the digital one does the data entry</span></div>
+              </div>
+              <div class="aside-block">
+                <h4>One of three formats</h4>
+                <p>Even the same distributor scans differently day to day. We detect the format and remember each distributor&rsquo;s layout, so a clean line is never re-typed.</p>
+              </div>
+              <div class="aside-block">
+                <h4>Why it matters</h4>
+                <p>The moment a customer buys a strip, you need a purchase bill for its exact batch. Bringing the bill in is what creates that proof.</p>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+
+      <div class="callouts">
+        <div class="callout auto"><span class="ci">&#10003;</span><span><b>Done for the pharmacist</b>Every channel and format collapses into one queue. The old 30-minute &ldquo;invoice archaeology&rdquo; disappears.</span></div>
+        <div class="callout you"><span class="ci">&#9998;</span><span><b>Still the pharmacist&rsquo;s call</b>Which delivery to open first, and what to keep aside when the shop is busy.</span></div>
+      </div>
+    </section>
+
+    <!-- STAGE 2 — READING ONE BILL -->
+    <section class="stage">
+      <div class="stage-head">
+        <span class="stage-tag">Stage 2</span>
+        <h2>Reading one bill</h2>
+        <p>Opening AMI Enterprises&rsquo; invoice 2A/68334 &mdash; the sample bill, read straight into structured lines.</p>
+      </div>
+
+      <div class="frame">
+        <div class="frame-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><b>RxPharma</b> &rsaquo; Receiving &rsaquo; AMI Enterprises &middot; 2A/68334</div>
+        <div class="frame-body">
+
+          <div class="steps">
+            <span class="on"><span class="n">1</span> Bill</span>
+            <span class="mut"><span class="n">2</span> Match</span>
+            <span class="mut"><span class="n">3</span> Count</span>
+            <span class="mut"><span class="n">4</span> Ready</span>
+          </div>
+          <p class="legend"><b>You are on step 1 of 4.</b> Steps 2&ndash;4 (verify each strip, count, make saleable) are Part 2.</p>
+
+          <div class="read-grid">
+            <section class="panel">
+              <div class="panel-head"><h4>What we read from the bill</h4><span class="pill ok push">2A/68334.pdf read &#10003;</span></div>
+
+              <div class="source-card">
+                <div class="fileico">PDF</div>
+                <div>
+                  <b>2A_68334.pdf</b>
+                  <small>From AMI Enterprises&rsquo; email &middot; 25 Jul 2026 &middot; 4 lines &middot; &#8377;720.00</small>
+                </div>
+                <button class="btn small ghost">Choose another file</button>
+              </div>
+
+              <div class="parsed">
+                <div class="stat good"><b>4</b><small>lines read</small></div>
+                <div class="stat good"><b>4</b><small>matched to your order</small></div>
+                <div class="stat good"><b>0</b><small>new medicines</small></div>
+                <div class="stat warn"><b>1</b><small>field to glance at</small></div>
+              </div>
+
+              <table class="lines">
+                <thead>
+                  <tr>
+                    <th>Medicine (as on bill)</th>
+                    <th>Batch</th>
+                    <th>Expiry</th>
+                    <th>Pack</th>
+                    <th class="center">Qty <span class="faint">bill / order</span></th>
+                    <th class="right">MRP</th>
+                    <th class="right">Rate</th>
+                    <th class="center">Match</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="med"><b>THYRONORM 75 TAB</b><small><span class="arrow">&rarr;</span> Thyronorm 75mcg &middot; Abbott</small></td>
+                    <td class="mono">TMF26091</td>
+                    <td>04/28</td>
+                    <td>120&#8202;S</td>
+                    <td class="center qtycell"><b>2</b> <small>/ 2</small></td>
+                    <td class="right">&#8377;185.10</td>
+                    <td class="right">&#8377;141.07</td>
+                    <td class="center"><span class="matchtick">&#10003;</span></td>
+                  </tr>
+                  <tr>
+                    <td class="med"><b>ONABET CREAM SMALL</b><small><span class="arrow">&rarr;</span> Onabet Cream 15g &middot; Glenmark</small></td>
+                    <td class="mono">OB6003</td>
+                    <td>03/28</td>
+                    <td>15&#8202;GM</td>
+                    <td class="center qtycell"><b>1</b> <small>/ 1</small></td>
+                    <td class="right">&#8377;265.15</td>
+                    <td class="right">&#8377;202.02</td>
+                    <td class="center"><span class="matchtick">&#10003;</span></td>
+                  </tr>
+                  <tr>
+                    <td class="med"><b>AD 100MG CAPSULES</b><small><span class="arrow">&rarr;</span> AD 100mg Caps &middot; generic</small></td>
+                    <td class="mono"><span class="lowconf" title="The scan was faint here — confirm GC25399A vs GC25399B">GC25399A</span></td>
+                    <td>04/28</td>
+                    <td>10&#8202;S</td>
+                    <td class="center qtycell"><b>1</b> <small>/ 1</small></td>
+                    <td class="right">&#8377;128.00</td>
+                    <td class="right">&#8377;97.52</td>
+                    <td class="center"><span class="pill soon">glance</span></td>
+                  </tr>
+                  <tr>
+                    <td class="med"><b>ITU TAB</b><small><span class="arrow">&rarr;</span> Itu 10 Tabs &middot; Yash</small></td>
+                    <td class="mono">T-19526</td>
+                    <td>12/27</td>
+                    <td>10&#8202;TABS</td>
+                    <td class="center qtycell"><b>2</b> <small>/ 2</small></td>
+                    <td class="right">&#8377;87.00</td>
+                    <td class="right">&#8377;66.28</td>
+                    <td class="center"><span class="matchtick">&#10003;</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+
+            <aside class="panel">
+              <div class="panel-head"><h4>Read from the header</h4></div>
+              <div class="aside-block">
+                <p><b>AMI Enterprises</b><br />GST 27ACAPS4364F1ZK<br />DL 20B-TNZ1-362291 &middot; 21B-TNZ1-362293<br />Invoice 2A/68334 &middot; 25 Jul 2026 &middot; due 01 Aug</p>
+              </div>
+              <div class="aside-block">
+                <p class="muted">GST slabs, HSN, batch, expiry, MRP, rate and scheme were all carried forward from the bill. You only fill what the bill cannot prove.</p>
+              </div>
+              <div class="aside-block">
+                <div style="display:flex;justify-content:space-between"><span class="muted">Taxable</span><span class="money">&#8377;685.67</span></div>
+                <div style="display:flex;justify-content:space-between"><span class="muted">GST (CGST+SGST)</span><span class="money">&#8377;34.28</span></div>
+                <div style="display:flex;justify-content:space-between"><span>To pay</span><span class="money">&#8377;720.00</span></div>
+              </div>
+              <div class="aside-block">
+                <button class="btn primary wide">Looks right &mdash; go verify strip by strip &rsaquo;</button>
+                <p class="faint" style="text-align:center;margin-top:.4rem">That&rsquo;s Part 2</p>
+              </div>
+            </aside>
+          </div>
+
+          <div class="callouts">
+            <div class="callout auto"><span class="ci">&#10003;</span><span><b>Read automatically</b>Distributor, GST, invoice no., every line&rsquo;s batch, expiry, MRP, rate and pack &mdash; and each line matched to your medicine master and to the order.</span></div>
+            <div class="callout you"><span class="ci">&#9998;</span><span><b>The one thing that needs you</b>A faint scan left one batch number (AD 100mg) uncertain. It&rsquo;s highlighted &mdash; a glance to confirm, not a whole line to re-type.</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HANDOFF -->
+    <div class="handoff">
+      <h3>What Part 1 hands to Part 2</h3>
+      <p>Once the bill is brought in, it becomes a structured purchase bill sitting against the order &mdash; ready for the real work: physically verifying that every strip&rsquo;s printed batch matches what this bill claims, before any of it can be sold.</p>
+      <span class="chip">Structured lines with batch &amp; expiry</span>
+      <span class="chip">Matched to PO-2471</span>
+      <span class="chip">GST / HSN / rate carried forward</span>
+      <span class="chip">Still &ldquo;not for sale&rdquo;</span>
+      <span class="chip">&rarr; Verify each strip (Part 2)</span>
+    </div>
+
+  </div>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/app/backend/.venv/Scripts/python.exe",
+  "python.analysis.extraPaths": ["app/backend"],
+  "python.testing.pytestEnabled": true,
+  "python.testing.pytestArgs": ["app/backend"]
+}

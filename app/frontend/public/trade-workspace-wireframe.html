@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RxPharma · Buying, Receiving & Distributors</title>
+  <style>
+    :root {
+      --bg:#f4f1ea; --rail:#efece3; --surface:#fff; --surface-2:#faf8f3; --surface-3:#f3f0e8;
+      --line:#e6e1d5; --line-2:#d7d0bf; --ink:#211f1a; --ink-2:#686258; --ink-3:#979084;
+      --brand:#2f6b58; --brand-2:#245646; --brand-weak:#e4f0e9; --green:#2c7a52; --green-weak:#e0f0e6;
+      --amber:#986812; --amber-weak:#f6ecd6; --red:#ae3c2f; --red-weak:#f6e2dd; --blue:#2c6288; --blue-weak:#e4eef5;
+      --shadow:0 .1rem .25rem rgba(31,27,20,.06),0 .45rem 1.25rem rgba(31,27,20,.06);
+      --r:.55rem; --rail-w:14.6rem; --font:"Segoe UI",Verdana,sans-serif; --mono:Consolas,"Courier New",monospace;
+    }
+    * { box-sizing:border-box; }
+    html { font-size:clamp(13px,.38vw + 10px,17px); }
+    html,body { width:100%; height:100%; margin:0; overflow:hidden; }
+    body { color:var(--ink); background:var(--bg); font-family:var(--font); font-size:.78rem; line-height:1.35; font-variant-numeric:tabular-nums; }
+    button,input,select { font:inherit; }
+    button { cursor:pointer; }
+    button:disabled { cursor:not-allowed; opacity:.45; }
+    .app { display:grid; grid-template-columns:var(--rail-w) minmax(0,1fr); grid-template-rows:minmax(0,1fr); height:100%; }
+    .rail { display:flex; flex-direction:column; min-height:0; overflow:hidden; padding:.7rem .6rem; background:var(--rail); border-right:1px solid var(--line); }
+    .brand { display:flex; align-items:center; gap:.6rem; padding:.25rem .45rem .8rem; }
+    .logo { display:grid; place-items:center; width:2rem; height:2rem; color:#fff; background:var(--brand); border-radius:.5rem; font-weight:800; }
+    .brand b { display:block; font-size:.86rem; }.brand small { display:block; color:var(--ink-3); font-size:.58rem; letter-spacing:.1em; text-transform:uppercase; }
+    .rail-label { margin:.65rem .55rem .3rem; color:var(--ink-3); font-size:.56rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+    .nav { display:flex; flex-direction:column; gap:.16rem; }
+    .nav button { display:flex; align-items:center; gap:.6rem; width:100%; padding:.45rem .6rem; color:var(--ink-2); background:transparent; border:0; border-radius:.42rem; text-align:left; }
+    .nav button:hover { color:var(--ink); background:rgba(255,255,255,.55); }
+    .nav button.on { color:var(--ink); background:var(--surface); box-shadow:var(--shadow); font-weight:700; }
+    .nav .ico { display:grid; place-items:center; width:1.25rem; height:1.25rem; color:var(--brand); font-size:.9rem; }
+    .rail-note { margin-top:auto; padding:.7rem .55rem; color:var(--ink-2); border-top:1px solid var(--line); }
+    .rail-note b { display:block; color:var(--ink); }.rail-note small { color:var(--ink-3); }
+
+    .main { display:grid; grid-template-rows:3rem minmax(0,1fr); min-width:0; min-height:0; }
+    .topbar { display:flex; align-items:center; gap:.8rem; min-width:0; padding:0 .9rem; background:var(--surface-2); border-bottom:1px solid var(--line); }
+    .global-find { display:flex; align-items:center; gap:.45rem; width:min(24rem,40vw); padding:.38rem .65rem; color:var(--ink-3); background:var(--surface); border:1px solid var(--line-2); border-radius:.45rem; }
+    .global-find input { width:100%; padding:0; background:transparent; border:0; outline:0; }
+    .shop { margin-left:auto; color:var(--ink-2); font-weight:650; white-space:nowrap; }
+    .today { padding:.24rem .55rem; color:var(--brand); background:var(--brand-weak); border-radius:999rem; font-weight:700; white-space:nowrap; }
+    .content { min-width:0; min-height:0; padding:.6rem; overflow:hidden; }
+    .screen { display:none; grid-template-rows:auto minmax(0,1fr); gap:.5rem; width:100%; height:100%; min-width:0; min-height:0; overflow:hidden; }
+    .screen.on { display:grid; }
+    .screen-head { display:flex; align-items:center; gap:.7rem; min-width:0; }
+    .screen-head h1 { margin:0; font-size:1.08rem; font-weight:750; letter-spacing:0; }
+    .screen-head p { margin:0; color:var(--ink-2); font-size:.68rem; }
+    .screen-head .push { margin-left:auto; }
+    .saved { color:var(--green); font-size:.66rem; font-weight:700; }
+    .btn { padding:.38rem .7rem; color:var(--ink); background:var(--surface); border:1px solid var(--line-2); border-radius:.42rem; font-weight:650; }
+    .btn:hover { border-color:var(--brand); }.btn.primary { color:#fff; background:var(--brand); border-color:var(--brand); }.btn.primary:hover { background:var(--brand-2); }
+    .btn.ghost { color:var(--ink-2); background:transparent; }.btn.danger { color:var(--red); border-color:var(--red); }
+    .btn.small { padding:.24rem .5rem; font-size:.66rem; }.btn.wide { width:100%; }
+    .icon-btn { display:grid; place-items:center; width:2rem; height:2rem; padding:0; color:var(--ink-2); background:var(--surface); border:1px solid var(--line-2); border-radius:.42rem; }
+    .tabs { display:inline-flex; align-items:center; flex:none; padding:.18rem; background:var(--surface-3); border:1px solid var(--line); border-radius:.45rem; }
+    .tabs button { display:inline-flex; align-items:center; justify-content:center; gap:.3rem; min-height:1.65rem; padding:.3rem .6rem; color:var(--ink-2); background:transparent; border:0; border-radius:.32rem; font-weight:650; white-space:nowrap; }
+    .tabs button.on { color:var(--ink); background:var(--surface); box-shadow:0 .08rem .18rem rgba(0,0,0,.08); }
+    .panel { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; background:var(--surface); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); }
+    .panel-head { display:flex; align-items:center; gap:.6rem; flex:none; min-height:2.35rem; padding:.45rem .65rem; background:var(--surface-2); border-bottom:1px solid var(--line); }
+    .panel-head h2,.panel-head h3 { margin:0; font-size:.78rem; }.panel-head small { color:var(--ink-3); }.panel-head .push { margin-left:auto; }
+    .scroll { flex:1; min-width:0; min-height:0; overflow:auto; scrollbar-width:thin; }
+    .empty { padding:1rem; color:var(--ink-3); text-align:center; }
+    .mono { font-family:var(--mono); font-size:.68rem; }
+    .money { font-weight:750; white-space:nowrap; }.muted { color:var(--ink-2); }.faint { color:var(--ink-3); }
+    .pill { display:inline-flex; align-items:center; gap:.22rem; padding:.1rem .4rem; border-radius:999rem; font-size:.59rem; font-weight:750; white-space:nowrap; }
+    .pill.must { color:var(--red); background:var(--red-weak); }.pill.soon { color:var(--amber); background:var(--amber-weak); }
+    .pill.ok { color:var(--green); background:var(--green-weak); }.pill.info { color:var(--blue); background:var(--blue-weak); }.pill.neutral { color:var(--ink-2); background:var(--surface-3); }
+    .count { display:grid; place-items:center; min-width:1.25rem; height:1.25rem; color:var(--brand); background:var(--brand-weak); border-radius:999rem; font-size:.62rem; font-weight:800; }
+    table { width:100%; border-collapse:collapse; }
+    th { position:sticky; top:0; z-index:1; padding:.38rem .5rem; color:var(--ink-3); background:var(--surface-3); border-bottom:1px solid var(--line-2); font-size:.55rem; letter-spacing:.055em; text-align:left; text-transform:uppercase; }
+    td { padding:.42rem .5rem; border-bottom:1px solid var(--line); vertical-align:middle; }
+    tbody tr:last-child td { border-bottom:0; } tbody tr:hover td { background:#fcfbf8; }
+    .right { text-align:right; }.center { text-align:center; }
+    .field { display:flex; align-items:center; gap:.35rem; min-width:0; padding:.34rem .5rem; background:var(--surface); border:1px solid var(--line-2); border-radius:.4rem; }
+    .field input,.field select { width:100%; min-width:0; padding:0; background:transparent; border:0; outline:0; }
+    .qty-input { width:3.5rem; padding:.28rem .35rem; border:1px solid var(--line-2); border-radius:.35rem; text-align:center; font-weight:750; }
+
+    /* Buy */
+    .buy-body { display:grid; grid-template-rows:auto minmax(0,1fr); gap:.45rem; min-width:0; min-height:0; }
+    .buy-toolbar { display:flex; align-items:center; flex-wrap:nowrap; gap:.38rem; min-width:0; }
+    .buy-toolbar > .field,.buy-toolbar > .btn,.buy-toolbar > .tabs { height:2rem; }
+    .buy-toolbar .field { flex:1 1 10rem; width:auto; min-width:8rem; max-width:20rem; }.buy-toolbar > .btn { flex:none; min-height:0; padding:.3rem .5rem; white-space:nowrap; }.buy-toolbar .tabs { margin-left:auto; }.buy-toolbar .tabs button { min-height:0; height:100%; }
+    .buy-pane { display:none; min-width:0; min-height:0; }.buy-pane.on { display:grid; }
+    #buy-plan { grid-template-columns:minmax(0,1fr) minmax(16rem,20rem); gap:.5rem; }
+    #buy-orders { grid-template-columns:minmax(0,1fr) minmax(15rem,19rem); gap:.5rem; }
+    .medicine b { display:block; }.medicine small { display:block; color:var(--ink-3); }
+    .reason .pill { display:inline-flex; }.reason small { display:block; margin-top:.15rem; color:var(--ink-3); }
+    .supplier-pick { display:flex; flex-direction:column; gap:.08rem; width:100%; min-width:0; padding:.22rem .4rem; color:var(--brand); background:var(--brand-weak); border:1px solid transparent; border-radius:.35rem; text-align:left; }
+    .supplier-pick b,.supplier-pick small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .supplier-pick:hover { border-color:var(--brand); }.supplier-pick small { color:var(--ink-2); }
+    .buy-row--must td:first-child { border-left:.22rem solid var(--red); }.buy-row--soon td:first-child { border-left:.22rem solid var(--amber); }
+    .buy-row--normal td:first-child { border-left:.22rem solid var(--line-strong,var(--line-2)); }.buy-row--stop { opacity:.62; }
+    .plan-table { table-layout:fixed; }
+    .plan-table th:nth-child(1) { width:18%; }.plan-table th:nth-child(2) { width:27%; }.plan-table th:nth-child(3) { width:11%; }.plan-table th:nth-child(4) { width:9%; }.plan-table th:nth-child(5) { width:8%; }.plan-table th:nth-child(6) { width:27%; }
+    .plan-table td { vertical-align:middle; }.plan-table tbody tr { height:3.35rem; }.plan-table .pill { max-width:100%; }
+    .basket { display:flex; flex-direction:column; gap:.35rem; padding:.55rem .65rem; border-bottom:1px solid var(--line); }
+    .basket-top { display:flex; align-items:center; gap:.4rem; }.basket-top b { flex:1; }.basket-lines { color:var(--ink-2); font-size:.65rem; }
+    .basket-foot { margin-top:auto; padding:.6rem; background:var(--surface-2); border-top:1px solid var(--line); }
+    .basket-total { display:flex; justify-content:space-between; margin-bottom:.45rem; font-weight:750; }
+    .order-card { display:grid; grid-template-columns:minmax(9rem,1fr) auto auto auto; align-items:center; gap:.6rem; padding:.55rem .65rem; border-bottom:1px solid var(--line); }
+    .order-card b { display:block; }.order-card small { color:var(--ink-3); }.arrival { color:var(--green); font-weight:700; }
+    .order-summary { padding:.65rem; }.summary-number { font-size:1.35rem; font-weight:800; }.summary-label { color:var(--ink-3); font-size:.62rem; }
+
+    /* Receiving */
+    .receive-layout { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(17rem,.75fr); gap:.5rem; min-width:0; min-height:0; }
+    .shipment { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.55rem; padding:.6rem .7rem; border-bottom:1px solid var(--line); }
+    .shipment h3 { margin:0 0 .15rem; font-size:.8rem; }.shipment p { margin:.12rem 0; color:var(--ink-2); font-size:.65rem; }
+    .shipment-actions { display:flex; align-items:center; gap:.32rem; }.status-line { display:flex; align-items:center; gap:.35rem; margin-bottom:.2rem; }
+    .aside-block { padding:.65rem; border-bottom:1px solid var(--line); }.aside-block:last-child { border-bottom:0; }
+    .aside-block h3 { margin:0 0 .35rem; font-size:.72rem; }.aside-block p { margin:.2rem 0; color:var(--ink-2); }
+    .not-sale { color:var(--red); font-weight:750; }
+    .rush-callout { padding:.55rem; color:var(--amber); background:var(--amber-weak); border-radius:.42rem; }
+
+    /* Receipt workbench */
+    .receipt-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.6rem; }
+    .receipt-title h1 { margin:0; font-size:1rem; }.receipt-title p { margin:0; color:var(--ink-2); }
+    .block-sale { padding:.3rem .55rem; color:var(--red); background:var(--red-weak); border:1px solid #e8b9af; border-radius:.4rem; font-weight:750; }
+    .receipt-body { display:grid; grid-template-rows:auto minmax(0,1fr); gap:.45rem; min-height:0; }
+    .steps { display:grid; grid-template-columns:repeat(4,1fr); gap:.25rem; padding:.25rem; background:var(--surface-3); border:1px solid var(--line); border-radius:.5rem; }
+    .steps button { display:flex; align-items:center; justify-content:center; gap:.35rem; padding:.4rem; color:var(--ink-2); background:transparent; border:0; border-radius:.36rem; font-weight:700; }
+    .steps button.on { color:var(--ink); background:var(--surface); box-shadow:0 .08rem .2rem rgba(0,0,0,.08); }.steps button.done { color:var(--green); }
+    .step-pane { display:none; height:100%; min-height:0; }.step-pane.on { display:grid; }
+    .receipt-grid { grid-template-columns:minmax(0,1fr) minmax(15rem,20rem); gap:.5rem; min-height:0; }
+    .drop { display:grid; place-items:center; min-height:7rem; margin:.7rem; padding:1rem; color:var(--ink-2); background:var(--surface-2); border:1px dashed var(--line-2); border-radius:.5rem; text-align:center; }
+    .drop b { display:block; color:var(--ink); font-size:.85rem; }.parsed { display:grid; grid-template-columns:repeat(3,1fr); gap:.35rem; padding:.65rem; }
+    .stat { padding:.5rem; background:var(--surface-2); border:1px solid var(--line); border-radius:.42rem; }.stat b { display:block; font-size:.95rem; }.stat small { color:var(--ink-3); }
+    .attention { display:flex; align-items:center; gap:.55rem; padding:.55rem .65rem; border-bottom:1px solid var(--line); }.attention > div:first-child { flex:1; }.attention b { display:block; }.attention small { color:var(--ink-2); }
+    .line-check { display:grid; grid-template-columns:minmax(0,1fr) repeat(3,minmax(6rem,.42fr)); gap:.5rem; align-items:end; padding:.75rem; }
+    .line-check label { display:flex; flex-direction:column; gap:.22rem; color:var(--ink-3); font-size:.6rem; }.line-check input { padding:.38rem .45rem; border:1px solid var(--line-2); border-radius:.38rem; }
+    .progress { height:.38rem; overflow:hidden; background:var(--surface-3); border-radius:99rem; }.progress span { display:block; width:43%; height:100%; background:var(--brand); }
+    .ready-list { display:grid; grid-template-columns:repeat(4,1fr); gap:.4rem; padding:.7rem; }.ready-item { padding:.6rem; background:var(--surface-2); border:1px solid var(--line); border-radius:.42rem; }.ready-item b { display:block; font-size:.95rem; }.ready-item small { color:var(--ink-3); }
+
+    /* Distributors */
+    .dist-directory { display:grid; grid-template-rows:auto minmax(0,1fr) auto; min-width:0; min-height:0; }
+    .dist-table { table-layout:fixed; }.dist-table th:nth-child(1) { width:40%; }.dist-table th:nth-child(2) { width:35%; }.dist-table th:nth-child(3) { width:25%; }
+    .dist-row { cursor:pointer; }.dist-row td { height:3.15rem; vertical-align:middle; }.dist-row td:first-child b { display:block; font-size:.78rem; }.dist-row td:first-child small { display:block; color:var(--ink-3); }
+    .bill-link { display:inline-flex; align-items:center; gap:.35rem; padding:.22rem .42rem; color:var(--brand); background:var(--brand-weak); border:1px solid transparent; border-radius:.35rem; font-weight:700; }
+    .bill-link:hover { border-color:var(--brand); }.bill-link small { color:var(--ink-2); font-weight:500; }
+    .week-total { display:flex; align-items:center; gap:1rem; min-height:3.5rem; padding:.55rem .75rem; background:var(--brand-weak); border-top:1px solid var(--brand); }
+    .week-total span:first-child { flex:1; }.week-total small { display:block; color:var(--ink-2); }.week-total b { color:var(--brand-2); font-size:1.35rem; }
+    .dist-detail { display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:.45rem; min-width:0; min-height:0; }
+    .account-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.6rem; }
+    .account-title h1 { margin:0; font-size:1.05rem; }.account-title p { margin:.08rem 0; color:var(--ink-2); }
+    .bill-filters { display:inline-flex; align-items:center; gap:.18rem; padding:.18rem; background:var(--surface-3); border:1px solid var(--line); border-radius:.45rem; }
+    .bill-filters button { min-height:1.7rem; padding:.3rem .7rem; color:var(--ink-2); background:transparent; border:0; border-radius:.32rem; font-weight:700; }
+    .bill-filters button.on { color:var(--ink); background:var(--surface); box-shadow:0 .08rem .18rem rgba(0,0,0,.08); }
+    .dist-bills { table-layout:fixed; }.dist-bills th:nth-child(1) { width:27%; }.dist-bills th:nth-child(2) { width:24%; }.dist-bills th:nth-child(3) { width:24%; }.dist-bills th:nth-child(4) { width:25%; }
+    .dist-bills tbody tr { cursor:pointer; }.dist-bills td { height:3.2rem; vertical-align:middle; }.dist-bills td:first-child b { display:block; }.dist-bills td:first-child small { display:block; color:var(--ink-3); }
+    .dist-bills tr[hidden] { display:none; }.owe-cell { display:flex; align-items:center; justify-content:flex-end; gap:.45rem; }.owe-cell b { font-size:.8rem; }
+    .dist-week-foot { display:flex; align-items:center; justify-content:flex-end; gap:1rem; min-height:3.25rem; padding:.5rem .75rem; background:var(--surface-2); border:1px solid var(--line); border-radius:var(--r); }
+    .dist-week-foot span { color:var(--ink-2); }.dist-week-foot b { color:var(--brand-2); font-size:1.2rem; }
+    .bill-meta { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.4rem; }.bill-meta div { padding:.5rem; background:var(--surface-2); border:1px solid var(--line); border-radius:.4rem; }.bill-meta small { display:block; color:var(--ink-3); }.bill-meta b { display:block; margin-top:.1rem; }
+    .purchase-lines { min-width:52rem; }.purchase-lines th,.purchase-lines td { white-space:nowrap; }.purchase-lines td:nth-child(2) { white-space:normal; }.purchase-lines td:nth-child(2) b,.purchase-lines td:nth-child(2) small { display:block; }.purchase-lines td:nth-child(2) small { color:var(--ink-3); }
+    .purchase-totals { display:grid; grid-template-columns:1fr auto; gap:.25rem 1.5rem; width:min(23rem,100%); margin-left:auto; }.purchase-totals span:nth-last-child(-n+2) { padding-top:.4rem; border-top:2px solid var(--line-2); font-size:.82rem; font-weight:800; }
+
+    /* Drawer */
+    .overlay { position:fixed; inset:0; z-index:50; display:none; justify-content:flex-end; background:rgba(31,28,22,.32); }
+    .overlay.on { display:flex; }.drawer { display:grid; grid-template-rows:auto minmax(0,1fr) auto; width:min(48rem,calc(100vw - var(--rail-w) - .8rem)); min-width:0; height:100%; background:var(--surface); border-left:1px solid var(--line); box-shadow:-.6rem 0 1.8rem rgba(25,22,17,.12); }
+    .drawer.wide { width:min(68rem,calc(100vw - var(--rail-w) - .8rem)); }
+    .drawer-head { display:flex; align-items:center; gap:.6rem; padding:.65rem .8rem; background:var(--surface-2); border-bottom:1px solid var(--line); }.drawer-head h2 { margin:0; font-size:.92rem; }.drawer-head p { margin:0; color:var(--ink-3); font-size:.63rem; }.drawer-head .push { margin-left:auto; }
+    .drawer-body { min-width:0; min-height:0; overflow:auto; padding:.7rem; }.drawer-foot { display:flex; align-items:center; justify-content:flex-end; gap:.4rem; padding:.55rem .7rem; background:var(--surface-2); border-top:1px solid var(--line); }
+    .compare-table tr.best td { background:var(--green-weak); }.offer { font-weight:750; }.math { color:var(--brand); font-weight:800; }
+    .drawer-section { margin-bottom:.7rem; padding:.65rem; border:1px solid var(--line); border-radius:.5rem; }.drawer-section h3 { margin:0 0 .45rem; font-size:.76rem; }.drawer-section:last-child { margin-bottom:0; }
+    .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem; }.form-grid label { display:flex; flex-direction:column; gap:.2rem; color:var(--ink-3); font-size:.6rem; }.form-grid input,.form-grid select { width:100%; padding:.38rem .45rem; color:var(--ink); background:var(--surface); border:1px solid var(--line-2); border-radius:.38rem; }.form-grid .full { grid-column:1/-1; }
+    .auto { color:var(--green); font-size:.57rem; font-weight:700; }.trace { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:stretch; gap:1.2rem; margin:.8rem 0; }.trace-node { position:relative; padding:.65rem; background:var(--surface-2); border:1px solid var(--line-2); border-radius:.48rem; }.trace-node:not(:last-child)::after { content:"›"; position:absolute; right:-.85rem; top:50%; color:var(--brand); font-size:1.25rem; transform:translateY(-50%); }.trace-node small { display:block; color:var(--ink-3); }.trace-node b { display:block; margin:.15rem 0; }.correction { padding:.55rem; color:var(--amber); background:var(--amber-weak); border-radius:.42rem; }
+
+    @media (max-width:64em) {
+      :root { --rail-w:12.2rem; }
+      #buy-plan,#buy-orders,.receive-layout { grid-template-columns:minmax(0,1fr) minmax(14rem,17rem); }
+      .trace { grid-template-columns:1fr; gap:.35rem; }.trace-node:not(:last-child)::after { content:"↓"; right:auto; top:auto; left:50%; bottom:-.7rem; transform:translateX(-50%); }
+      .plan-table,.plan-table tbody { display:block; width:100%; }
+      .plan-table thead { display:none; }
+      .plan-table tr { display:grid; grid-template-columns:1.05fr .85fr 1.2fr; grid-template-areas:"medicine reason supplier" "sold stock buy"; align-items:center; gap:.28rem .42rem; padding:.42rem .48rem; border-bottom:1px solid var(--line); }
+      .plan-table td { display:block; min-width:0; padding:0; overflow:hidden; border:0 !important; text-align:left; }
+      .plan-table td:nth-child(1) { grid-area:medicine; }.plan-table td:nth-child(2) { grid-area:reason; }.plan-table td:nth-child(3) { grid-area:sold; }.plan-table td:nth-child(4) { grid-area:stock; }.plan-table td:nth-child(5) { grid-area:buy; }.plan-table td:nth-child(6) { grid-area:supplier; }
+      #screen-buy.on .plan-table td:nth-child(3)::before,#screen-buy.on .plan-table td:nth-child(4)::before,#screen-buy.on .plan-table td:nth-child(5)::before { display:block; color:var(--ink-3); font-size:.5rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; }
+      #screen-buy.on .plan-table td:nth-child(3)::before { content:"Sold yesterday"; }#screen-buy.on .plan-table td:nth-child(4)::before { content:"In hand"; }#screen-buy.on .plan-table td:nth-child(5)::before { content:"Buy strips"; }
+      .plan-table .reason small { display:none; }.plan-table .qty-input { width:3rem; }
+      .plan-table tbody tr { height:auto; }
+      .buy-row--must,.buy-row--soon,.buy-row--normal { border-left:.22rem solid var(--line-2); }
+      .buy-row--must { border-left-color:var(--red); }.buy-row--soon { border-left-color:var(--amber); }
+    }
+    @media (max-height:40em) {
+      .main { grid-template-rows:2.65rem minmax(0,1fr); }.content { padding:.4rem; }.screen { gap:.35rem; }.panel-head { min-height:2rem; padding:.32rem .55rem; }
+      td { padding:.32rem .42rem; }.screen-head p { display:none; }.buy-toolbar { min-height:1.9rem; }.shipment { padding:.42rem .55rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="rail">
+      <div class="brand"><span class="logo">Rx</span><span><b>RxPharma</b><small>Pharmacy OS</small></span></div>
+      <div class="rail-label">Buy &amp; Stock</div>
+      <nav class="nav">
+        <button class="on" data-view="buy" onclick="showView('buy')"><span class="ico">⇧</span><span>Buying</span></button>
+        <button data-view="receive" onclick="showView('receive')"><span class="ico">⇩</span><span>Receiving</span></button>
+        <button data-view="distributors" onclick="showView('distributors')"><span class="ico">◎</span><span>Distributors</span></button>
+        <button disabled><span class="ico">↩</span><span>Returns</span></button>
+      </nav>
+      <div class="rail-label">People &amp; Money</div>
+      <nav class="nav"><button disabled><span class="ico">₹</span><span>Udhaar</span></button><button disabled><span class="ico">▤</span><span>Reports</span></button></nav>
+      <div class="rail-note"><b>Priya</b><small>Pharmacist · today 31 Jul</small></div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <label class="global-find">⌕ <input placeholder="Find medicine, distributor, order or bill…" /></label>
+        <span class="shop">Sunrise Medical &amp; General Stores</span><span class="today">Today</span>
+      </header>
+      <div class="content">
+        <!-- BUY MEDICINES -->
+        <section class="screen on" id="screen-buy">
+          <header class="screen-head">
+            <div><h1>What to buy today</h1><p>Promised medicines first, then likely stock-outs, then yesterday's sold stock.</p></div>
+            <span class="saved push">✓ Draft saves itself</span>
+          </header>
+          <div class="buy-body">
+            <div class="buy-toolbar">
+              <label class="field">⌕ <input placeholder="Add a medicine to today's list" /></label>
+              <button class="btn small">Everything</button><button class="btn small">Must get today</button><button class="btn small">Can wait</button>
+              <div class="tabs"><button class="on" data-buytab="plan" onclick="showBuyTab('plan')">To buy <span class="count">18</span></button><button data-buytab="orders" onclick="showBuyTab('orders')">Orders sent <span class="count">7</span></button></div>
+            </div>
+
+            <div class="buy-pane on" id="buy-plan">
+              <section class="panel">
+                <div class="panel-head"><h2>Start from the top</h2><small>All quantities are strips</small><span class="push pill info">Yesterday + promises + stock</span></div>
+                <div class="scroll">
+                  <table class="plan-table">
+                    <thead><tr><th>Medicine</th><th>Why now</th><th class="right">Sold yesterday</th><th class="right">In hand</th><th class="center">Buy</th><th>From</th></tr></thead>
+                    <tbody>
+                      <tr class="buy-row--must"><td class="medicine"><b>Telma 40</b><small>telmisartan 40 mg</small></td><td class="reason"><span class="pill must">Customer waiting</span><small>Mrs Shah · needs 4 by 6 pm</small></td><td class="right">2</td><td class="right">0</td><td class="center"><input class="qty-input" value="4" /></td><td><button class="supplier-pick" onclick="openCompare('Telma 40','4')"><b>Apex Agencies ▾</b><small>₹42.10 each · exact 4</small></button></td></tr>
+                      <tr class="buy-row--must"><td class="medicine"><b>Cetirizine 10</b><small>cetirizine 10 mg</small></td><td class="reason"><span class="pill must">Customer waiting</span><small>Mr Patil · pickup after 5 pm</small></td><td class="right">5</td><td class="right">2</td><td class="center"><input class="qty-input" value="5" /></td><td><button class="supplier-pick" onclick="openCompare('Cetirizine 10','5')"><b>Metro Distributors ▾</b><small>₹13.80 each · exact 5</small></button></td></tr>
+                      <tr class="buy-row--soon"><td class="medicine"><b>Crocin 650</b><small>paracetamol 650 mg</small></td><td class="reason"><span class="pill soon">May finish today</span><small>50 sold yesterday · only 30 left</small></td><td class="right"><b>50</b></td><td class="right">30</td><td class="center"><input class="qty-input" value="30" /></td><td><button id="crocin-supplier" class="supplier-pick" onclick="openCompare('Crocin 650','30')"><b>HealthFirst Pharma ▾</b><small>5+1 · actual ₹24.58</small></button></td></tr>
+                      <tr class="buy-row--soon"><td class="medicine"><b>Dolo 650</b><small>paracetamol 650 mg</small></td><td class="reason"><span class="pill soon">Selling fast</span><small>32 sold · about half a day left</small></td><td class="right"><b>32</b></td><td class="right">12</td><td class="center"><input class="qty-input" value="24" /></td><td><button class="supplier-pick" onclick="openCompare('Dolo 650','24')"><b>Bluebird Traders ▾</b><small>10+1 · actual ₹26.82</small></button></td></tr>
+                      <tr class="buy-row--normal"><td class="medicine"><b>Pan-D 40</b><small>pantoprazole + domperidone</small></td><td class="reason"><span class="pill neutral">Refill sold stock</span><small>Steady sale · 2 days remain</small></td><td class="right">14</td><td class="right">20</td><td class="center"><input class="qty-input" value="10" /></td><td><button class="supplier-pick" onclick="openCompare('Pan-D 40','10')"><b>Apex Agencies ▾</b><small>10+2 · actual ₹28.40</small></button></td></tr>
+                      <tr class="buy-row--normal"><td class="medicine"><b>Azithral 500</b><small>azithromycin 500 mg</small></td><td class="reason"><span class="pill neutral">Refill sold stock</span><small>8 sold · one day remains</small></td><td class="right">8</td><td class="right">7</td><td class="center"><input class="qty-input" value="6" /></td><td><button class="supplier-pick" onclick="openCompare('Azithral 500','6')"><b>Metro Distributors ▾</b><small>₹92.00 each</small></button></td></tr>
+                      <tr class="buy-row--stop"><td class="medicine"><b>Allegra 120</b><small>fexofenadine 120 mg</small></td><td class="reason"><span class="pill ok">Do not buy now</span><small>38 strips in hand · slow sale</small></td><td class="right">2</td><td class="right">38</td><td class="center">—</td><td class="muted">Enough stock</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <aside class="panel">
+                <div class="panel-head"><h2>Orders forming</h2><span class="push count">3</span></div>
+                <div class="scroll" id="basket-list">
+                  <div class="basket"><div class="basket-top"><b>Apex Agencies</b><span class="money">₹1,821</span></div><div class="basket-lines">Telma 40 · 4 &nbsp;•&nbsp; Pan-D 40 · 10</div><span class="pill info">2 medicines</span></div>
+                  <div class="basket"><div class="basket-top"><b>HealthFirst Pharma</b><span class="money">₹738</span></div><div class="basket-lines">Crocin 650 · buy 25 + 5 free</div><span class="pill ok">Lowest actual cost</span></div>
+                  <div class="basket"><div class="basket-top"><b>Metro Distributors</b><span class="money">₹621</span></div><div class="basket-lines">Cetirizine 10 · 5 &nbsp;•&nbsp; Azithral 500 · 6</div><span class="pill neutral">Arrives by 4 pm</span></div>
+                </div>
+                <div class="basket-foot"><div class="basket-total"><span>Today's draft</span><span>₹3,180</span></div><button class="btn primary wide" onclick="openDrawer('order-review')">Review &amp; send 3 orders</button></div>
+              </aside>
+            </div>
+
+            <div class="buy-pane" id="buy-orders">
+              <section class="panel">
+                <div class="panel-head"><h2>Orders sent today</h2><small>Grouped by distributor</small><button class="btn small push">Show older orders</button></div>
+                <div class="scroll">
+                  <div class="order-card"><span><b>Apex Agencies</b><small>PO-2471 · 6 medicines · sent 9:12 am</small></span><span class="money">₹4,260</span><span class="pill ok">Coming by 3 pm</span><button class="btn small" onclick="openReceipt('Apex Agencies','PO-2471')">Receive ›</button></div>
+                  <div class="order-card"><span><b>HealthFirst Pharma</b><small>PO-2472 · 4 medicines · sent 9:18 am</small></span><span class="money">₹2,140</span><span class="pill soon">At counter now</span><button class="btn small primary" onclick="openReceipt('HealthFirst Pharma','PO-2472')">Check now</button></div>
+                  <div class="order-card"><span><b>Metro Distributors</b><small>PO-2473 · 8 medicines · sent 9:24 am</small></span><span class="money">₹6,890</span><span class="pill info">Confirmed · 5 pm</span><button class="btn small" onclick="goReceive()">See arrival</button></div>
+                  <div class="order-card"><span><b>Bluebird Traders</b><small>PO-2467 · 3 medicines · sent yesterday</small></span><span class="money">₹1,840</span><span class="pill neutral">Kept aside</span><button class="btn small" onclick="openReceipt('Bluebird Traders','PO-2467')">Continue receiving</button></div>
+                  <div class="order-card"><span><b>CarePlus Agencies</b><small>PO-2465 · 5 medicines</small></span><span class="money">₹3,715</span><span class="pill ok">Received ✓</span><button class="btn small" onclick="showDistributor('CarePlus Agencies')">See account</button></div>
+                </div>
+              </section>
+              <aside class="panel"><div class="panel-head"><h2>Today</h2></div><div class="order-summary"><div class="summary-number">7</div><div class="summary-label">orders sent</div><hr /><div class="summary-number">3</div><div class="summary-label">coming this evening</div><hr /><div class="summary-number">1</div><div class="summary-label">kept aside to finish</div></div></aside>
+            </div>
+          </div>
+        </section>
+
+        <!-- RECEIVE QUEUE -->
+        <section class="screen" id="screen-receive">
+          <header class="screen-head"><div><h1>Goods arriving today</h1><p>An order stays beside every delivery. Anything kept aside is unavailable for sale.</p></div><button class="btn push">Import a bill without an order</button></header>
+          <div class="receive-layout">
+            <section class="panel">
+              <div class="panel-head"><h2>At the counter &amp; coming today</h2><span class="count">6</span><div class="tabs push"><button class="on">Today</button><button>Kept aside</button><button>Completed</button></div></div>
+              <div class="scroll">
+                <article class="shipment" id="rush-shipment"><div><div class="status-line"><span class="pill must">Driver waiting</span><span class="pill soon">Evening rush</span></div><h3>HealthFirst Pharma · PO-2472</h3><p>4 medicines · 2 cartons · purchase bill HF-8931 available</p><p class="not-sale">Not available for sale until checked</p></div><div class="shipment-actions"><button class="btn small ghost" onclick="keepAside()">Keep aside</button><button class="btn small primary" onclick="openReceipt('HealthFirst Pharma','PO-2472')">Check now</button></div></article>
+                <article class="shipment"><div><div class="status-line"><span class="pill info">Coming by 3 pm</span></div><h3>Apex Agencies · PO-2471</h3><p>6 medicines · promised scheme: Pan-D 10+2</p></div><div class="shipment-actions"><button class="btn small" onclick="openReceipt('Apex Agencies','PO-2471')">Open order</button></div></article>
+                <article class="shipment"><div><div class="status-line"><span class="pill neutral">Kept aside · 7:42 pm yesterday</span></div><h3>Bluebird Traders · PO-2467</h3><p>Bill imported · 3 lines matched · physical count still pending</p><p class="not-sale">3 lines remain unavailable</p></div><div class="shipment-actions"><button class="btn small primary" onclick="openReceipt('Bluebird Traders','PO-2467')">Continue where I stopped</button></div></article>
+                <article class="shipment"><div><div class="status-line"><span class="pill ok">Ready to put away</span></div><h3>CarePlus Agencies · PO-2465</h3><p>5 medicines checked · labels printed · stock entered</p></div><div class="shipment-actions"><button class="btn small">Shelf 5 lines</button></div></article>
+                <article class="shipment"><div><div class="status-line"><span class="pill info">Coming by 5 pm</span></div><h3>Metro Distributors · PO-2473</h3><p>8 medicines · customer medicine inside</p></div><div class="shipment-actions"><button class="btn small" onclick="openReceipt('Metro Distributors','PO-2473')">Open order</button></div></article>
+              </div>
+            </section>
+            <aside class="panel">
+              <div class="panel-head"><h2>When the shop is busy</h2></div>
+              <div class="aside-block"><div class="rush-callout"><b>Keep it aside safely</b><br />Link the distributor/order, keep the cartons marked, and return later. Nothing enters saleable stock.</div></div>
+              <div class="aside-block"><h3>Waiting to finish</h3><p><b>Bluebird Traders</b><br />Count 3 physical lines</p><button class="btn small" onclick="openReceipt('Bluebird Traders','PO-2467')">Resume exact line ›</button></div>
+              <div class="aside-block"><h3>No placed order?</h3><p>Import the purchase bill first. The delivery still remains unavailable until matched and counted.</p><button class="btn small">Import PDF / CSV</button></div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- RECEIPT WORKBENCH -->
+        <section class="screen" id="screen-receipt">
+          <header class="receipt-head">
+            <button class="icon-btn" onclick="showView('receive')" title="Back">←</button>
+            <div class="receipt-title"><h1 id="receipt-name">HealthFirst Pharma · PO-2472</h1><p>Purchase bill HF-8931 · delivery at counter</p></div>
+            <div style="display:flex;align-items:center;gap:.4rem"><span class="block-sale">Not for sale yet</span><button class="btn ghost" onclick="keepReceiptAside()">Keep aside</button></div>
+          </header>
+          <div class="receipt-body">
+            <nav class="steps"><button class="on" data-step="bill" onclick="showStep('bill')"><span>1</span> Bill</button><button data-step="match" onclick="showStep('match')"><span>2</span> Match</button><button data-step="count" onclick="showStep('count')"><span>3</span> Count</button><button data-step="ready" onclick="showStep('ready')"><span>4</span> Ready</button></nav>
+            <div class="step-pane on receipt-grid" id="step-bill">
+              <section class="panel"><div class="panel-head"><h2>Purchase bill</h2><span class="push pill ok">HF-8931.pdf read ✓</span></div><div class="scroll"><div class="drop"><span><b>HF-8931.pdf</b>Downloaded from distributor email · 14 lines · ₹28,460<br /><br /><button class="btn small">Choose another PDF / CSV</button></span></div><div class="parsed"><div class="stat"><b>14</b><small>medicine lines read</small></div><div class="stat"><b>12</b><small>known medicines matched</small></div><div class="stat"><b>2</b><small>need your attention</small></div></div></div></section>
+              <aside class="panel"><div class="panel-head"><h2>Read from bill</h2></div><div class="aside-block"><p><b>HealthFirst Pharma</b><br />GST 27AABCH1288K1Z7<br />Invoice HF-8931 · 31 Jul</p></div><div class="aside-block"><p>Rates, HSN, GST, batch, expiry and schemes were carried forward. You only fill what the bill cannot prove.</p></div><div class="basket-foot"><button class="btn primary wide" onclick="showStep('match')">See 2 lines needing attention ›</button></div></aside>
+            </div>
+            <div class="step-pane receipt-grid" id="step-match">
+              <section class="panel"><div class="panel-head"><h2>Only what needs you</h2><span class="pill ok">12 clean lines hidden</span><button class="btn small push">Show clean lines</button></div><div class="scroll"><div class="attention"><div><b>TELMETA 40 TAB</b><small>Not in your medicine master · bill says Glenmark · HSN 3004 · GST 12%</small></div><span class="pill must">New medicine</span><button class="btn small primary" onclick="openDrawer('new-medicine')">Add details</button></div><div class="attention"><div><b>Pan-D 40 · promised 10 + 2</b><small>Bill shows 10 paid + 0 free</small></div><span class="pill must">2 free missing</span><button class="btn small" onclick="openDrawer('claim')">Mark difference</button></div><div class="attention"><div><b>Azithral 500</b><small>Ordered ₹88 · bill rate ₹92</small></div><span class="pill soon">Rate changed +₹4</span><button class="btn small">Accept / question</button></div></div></section>
+              <aside class="panel"><div class="panel-head"><h2>Three things to settle</h2></div><div class="aside-block"><p><b>1 new medicine</b><br />Most details already read from bill.</p><p><b>1 missing scheme</b><br />Will become a credit-note chase.</p><p><b>1 changed rate</b><br />Will stay visible on distributor account.</p></div><div class="basket-foot"><button class="btn primary wide" onclick="showStep('count')">Continue to physical count ›</button></div></aside>
+            </div>
+            <div class="step-pane receipt-grid" id="step-count">
+              <section class="panel"><div class="panel-head"><h2>Count what is in hand</h2><span class="push">Line 6 of 14</span></div><div class="progress"><span></span></div><div class="line-check"><div><b style="font-size:1rem">Crocin 650</b><div class="muted">Ordered 30 strips · invoice says 30 · scheme none</div></div><label>Count in hand<input value="30" /></label><label>Batch<input value="CR650-2407" /></label><label>Expiry<input value="09/2027" /></label></div><div class="aside-block"><span class="pill ok">Batch matches</span> <span class="pill ok">Fresh stock</span> <span class="pill info">Barcode on pack</span></div></section>
+              <aside class="panel"><div class="panel-head"><h2>Progress</h2></div><div class="ready-list" style="grid-template-columns:1fr 1fr"><div class="ready-item"><b>5</b><small>done</small></div><div class="ready-item"><b>9</b><small>left</small></div></div><div class="aside-block"><p>If interrupted, this exact medicine stays open. No recounting from the beginning.</p></div><div class="basket-foot"><button class="btn ghost" onclick="openDrawer('claim')">Something is wrong</button> <button class="btn primary" onclick="showStep('ready')">Confirm &amp; next</button></div></aside>
+            </div>
+            <div class="step-pane receipt-grid" id="step-ready">
+              <section class="panel"><div class="panel-head"><h2>Ready to enter stock</h2><span class="pill ok">All certain lines checked</span></div><div class="ready-list"><div class="ready-item"><b>13</b><small>lines ready</small></div><div class="ready-item"><b>1</b><small>new medicine created</small></div><div class="ready-item"><b>1</b><small>difference tracked</small></div><div class="ready-item"><b>₹28,460</b><small>purchase bill filed</small></div></div><div class="aside-block"><p><b>Pan-D 40</b> remains short by 2 free strips. The claim follows HealthFirst until credit arrives.</p></div></section>
+              <aside class="panel"><div class="panel-head"><h2>Finish</h2></div><div class="aside-block"><p><b>Stock becomes saleable only now.</b></p><p>Purchase bill, batches, corrections and distributor lineage stay linked.</p></div><div class="basket-foot"><button class="btn primary wide" onclick="finishReceipt()">Enter stock · then label &amp; shelve</button></div></aside>
+            </div>
+          </div>
+        </section>
+
+        <!-- DISTRIBUTOR DIRECTORY -->
+        <section class="screen" id="screen-distributors">
+          <header class="screen-head"><div><h1>Distributors</h1></div><label class="field push" style="width:min(20rem,35vw)">⌕ <input placeholder="Find distributor or bill number" /></label></header>
+          <section class="panel dist-directory">
+            <div class="panel-head"><h2>All distributors</h2></div>
+            <div class="scroll"><table class="dist-table"><thead><tr><th>Distributor name</th><th>Last order / purchase bill</th><th class="right">I owe this week</th></tr></thead><tbody>
+              <tr class="dist-row" onclick="showDistributor('Apex Agencies')"><td><b>Apex Agencies</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('AP-8931','Apex Agencies','₹28,460','Unpaid')">▤ AP-8931 <small>· 31 Jul</small></button></td><td class="right money">₹38,760</td></tr>
+              <tr class="dist-row" onclick="showDistributor('HealthFirst Pharma')"><td><b>HealthFirst Pharma</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('HF-8931','HealthFirst Pharma','₹28,460','Unpaid')">▤ HF-8931 <small>· 31 Jul</small></button></td><td class="right money">₹52,340</td></tr>
+              <tr class="dist-row" onclick="showDistributor('Metro Distributors')"><td><b>Metro Distributors</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('MT-7714','Metro Distributors','₹18,620','Unpaid')">▤ MT-7714 <small>· 30 Jul</small></button></td><td class="right money">₹31,880</td></tr>
+              <tr class="dist-row" onclick="showDistributor('Bluebird Traders')"><td><b>Bluebird Traders</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('BT-4428','Bluebird Traders','₹18,220','Unpaid')">▤ BT-4428 <small>· 30 Jul</small></button></td><td class="right money">₹18,220</td></tr>
+              <tr class="dist-row" onclick="showDistributor('CarePlus Agencies')"><td><b>CarePlus Agencies</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('CP-6107','CarePlus Agencies','₹24,105','Unpaid')">▤ CP-6107 <small>· 29 Jul</small></button></td><td class="right money">₹44,105</td></tr>
+              <tr class="dist-row" onclick="showDistributor('MediSupply Distributors')"><td><b>MediSupply Distributors</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('MS-2405','MediSupply Distributors','₹31,420','Unpaid')">▤ MS-2405 <small>· 29 Jul</small></button></td><td class="right money">₹61,420</td></tr>
+              <tr class="dist-row" onclick="showDistributor('Prime Pharma')"><td><b>Prime Pharma</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('PP-3421','Prime Pharma','₹22,960','Unpaid')">▤ PP-3421 <small>· 28 Jul</small></button></td><td class="right money">₹22,960</td></tr>
+              <tr class="dist-row" onclick="showDistributor('Zenith Healthcare')"><td><b>Zenith Healthcare</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('ZH-1189','Zenith Healthcare','₹15,780','Unpaid')">▤ ZH-1189 <small>· 28 Jul</small></button></td><td class="right money">₹15,780</td></tr>
+              <tr class="dist-row" onclick="showDistributor('Cordial Traders')"><td><b>Cordial Traders</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('CT-5532','Cordial Traders','₹12,450','Unpaid')">▤ CT-5532 <small>· 27 Jul</small></button></td><td class="right money">₹12,450</td></tr>
+              <tr class="dist-row" onclick="showDistributor('Everest Distributors')"><td><b>Everest Distributors</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('ED-3218','Everest Distributors','₹9,820','Unpaid')">▤ ED-3218 <small>· 27 Jul</small></button></td><td class="right money">₹9,820</td></tr>
+              <tr class="dist-row" onclick="showDistributor('Ganga Pharma')"><td><b>Ganga Pharma</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('GP-7710','Ganga Pharma','₹17,640','Unpaid')">▤ GP-7710 <small>· 26 Jul</small></button></td><td class="right money">₹17,640</td></tr>
+              <tr class="dist-row" onclick="showDistributor('LifeLine Distributors')"><td><b>LifeLine Distributors</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('LL-4821','LifeLine Distributors','₹14,300','Unpaid')">▤ LL-4821 <small>· 26 Jul</small></button></td><td class="right money">₹14,300</td></tr>
+              <tr class="dist-row" onclick="showDistributor('Nova Agencies')"><td><b>Nova Agencies</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('NA-2194','Nova Agencies','₹11,960','Unpaid')">▤ NA-2194 <small>· 25 Jul</small></button></td><td class="right money">₹11,960</td></tr>
+              <tr class="dist-row" onclick="showDistributor('Orbit Healthcare')"><td><b>Orbit Healthcare</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('OH-6431','Orbit Healthcare','₹21,500','Unpaid')">▤ OH-6431 <small>· 25 Jul</small></button></td><td class="right money">₹21,500</td></tr>
+              <tr class="dist-row" onclick="showDistributor('PharmaHub Traders')"><td><b>PharmaHub Traders</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('PH-8830','PharmaHub Traders','₹19,240','Unpaid')">▤ PH-8830 <small>· 24 Jul</small></button></td><td class="right money">₹19,240</td></tr>
+              <tr class="dist-row" onclick="showDistributor('Sunrise Traders')"><td><b>Sunrise Traders</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('ST-4012','Sunrise Traders','₹8,750','Unpaid')">▤ ST-4012 <small>· 24 Jul</small></button></td><td class="right money">₹8,750</td></tr>
+              <tr class="dist-row" onclick="showDistributor('Trident Agencies')"><td><b>Trident Agencies</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('TA-9124','Trident Agencies','₹16,680','Unpaid')">▤ TA-9124 <small>· 23 Jul</small></button></td><td class="right money">₹16,680</td></tr>
+              <tr class="dist-row" onclick="showDistributor('TrueRx Pharma')"><td><b>TrueRx Pharma</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('TR-5538','TrueRx Pharma','₹13,920','Unpaid')">▤ TR-5538 <small>· 23 Jul</small></button></td><td class="right money">₹13,920</td></tr>
+              <tr class="dist-row" onclick="showDistributor('Vantage Healthcare')"><td><b>Vantage Healthcare</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('VH-3081','Vantage Healthcare','₹18,110','Unpaid')">▤ VH-3081 <small>· 22 Jul</small></button></td><td class="right money">₹18,110</td></tr>
+              <tr class="dist-row" onclick="showDistributor('Wellness Healthcare')"><td><b>Wellness Healthcare</b></td><td><button class="bill-link" onclick="event.stopPropagation();openPurchaseBill('WH-6720','Wellness Healthcare','₹24,560','Unpaid')">▤ WH-6720 <small>· 22 Jul</small></button></td><td class="right money">₹24,560</td></tr>
+            </tbody></table></div>
+            <footer class="week-total"><span><b>Total I owe this week</b></span><b>₹4,74,395</b></footer>
+          </section>
+        </section>
+
+        <!-- DISTRIBUTOR ACCOUNT -->
+        <section class="screen" id="screen-distributor">
+          <div class="dist-detail">
+            <header class="account-head"><button class="icon-btn" onclick="showView('distributors')">←</button><div class="account-title"><h1 id="dist-name">Apex Agencies</h1><p>Every purchase bill and its payment state</p></div><div class="bill-filters"><button data-bill-filter="all" onclick="filterBills('all')">All</button><button class="on" data-bill-filter="unpaid" onclick="filterBills('unpaid')">Unpaid</button><button data-bill-filter="paid" onclick="filterBills('paid')">Paid</button></div></header>
+            <section class="panel"><div class="panel-head"><h2>Purchase bills</h2><small>Open any bill to see the parsed original</small></div><div class="scroll"><table class="dist-bills"><thead><tr><th>Bill number</th><th>Order placed</th><th>Order received</th><th class="right">How much I owe</th></tr></thead><tbody id="dist-bill-rows"></tbody></table></div></section>
+            <footer class="dist-week-foot"><span>This week I owe <b id="dist-week-total">₹38,760</b></span></footer>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="overlay" id="overlay" onclick="overlayClick(event)">
+    <aside class="drawer" role="dialog" aria-modal="true">
+      <header class="drawer-head"><div><h2 id="drawer-title">Details</h2><p id="drawer-subtitle"></p></div><button class="icon-btn push" onclick="closeDrawer()" title="Close">×</button></header>
+      <div class="drawer-body" id="drawer-body"></div>
+      <footer class="drawer-foot" id="drawer-foot"><button class="btn" onclick="closeDrawer()">Close</button></footer>
+    </aside>
+  </div>
+
+  <template id="tpl-compare">
+    <div class="drawer-section"><div style="display:flex;align-items:center;gap:.5rem"><span><small class="faint">Need today</small><br /><b id="compare-need" style="font-size:1.2rem">30 strips</b></span><span style="margin-left:auto"><small class="faint">Sold yesterday</small><br /><b>50 strips</b></span><span><small class="faint">In hand</small><br /><b>30 strips</b></span></div></div>
+    <div class="drawer-section"><h3>Every offer made comparable</h3><table class="compare-table"><thead><tr><th>Distributor</th><th>Offer as told</th><th class="right">You pay</th><th class="right">You receive</th><th class="right">Actual / strip</th><th>Arrives</th><th></th></tr></thead><tbody>
+      <tr class="best"><td><b>HealthFirst Pharma</b><small class="auto">lowest cost · exact quantity</small></td><td class="offer">Buy 5 + 1 free</td><td class="right">₹737.50</td><td class="right">30</td><td class="right math">₹24.58</td><td>4 pm</td><td><button class="btn small primary" onclick="chooseSupplier('HealthFirst Pharma','5+1 · actual ₹24.58')">Choose</button></td></tr>
+      <tr><td><b>Metro Distributors</b></td><td class="offer">20% off ₹31</td><td class="right">₹744.00</td><td class="right">30</td><td class="right math">₹24.80</td><td>5 pm</td><td><button class="btn small" onclick="chooseSupplier('Metro Distributors','20% off · actual ₹24.80')">Choose</button></td></tr>
+      <tr><td><b>Apex Agencies</b></td><td class="offer">Buy 10 + 2 free</td><td class="right">₹900.00</td><td class="right">36 <span class="pill soon">6 extra</span></td><td class="right math">₹25.00</td><td>3 pm</td><td><button class="btn small" onclick="chooseSupplier('Apex Agencies','10+2 · actual ₹25.00')">Choose</button></td></tr>
+      <tr><td><b>Bluebird Traders</b></td><td class="offer">No scheme</td><td class="right">₹810.00</td><td class="right">30</td><td class="right math">₹27.00</td><td>2 pm</td><td><button class="btn small" onclick="chooseSupplier('Bluebird Traders','no scheme · ₹27.00')">Choose</button></td></tr>
+    </tbody></table></div>
+    <div class="correction"><b>The offer is never compared by “10+2” versus “20%”.</b><br />It is converted into the amount paid, strips received, actual cost per sellable strip, extra stock, expiry and arrival time. The pharmacist still chooses.</div>
+  </template>
+
+  <template id="tpl-order-review">
+    <div class="drawer-section"><h3>HealthFirst Pharma · ₹737.50</h3><div class="mini-row"><span>Crocin 650</span><span>buy 25 + 5 free</span><b>30 strips</b></div><div class="mini-row"><span class="muted">Send by</span><span><button class="btn small primary">WhatsApp</button> <button class="btn small">Phone</button> <button class="btn small">App</button></span></div></div>
+    <div class="drawer-section"><h3>Apex Agencies · ₹1,821</h3><div class="mini-row"><span>Telma 40</span><span>no scheme</span><b>4 strips</b></div><div class="mini-row"><span>Pan-D 40</span><span>buy 10 + 2 free</span><b>12 strips</b></div></div>
+    <div class="drawer-section"><h3>Metro Distributors · ₹621</h3><div class="mini-row"><span>Cetirizine 10</span><span>customer order</span><b>5 strips</b></div><div class="mini-row"><span>Azithral 500</span><span>no scheme</span><b>6 strips</b></div></div>
+    <div class="correction">Each distributor receives one clear list. Promised free goods stay attached and will be checked during Receiving.</div>
+  </template>
+
+  <template id="tpl-new-medicine">
+    <div class="correction" style="color:var(--green);background:var(--green-weak)"><b>Most details came from the bill.</b> Only molecule/form and sale schedule need confirmation.</div>
+    <div class="drawer-section"><h3>Medicine identity</h3><div class="form-grid"><label>Brand<input value="Telmeta 40" /></label><label>Manufacturer<input value="Glenmark" /><span class="auto">read from bill</span></label><label>Molecule<input value="Telmisartan" /></label><label>Strength<input value="40 mg" /></label><label>Form<select><option>Tablet</option></select></label><label>Schedule<select><option>Prescription</option><option>OTC</option><option>H1</option></select></label><label>Pack<input value="strip of 10" /></label><label>Purchase rate<input value="₹68.20" disabled /><span class="auto">from this purchase bill</span></label></div></div>
+    <div class="drawer-section"><h3>Tax &amp; source</h3><div class="form-grid"><label>HSN<input value="3004" /><span class="auto">read from bill</span></label><label>GST<input value="12%" /><span class="auto">read from bill</span></label><label>Distributor<input value="HealthFirst Pharma" disabled /></label><label>Invoice<input value="HF-8931" disabled /></label></div></div>
+  </template>
+
+  <template id="tpl-claim">
+    <div class="drawer-section"><h3>Pan-D 40 · promised 10 + 2</h3><div class="form-grid"><label>Ordered<input value="10 paid + 2 free" disabled /></label><label>Arrived<input value="10 paid + 0 free" /></label><label class="full">What is wrong<select><option>Promised free goods missing</option><option>Quantity short</option><option>Wrong batch</option><option>Rate changed</option></select></label></div></div>
+    <div class="drawer-section"><h3>Promise → money</h3><div class="mini-row"><span>● Difference recorded today</span><span>○ Credit promised</span><span>○ Credit received</span><span>○ Applied before payment</span></div></div>
+    <div class="correction">This will stay on HealthFirst's account and reappear before payment until the credit is applied.</div>
+  </template>
+
+  <template id="tpl-purchase-bill">
+    <div class="drawer-section">
+      <div class="bill-meta">
+        <div><small>Distributor</small><b id="pb-distributor">Apex Agencies</b></div>
+        <div><small>Purchase bill</small><b id="pb-number">AP-8931</b></div>
+        <div><small>Bill date</small><b>31 Jul 2026</b></div>
+        <div><small>Payment</small><b id="pb-status">Unpaid</b></div>
+        <div><small>GST number</small><b>27AABCA8821K1Z3</b></div>
+        <div><small>Order number</small><b>PO-2471</b></div>
+        <div><small>Order placed</small><b>31 Jul · 9:12 am</b></div>
+        <div><small>Order received</small><b>31 Jul · 3:18 pm</b></div>
+      </div>
+    </div>
+    <div class="drawer-section"><h3>Items on purchase bill</h3><div style="overflow:auto"><table class="purchase-lines"><thead><tr><th>#</th><th>Medicine</th><th>HSN</th><th>Batch</th><th>Expiry</th><th>Pack</th><th class="right">Qty</th><th class="right">Free</th><th class="right">Rate</th><th class="right">MRP</th><th class="right">GST</th><th class="right">Amount</th></tr></thead><tbody>
+      <tr><td>1</td><td><b>Dolo 650</b><small>paracetamol 650 mg</small></td><td>3004</td><td>DL-2407</td><td>08/2027</td><td>10 tab</td><td class="right">20</td><td class="right">2</td><td class="right">₹29.50</td><td class="right">₹43.20</td><td class="right">12%</td><td class="right">₹590.00</td></tr>
+      <tr><td>2</td><td><b>Pan-D 40</b><small>pantoprazole + domperidone</small></td><td>3004</td><td>PD-9411</td><td>11/2027</td><td>10 cap</td><td class="right">10</td><td class="right">2</td><td class="right">₹34.08</td><td class="right">₹48.50</td><td class="right">12%</td><td class="right">₹340.80</td></tr>
+      <tr><td>3</td><td><b>Alprax 0.5</b><small>alprazolam 0.5 mg · H1</small></td><td>3004</td><td>AX-7781</td><td>08/2028</td><td>15 tab</td><td class="right">5</td><td class="right">0</td><td class="right">₹62.00</td><td class="right">₹89.00</td><td class="right">12%</td><td class="right">₹310.00</td></tr>
+      <tr><td>4</td><td><b>Crocin 650</b><small>paracetamol 650 mg</small></td><td>3004</td><td>CR-6509</td><td>09/2027</td><td>15 tab</td><td class="right">30</td><td class="right">0</td><td class="right">₹24.58</td><td class="right">₹36.40</td><td class="right">12%</td><td class="right">₹737.40</td></tr>
+      <tr><td>5</td><td><b>Azithral 500</b><small>azithromycin 500 mg</small></td><td>3004</td><td>AZ-5004</td><td>01/2028</td><td>5 tab</td><td class="right">6</td><td class="right">0</td><td class="right">₹92.00</td><td class="right">₹132.00</td><td class="right">12%</td><td class="right">₹552.00</td></tr>
+      <tr><td>6</td><td><b>Telma 40</b><small>telmisartan 40 mg</small></td><td>3004</td><td>TM-4018</td><td>04/2028</td><td>15 tab</td><td class="right">20</td><td class="right">0</td><td class="right">₹68.20</td><td class="right">₹102.00</td><td class="right">12%</td><td class="right">₹1,364.00</td></tr>
+      <tr><td>7</td><td><b>Montair 10</b><small>montelukast 10 mg</small></td><td>3004</td><td>MT-1021</td><td>06/2028</td><td>10 tab</td><td class="right">30</td><td class="right">3</td><td class="right">₹75.00</td><td class="right">₹112.00</td><td class="right">12%</td><td class="right">₹2,250.00</td></tr>
+      <tr><td>8</td><td><b>Neurobion Forte</b><small>vitamin B complex</small></td><td>3004</td><td>NB-8820</td><td>03/2028</td><td>30 tab</td><td class="right">15</td><td class="right">0</td><td class="right">₹83.50</td><td class="right">₹118.00</td><td class="right">12%</td><td class="right">₹1,252.50</td></tr>
+      <tr><td>9</td><td><b>Augmentin 625</b><small>amoxicillin + clavulanate</small></td><td>3004</td><td>AG-6254</td><td>12/2027</td><td>6 tab</td><td class="right">20</td><td class="right">0</td><td class="right">₹310.00</td><td class="right">₹445.00</td><td class="right">12%</td><td class="right">₹6,200.00</td></tr>
+      <tr><td>10</td><td><b>Shelcal 500</b><small>calcium + vitamin D3</small></td><td>3004</td><td>SH-5014</td><td>07/2028</td><td>15 tab</td><td class="right">40</td><td class="right">4</td><td class="right">₹97.00</td><td class="right">₹142.00</td><td class="right">12%</td><td class="right">₹3,880.00</td></tr>
+      <tr><td>11</td><td><b>Atorva 10</b><small>atorvastatin 10 mg</small></td><td>3004</td><td>AT-1048</td><td>05/2028</td><td>10 tab</td><td class="right">30</td><td class="right">0</td><td class="right">₹52.00</td><td class="right">₹78.00</td><td class="right">12%</td><td class="right">₹1,560.00</td></tr>
+      <tr><td>12</td><td><b>Pantocid 40</b><small>pantoprazole 40 mg</small></td><td>3004</td><td>PC-4037</td><td>02/2028</td><td>15 tab</td><td class="right">25</td><td class="right">0</td><td class="right">₹81.00</td><td class="right">₹119.00</td><td class="right">12%</td><td class="right">₹2,025.00</td></tr>
+      <tr><td>13</td><td><b>Ciplox 500</b><small>ciprofloxacin 500 mg</small></td><td>3004</td><td>CP-5008</td><td>10/2027</td><td>10 tab</td><td class="right">20</td><td class="right">0</td><td class="right">₹115.00</td><td class="right">₹168.00</td><td class="right">12%</td><td class="right">₹2,300.00</td></tr>
+      <tr><td>14</td><td><b>Ecosprin 75</b><small>aspirin 75 mg</small></td><td>3004</td><td>EC-7512</td><td>03/2028</td><td>14 tab</td><td class="right">10</td><td class="right">0</td><td class="right">₹330.23</td><td class="right">₹420.00</td><td class="right">12%</td><td class="right">₹3,302.30</td></tr>
+    </tbody></table></div></div>
+    <div class="drawer-section"><div class="purchase-totals"><span>Gross purchase</span><b>₹26,664.00</b><span>Scheme / bill discount</span><b>−₹1,120.00</b><span>CGST</span><b>₹1,458.00</b><span>SGST</span><b>₹1,458.00</b><span>Round off</span><b>₹0.00</b><span>Bill total</span><b id="pb-total">₹28,460</b></div></div>
+  </template>
+
+  <template id="tpl-trace">
+    <div class="drawer-section"><h3>Trace any sale, batch or purchase bill</h3><label class="field">⌕ <input value="Bill S-00912 · Alprax 0.5" /></label></div>
+    <div class="trace"><div class="trace-node"><small>Sold bill</small><b>S-00912</b><span>Mrs Mehta · 1 strip</span></div><div class="trace-node"><small>H1 register</small><b>H1-00481</b><span>Dr Kulkarni · closed</span></div><div class="trace-node"><small>Batch</small><b>AX-7781</b><span>Exp 08/2028</span></div><div class="trace-node"><small>Purchase bill</small><b>AP-8931</b><span>Rate ₹62.00</span></div><div class="trace-node"><small>Distributor</small><b>Apex Agencies</b><span>GST verified</span></div></div>
+    <div class="drawer-section"><h3>Checks along the chain</h3><div class="mini-row"><span>Sale quantity reduced this batch</span><span class="pill ok">Matched</span></div><div class="mini-row"><span>Batch belongs to purchase bill AP-8931</span><span class="pill ok">Matched</span></div><div class="mini-row"><span>Expiry on imported bill</span><span>08/27</span></div><div class="mini-row"><span>Physical correction during Receiving</span><b>08/28 · Priya</b></div><div class="mini-row"><span>Original purchase PDF</span><button class="btn small" onclick="openDrawer('bill')">Open AP-8931</button></div></div>
+  </template>
+
+  <script>
+    let compareMedicine = "Crocin 650";
+    let compareNeed = "30";
+    let activeDistributor = "Apex Agencies";
+    let activeBillFilter = "unpaid";
+    const distributorLedger = {
+      "Apex Agencies": { total:"₹38,760", bills:[
+        { no:"AP-8931", placed:"31 Jul · 9:12 am", received:"31 Jul · 3:18 pm", amount:"₹28,460", status:"unpaid" },
+        { no:"AP-8874", placed:"29 Jul · 10:05 am", received:"29 Jul · 4:10 pm", amount:"₹10,300", status:"unpaid" },
+        { no:"AP-8799", placed:"24 Jul · 9:30 am", received:"24 Jul · 2:45 pm", amount:"₹36,210", status:"paid" },
+        { no:"AP-8721", placed:"19 Jul · 11:10 am", received:"19 Jul · 5:05 pm", amount:"₹17,840", status:"paid" }
+      ]},
+      "HealthFirst Pharma": { total:"₹52,340", bills:[
+        { no:"HF-8931", placed:"31 Jul · 8:55 am", received:"31 Jul · 2:50 pm", amount:"₹28,460", status:"unpaid" },
+        { no:"HF-8892", placed:"30 Jul · 9:40 am", received:"30 Jul · 4:35 pm", amount:"₹23,880", status:"unpaid" },
+        { no:"HF-8801", placed:"25 Jul · 10:20 am", received:"25 Jul · 3:15 pm", amount:"₹31,740", status:"paid" }
+      ]},
+      "Metro Distributors": { total:"₹31,880", bills:[{ no:"MT-7714", placed:"30 Jul · 9:05 am", received:"30 Jul · 5:10 pm", amount:"₹18,620", status:"unpaid" },{ no:"MT-7682", placed:"28 Jul · 10:15 am", received:"28 Jul · 4:40 pm", amount:"₹13,260", status:"unpaid" },{ no:"MT-7599", placed:"22 Jul · 9:50 am", received:"22 Jul · 4:25 pm", amount:"₹24,110", status:"paid" }]},
+      "Bluebird Traders": { total:"₹18,220", bills:[{ no:"BT-4428", placed:"30 Jul · 11:05 am", received:"30 Jul · 6:20 pm", amount:"₹18,220", status:"unpaid" },{ no:"BT-4381", placed:"23 Jul · 10:35 am", received:"23 Jul · 5:30 pm", amount:"₹16,480", status:"paid" }]},
+      "CarePlus Agencies": { total:"₹44,105", bills:[{ no:"CP-6107", placed:"29 Jul · 9:15 am", received:"29 Jul · 3:35 pm", amount:"₹24,105", status:"unpaid" },{ no:"CP-6062", placed:"28 Jul · 10:00 am", received:"28 Jul · 4:15 pm", amount:"₹20,000", status:"unpaid" },{ no:"CP-5988", placed:"21 Jul · 9:40 am", received:"21 Jul · 2:55 pm", amount:"₹29,870", status:"paid" }]},
+      "MediSupply Distributors": { total:"₹61,420", bills:[{ no:"MS-2405", placed:"29 Jul · 8:45 am", received:"29 Jul · 3:05 pm", amount:"₹31,420", status:"unpaid" },{ no:"MS-2388", placed:"28 Jul · 9:35 am", received:"28 Jul · 4:00 pm", amount:"₹30,000", status:"unpaid" },{ no:"MS-2310", placed:"20 Jul · 10:10 am", received:"20 Jul · 5:00 pm", amount:"₹42,680", status:"paid" }]},
+      "Prime Pharma": { total:"₹22,960", bills:[{ no:"PP-3421", placed:"28 Jul · 9:25 am", received:"28 Jul · 3:20 pm", amount:"₹22,960", status:"unpaid" },{ no:"PP-3355", placed:"18 Jul · 10:45 am", received:"18 Jul · 5:30 pm", amount:"₹19,510", status:"paid" }]},
+      "Zenith Healthcare": { total:"₹15,780", bills:[{ no:"ZH-1189", placed:"28 Jul · 11:20 am", received:"28 Jul · 5:50 pm", amount:"₹15,780", status:"unpaid" },{ no:"ZH-1102", placed:"17 Jul · 9:05 am", received:"17 Jul · 3:45 pm", amount:"₹21,340", status:"paid" }]}
+      ,"Cordial Traders": { total:"₹12,450", bills:[{ no:"CT-5532", placed:"27 Jul · 9:10 am", received:"27 Jul · 3:40 pm", amount:"₹12,450", status:"unpaid" },{ no:"CT-5488", placed:"16 Jul · 10:20 am", received:"16 Jul · 4:50 pm", amount:"₹18,320", status:"paid" }]}
+      ,"Everest Distributors": { total:"₹9,820", bills:[{ no:"ED-3218", placed:"27 Jul · 9:35 am", received:"27 Jul · 4:05 pm", amount:"₹9,820", status:"unpaid" },{ no:"ED-3170", placed:"15 Jul · 11:00 am", received:"15 Jul · 5:15 pm", amount:"₹16,740", status:"paid" }]}
+      ,"Ganga Pharma": { total:"₹17,640", bills:[{ no:"GP-7710", placed:"26 Jul · 8:55 am", received:"26 Jul · 3:20 pm", amount:"₹17,640", status:"unpaid" },{ no:"GP-7652", placed:"14 Jul · 9:45 am", received:"14 Jul · 4:35 pm", amount:"₹22,810", status:"paid" }]}
+      ,"LifeLine Distributors": { total:"₹14,300", bills:[{ no:"LL-4821", placed:"26 Jul · 10:15 am", received:"26 Jul · 5:05 pm", amount:"₹14,300", status:"unpaid" },{ no:"LL-4779", placed:"13 Jul · 9:25 am", received:"13 Jul · 3:55 pm", amount:"₹19,460", status:"paid" }]}
+      ,"Nova Agencies": { total:"₹11,960", bills:[{ no:"NA-2194", placed:"25 Jul · 9:30 am", received:"25 Jul · 4:15 pm", amount:"₹11,960", status:"unpaid" },{ no:"NA-2140", placed:"12 Jul · 10:05 am", received:"12 Jul · 4:40 pm", amount:"₹17,280", status:"paid" }]}
+      ,"Orbit Healthcare": { total:"₹21,500", bills:[{ no:"OH-6431", placed:"25 Jul · 10:40 am", received:"25 Jul · 5:20 pm", amount:"₹21,500", status:"unpaid" },{ no:"OH-6380", placed:"11 Jul · 9:15 am", received:"11 Jul · 3:30 pm", amount:"₹28,110", status:"paid" }]}
+      ,"PharmaHub Traders": { total:"₹19,240", bills:[{ no:"PH-8830", placed:"24 Jul · 9:05 am", received:"24 Jul · 3:45 pm", amount:"₹19,240", status:"unpaid" },{ no:"PH-8771", placed:"10 Jul · 10:30 am", received:"10 Jul · 5:10 pm", amount:"₹25,680", status:"paid" }]}
+      ,"Sunrise Traders": { total:"₹8,750", bills:[{ no:"ST-4012", placed:"24 Jul · 11:10 am", received:"24 Jul · 5:35 pm", amount:"₹8,750", status:"unpaid" },{ no:"ST-3960", placed:"9 Jul · 9:20 am", received:"9 Jul · 3:50 pm", amount:"₹14,920", status:"paid" }]}
+      ,"Trident Agencies": { total:"₹16,680", bills:[{ no:"TA-9124", placed:"23 Jul · 8:50 am", received:"23 Jul · 3:15 pm", amount:"₹16,680", status:"unpaid" },{ no:"TA-9062", placed:"8 Jul · 10:10 am", received:"8 Jul · 4:45 pm", amount:"₹21,730", status:"paid" }]}
+      ,"TrueRx Pharma": { total:"₹13,920", bills:[{ no:"TR-5538", placed:"23 Jul · 10:25 am", received:"23 Jul · 5:05 pm", amount:"₹13,920", status:"unpaid" },{ no:"TR-5480", placed:"7 Jul · 9:35 am", received:"7 Jul · 4:10 pm", amount:"₹18,660", status:"paid" }]}
+      ,"Vantage Healthcare": { total:"₹18,110", bills:[{ no:"VH-3081", placed:"22 Jul · 9:00 am", received:"22 Jul · 3:40 pm", amount:"₹18,110", status:"unpaid" },{ no:"VH-3025", placed:"6 Jul · 10:45 am", received:"6 Jul · 5:20 pm", amount:"₹23,540", status:"paid" }]}
+      ,"Wellness Healthcare": { total:"₹24,560", bills:[{ no:"WH-6720", placed:"22 Jul · 11:15 am", received:"22 Jul · 5:45 pm", amount:"₹24,560", status:"unpaid" },{ no:"WH-6651", placed:"5 Jul · 9:10 am", received:"5 Jul · 3:35 pm", amount:"₹30,220", status:"paid" }]}
+    };
+
+    function showView(name) {
+      document.querySelectorAll(".screen").forEach(el => el.classList.toggle("on", el.id === "screen-" + name));
+      document.querySelectorAll(".nav button[data-view]").forEach(el => el.classList.toggle("on", el.dataset.view === name || (name === "receipt" && el.dataset.view === "receive") || (name === "distributor" && el.dataset.view === "distributors")));
+    }
+
+    function showBuyTab(name) {
+      document.querySelectorAll(".buy-pane").forEach(el => el.classList.toggle("on", el.id === "buy-" + name));
+      document.querySelectorAll("[data-buytab]").forEach(el => el.classList.toggle("on", el.dataset.buytab === name));
+    }
+
+    function goReceive() { showView("receive"); }
+
+    function openReceipt(distributor, po) {
+      document.getElementById("receipt-name").textContent = distributor + " · " + po;
+      showView("receipt");
+      showStep("bill");
+    }
+
+    function showStep(name) {
+      document.querySelectorAll(".step-pane").forEach(el => el.classList.toggle("on", el.id === "step-" + name));
+      const order = ["bill","match","count","ready"];
+      const index = order.indexOf(name);
+      document.querySelectorAll(".steps button").forEach((el,i) => { el.classList.toggle("on", el.dataset.step === name); el.classList.toggle("done", i < index); });
+    }
+
+    function keepAside() {
+      const card = document.getElementById("rush-shipment");
+      card.querySelector(".status-line").innerHTML = '<span class="pill neutral">Kept aside safely</span>';
+      card.querySelector(".shipment-actions").innerHTML = '<button class="btn small primary" onclick="openReceipt(\'HealthFirst Pharma\',\'PO-2472\')">Continue later</button>';
+    }
+
+    function keepReceiptAside() { showView("receive"); keepAside(); }
+    function finishReceipt() { showView("receive"); }
+
+    function showDistributor(name) {
+      activeDistributor = name;
+      activeBillFilter = "unpaid";
+      document.getElementById("dist-name").textContent = name;
+      document.querySelectorAll("[data-bill-filter]").forEach(el => el.classList.toggle("on", el.dataset.billFilter === "unpaid"));
+      renderDistributorBills();
+      showView("distributor");
+    }
+
+    function renderDistributorBills() {
+      const ledger = distributorLedger[activeDistributor] || distributorLedger["Apex Agencies"];
+      const rows = ledger.bills.filter(bill => activeBillFilter === "all" || bill.status === activeBillFilter);
+      document.getElementById("dist-bill-rows").innerHTML = rows.map(bill => `
+        <tr onclick="openPurchaseBill('${bill.no}','${activeDistributor}','${bill.amount}','${bill.status === "paid" ? "Paid" : "Unpaid"}')">
+          <td><b>${bill.no}</b><small>Open parsed purchase bill ›</small></td>
+          <td>${bill.placed}</td>
+          <td>${bill.received}</td>
+          <td><div class="owe-cell"><b>${bill.status === "paid" ? "₹0" : bill.amount}</b><span class="pill ${bill.status === "paid" ? "ok" : "soon"}">${bill.status === "paid" ? "Paid" : "Unpaid"}</span></div></td>
+        </tr>`).join("") || '<tr><td colspan="4" class="empty">No bills in this view.</td></tr>';
+      document.getElementById("dist-week-total").textContent = ledger.total;
+    }
+
+    function filterBills(filter) {
+      activeBillFilter = filter;
+      document.querySelectorAll("[data-bill-filter]").forEach(el => el.classList.toggle("on", el.dataset.billFilter === filter));
+      renderDistributorBills();
+    }
+
+    function openPurchaseBill(number, distributor, amount, status) {
+      openDrawer("purchase-bill");
+      document.getElementById("drawer-title").textContent = "Purchase bill " + number;
+      document.getElementById("drawer-subtitle").textContent = distributor + " · parsed copy";
+      document.getElementById("pb-number").textContent = number;
+      document.getElementById("pb-distributor").textContent = distributor;
+      document.getElementById("pb-total").textContent = amount;
+      document.getElementById("pb-status").textContent = status;
+    }
+
+    function openCompare(medicine, need) {
+      compareMedicine = medicine; compareNeed = need;
+      openDrawer("compare");
+      document.getElementById("drawer-title").textContent = "Choose where to buy " + medicine;
+      document.getElementById("drawer-subtitle").textContent = "All offers reduced to one honest number";
+      document.getElementById("compare-need").textContent = need + " strips";
+    }
+
+    function chooseSupplier(name, detail) {
+      if (compareMedicine === "Crocin 650") document.getElementById("crocin-supplier").innerHTML = "<b>" + name + " ▾</b><small>" + detail + "</small>";
+      closeDrawer();
+    }
+
+    function openDrawer(kind) {
+      const map = {
+        compare:["Choose supplier","Mathematics first, pharmacist decides","tpl-compare"],
+        "order-review":["Review today's orders","One clear order per distributor","tpl-order-review"],
+        "new-medicine":["Add one new medicine","Fill only what the bill could not prove","tpl-new-medicine"],
+        claim:["Record what is wrong","The claim stays linked until money returns","tpl-claim"],
+        "purchase-bill":["Purchase bill","Parsed copy","tpl-purchase-bill"],
+        bill:["Purchase bill AP-8931","Parsed copy","tpl-purchase-bill"],
+        trace:["Trace sale to distributor","Every step and manual correction remains visible","tpl-trace"]
+      };
+      const spec = map[kind];
+      document.querySelector(".drawer").classList.toggle("wide", kind === "purchase-bill" || kind === "bill");
+      document.getElementById("drawer-title").textContent = spec[0];
+      document.getElementById("drawer-subtitle").textContent = spec[1];
+      document.getElementById("drawer-body").innerHTML = document.getElementById(spec[2]).innerHTML;
+      document.getElementById("drawer-foot").innerHTML = kind === "order-review"
+        ? '<button class="btn" onclick="closeDrawer()">Back</button><button class="btn primary" onclick="sendOrders()">Send 3 orders</button>'
+        : kind === "new-medicine"
+          ? '<button class="btn" onclick="closeDrawer()">Cancel</button><button class="btn primary" onclick="saveMedicine()">Create medicine & return to bill</button>'
+          : kind === "claim"
+            ? '<button class="btn" onclick="closeDrawer()">Cancel</button><button class="btn primary" onclick="closeDrawer()">Record & chase credit</button>'
+            : '<button class="btn" onclick="closeDrawer()">Close</button>';
+      document.getElementById("overlay").classList.add("on");
+    }
+
+    function closeDrawer() { document.getElementById("overlay").classList.remove("on"); }
+    function overlayClick(event) { if (event.target.id === "overlay") closeDrawer(); }
+    function sendOrders() { closeDrawer(); showBuyTab("orders"); }
+    function saveMedicine() {
+      const row = document.querySelector("#step-match .attention");
+      row.querySelector(".pill").className = "pill ok"; row.querySelector(".pill").textContent = "Medicine added ✓";
+      row.querySelector("button").textContent = "Open details"; closeDrawer();
+    }
+    document.addEventListener("keydown", event => { if (event.key === "Escape") closeDrawer(); });
+  </script>
+</body>
+</html>

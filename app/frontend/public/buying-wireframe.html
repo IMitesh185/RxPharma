@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RxPharma · Buying — list layout wireframe</title>
+  <style>
+    :root {
+      --bg:#f4f1ea; --rail:#efece3; --surface:#fff; --surface-2:#faf8f3; --surface-3:#f3f0e8;
+      --line:#e6e1d5; --line-2:#d7d0bf; --line-strong:#cfc8b6; --ink:#211f1a; --ink-2:#686258; --ink-3:#979084;
+      --brand:#2f6b58; --brand-2:#245646; --brand-weak:#e4f0e9; --green:#2c7a52; --green-weak:#e0f0e6;
+      --amber:#986812; --amber-weak:#f6ecd6; --red:#ae3c2f; --red-weak:#f6e2dd; --blue:#2c6288; --blue-weak:#e4eef5;
+      --shadow:0 .1rem .25rem rgba(31,27,20,.06),0 .45rem 1.25rem rgba(31,27,20,.06);
+      --r:.55rem; --rail-w:14.6rem; --font:"Segoe UI",Verdana,sans-serif; --mono:Consolas,"Courier New",monospace;
+    }
+    * { box-sizing:border-box; }
+    html { font-size:clamp(13px,.4vw + 10px,17px); }
+    html,body { width:100%; height:100%; margin:0; overflow:hidden; }
+    body { color:var(--ink); background:var(--bg); font-family:var(--font); font-size:.78rem; line-height:1.4; font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased; }
+    button,input,select { font:inherit; }
+    button { cursor:pointer; }
+    button:disabled { cursor:not-allowed; opacity:.4; }
+    .muted { color:var(--ink-2); } .faint { color:var(--ink-3); } .right { text-align:right; } .center { text-align:center; }
+
+    .app { display:grid; grid-template-columns:var(--rail-w) minmax(0,1fr); grid-template-rows:minmax(0,1fr); height:100%; }
+
+    /* Rail */
+    .rail { display:flex; flex-direction:column; min-height:0; overflow:hidden; padding:.7rem .6rem; background:var(--rail); border-right:1px solid var(--line); }
+    .brand { display:flex; align-items:center; gap:.6rem; padding:.25rem .45rem .8rem; }
+    .logo { display:grid; place-items:center; width:2rem; height:2rem; color:#fff; background:linear-gradient(145deg,var(--brand),var(--brand-2)); border-radius:.5rem; font-weight:800; }
+    .brand b { display:block; font-size:.86rem; } .brand small { display:block; color:var(--ink-3); font-size:.58rem; letter-spacing:.1em; text-transform:uppercase; }
+    .rail-label { margin:.65rem .55rem .3rem; color:var(--ink-3); font-size:.56rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+    .nav { display:flex; flex-direction:column; gap:.16rem; }
+    .nav button { display:flex; align-items:center; gap:.6rem; width:100%; padding:.45rem .6rem; color:var(--ink-2); background:transparent; border:0; border-radius:.42rem; text-align:left; }
+    .nav button:hover { color:var(--ink); background:rgba(255,255,255,.55); }
+    .nav button.on { color:var(--ink); background:var(--surface); box-shadow:var(--shadow); font-weight:700; }
+    .nav .ico { display:grid; place-items:center; width:1.2rem; height:1.2rem; color:var(--brand); font-size:.85rem; }
+    .rail-foot { margin-top:auto; display:flex; align-items:center; gap:.55rem; padding:.7rem .55rem 0; border-top:1px solid var(--line); }
+    .rail-av { display:grid; place-items:center; width:1.75rem; height:1.75rem; color:#fff; background:var(--brand); border-radius:50%; font-size:.7rem; font-weight:700; }
+    .rail-foot b { display:block; font-size:.74rem; } .rail-foot span { display:block; color:var(--ink-3); font-size:.62rem; }
+
+    /* Main */
+    .main { display:grid; grid-template-rows:3rem minmax(0,1fr); min-width:0; min-height:0; }
+    .topbar { display:flex; align-items:center; gap:.8rem; padding:0 .9rem; background:var(--surface-2); border-bottom:1px solid var(--line); }
+    .find { display:flex; align-items:center; gap:.45rem; width:min(22rem,36vw); padding:.38rem .65rem; color:var(--ink-3); background:var(--surface); border:1px solid var(--line-2); border-radius:.45rem; }
+    .find kbd { margin-left:auto; padding:0 .3rem; border:1px solid var(--line-2); border-radius:.25rem; font-size:.62rem; }
+    .shop { margin-left:auto; color:var(--ink-2); font-weight:650; }
+    .content { min-width:0; min-height:0; padding:.85rem 1rem; overflow:hidden; }
+
+    /* Buying screen */
+    .wf { display:grid; grid-template-rows:auto auto minmax(0,1fr); gap:.6rem; height:100%; min-height:0; max-width:74rem; margin:0 auto; }
+    .wf-head { display:flex; align-items:flex-start; gap:.8rem; }
+    .wf-head h1 { margin:0; font-size:1.12rem; font-weight:750; letter-spacing:-.01em; }
+    .wf-head h1 .tag { margin-left:.5rem; padding:.1rem .45rem; vertical-align:middle; color:var(--amber); background:var(--amber-weak); border-radius:999rem; font-size:.56rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
+    .wf-head p { margin:.15rem 0 0; color:var(--ink-2); font-size:.72rem; }
+    .wf-headright { margin-left:auto; display:flex; align-items:center; gap:.55rem; }
+    .toggle { display:inline-flex; padding:.16rem; background:var(--surface-3); border:1px solid var(--line); border-radius:.45rem; }
+    .toggle button { padding:.3rem .7rem; color:var(--ink-2); background:transparent; border:0; border-radius:.34rem; font-weight:700; }
+    .toggle button.on { color:var(--ink); background:var(--surface); box-shadow:0 .08rem .18rem rgba(0,0,0,.08); }
+    .btn { padding:.4rem .75rem; color:var(--ink); background:var(--surface); border:1px solid var(--line-2); border-radius:.42rem; font-weight:650; }
+    .btn:hover { border-color:var(--brand); } .btn.primary { color:#fff; background:var(--brand); border-color:var(--brand); } .btn.primary:hover { background:var(--brand-2); }
+    .cap { margin:0; padding:.5rem .7rem; color:var(--ink-2); background:var(--brand-weak); border:1px solid #cfe3d8; border-left:.22rem solid var(--brand); border-radius:.42rem; font-size:.72rem; }
+    .cap b { color:var(--ink); }
+
+    .panel { display:flex; flex-direction:column; min-height:0; overflow:hidden; background:var(--surface); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); }
+    .scroll { flex:1; min-height:0; overflow:auto; scrollbar-width:thin; }
+    .foot { display:flex; align-items:center; gap:.8rem; flex:none; padding:.55rem .75rem; background:var(--surface-2); border-top:1px solid var(--line); }
+    .foot .btn { margin-left:auto; }
+
+    /* shared cells */
+    .hdr { position:sticky; top:0; z-index:2; align-items:center; padding:.4rem .8rem; color:var(--ink-3); background:var(--surface-3); border-bottom:1px solid var(--line-2); font-size:.56rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
+    .sec { display:flex; align-items:center; gap:.5rem; padding:.5rem .8rem .3rem; }
+    .sec b { font-size:.82rem; } .sec .count { display:grid; place-items:center; min-width:1.2rem; height:1.2rem; color:var(--brand); background:var(--brand-weak); border-radius:999rem; font-size:.6rem; font-weight:800; }
+    .row { align-items:center; padding:.5rem .8rem; border-bottom:1px solid var(--line); }
+    .row:hover { background:#fcfbf8; }
+    .med .name { display:flex; align-items:center; gap:.4rem; }
+    .med .name b { font-size:.82rem; } .med small { display:block; color:var(--ink-3); margin-top:.05rem; }
+    .pack { color:var(--ink-2); } .pack b { color:var(--ink); font-weight:600; }
+    .scheme { display:inline-flex; align-items:center; gap:.25rem; padding:.12rem .45rem; color:var(--brand); background:var(--brand-weak); border-radius:999rem; font-size:.64rem; font-weight:750; }
+    .rate b { font-size:.84rem; } .rate small { font-size:.6rem; }
+    .onorder { padding:.08rem .4rem; color:var(--blue); background:var(--blue-weak); border-radius:999rem; font-size:.58rem; font-weight:750; }
+
+    /* customer avatar + line */
+    .for { display:flex; align-items:center; gap:.4rem; margin-top:.25rem; }
+    .av { display:grid; place-items:center; width:1.4rem; height:1.4rem; flex:none; color:#fff; background:var(--brand); border-radius:50%; font-size:.58rem; font-weight:800; letter-spacing:.02em; }
+    .for span b { font-weight:700; } .for span { color:var(--ink-2); font-size:.7rem; }
+
+    /* stepper */
+    .stepper { display:inline-flex; align-items:center; gap:.15rem; }
+    .stepper button { display:grid; place-items:center; width:1.6rem; height:1.6rem; color:var(--ink); background:var(--surface); border:1px solid var(--line-2); border-radius:.36rem; font-weight:800; font-size:.9rem; line-height:1; }
+    .stepper button:hover:not(:disabled) { border-color:var(--brand); color:var(--brand); }
+    .qn { min-width:1.7rem; text-align:center; font-weight:800; font-size:.86rem; }
+
+    /* Variant A grid: Medicine | Package | Scheme | Selling rate | Qty */
+    .grid-a { display:grid; grid-template-columns:minmax(0,1fr) 8rem 7rem 7rem 8rem; gap:.6rem; }
+    /* Variant B grid: Medicine | Package | Scheme | Selling rate | For / why | Qty */
+    .grid-b { display:grid; grid-template-columns:minmax(0,1fr) 7rem 6rem 6.5rem minmax(8.5rem,11rem) 8rem; gap:.6rem; }
+
+    /* Variant B: colour the left edge by group instead of section headers */
+    .bord--customer { border-left:.22rem solid var(--brand); }
+    .bord--fast { border-left:.22rem solid var(--line-strong); }
+    .bord--low { border-left:.22rem solid var(--amber); }
+    .ctx { display:flex; align-items:center; gap:.4rem; min-width:0; }
+    .ctx span { min-width:0; }
+    .hint { font-size:.72rem; color:var(--ink-2); }
+    .hint--low { color:var(--amber); font-weight:650; }
+    .hint--out { color:var(--red); font-weight:750; }
+    .newmed { color:var(--amber); font-weight:700; font-size:.62rem; }
+    .needs { color:var(--ink-3); font-size:.66rem; font-style:italic; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="rail">
+      <div class="brand"><div class="logo">Rx</div><div><b>RxPharma</b><small>Pharmacy OS</small></div></div>
+      <div class="nav">
+        <button><span class="ico">▤</span> Dashboard</button>
+        <button><span class="ico">🛒</span> Sales</button>
+      </div>
+      <div class="rail-label">Buy &amp; Stock</div>
+      <div class="nav">
+        <button><span class="ico">▦</span> Receiving</button>
+        <button class="on"><span class="ico">➜</span> Buying</button>
+        <button><span class="ico">▥</span> Distributors</button>
+        <button><span class="ico">↺</span> Returns</button>
+      </div>
+      <div class="rail-foot"><div class="rail-av">P</div><div><b>Priya</b><span>Pharmacist</span></div></div>
+    </aside>
+
+    <div class="main">
+      <div class="topbar">
+        <div class="find">Find a medicine, person, bill… <kbd>⌘K</kbd></div>
+        <div class="shop">Sunrise Medical &amp; General Stores</div>
+      </div>
+
+      <div class="content">
+        <div class="wf">
+          <div class="wf-head">
+            <div>
+              <h1>What to order <span class="tag">wireframe</span></h1>
+              <p>8 to review · 3 customer orders · 3 fast movers · 2 running low</p>
+            </div>
+            <div class="wf-headright">
+              <div class="toggle">
+                <button id="tabA" class="on" onclick="setVariant('a')">Grouped</button>
+                <button id="tabB" onclick="setVariant('b')">One table</button>
+              </div>
+              <button class="btn primary">+ Customer order</button>
+            </div>
+          </div>
+
+          <p class="cap" id="cap"></p>
+
+          <section class="panel">
+            <div class="scroll" id="list"></div>
+            <footer class="foot">
+              <span class="muted" id="count"></span>
+              <button class="btn primary">Review &amp; order</button>
+            </footer>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Same sample data rendered two ways, so the layouts are a fair comparison.
+    const DATA = [
+      { group:'customer', name:'Azithral 500', sub:'azithromycin 500mg · tablet', who:'Mrs Rao',  by:'Tue',   pack:'strip of 10', scheme:'10 + 1', rate:212, qty:2 },
+      { group:'customer', name:'Shelcal 500',  sub:'calcium + vitamin D3 · tablet', who:'Ramesh', by:'today', pack:'strip of 15', scheme:'',      rate:145, qty:1 },
+      { group:'customer', name:'Insulin Glargine 100IU', sub:'', newmed:true, who:'Mr Khan', by:'Fri', pack:'vial', scheme:'', rate:0, qty:1, noSupplier:true },
+      { group:'fast', name:'Dolo 650',   sub:'paracetamol 650mg',   hint:'sells ~40 / week', pack:'strip of 15', scheme:'',      rate:32,  qty:4 },
+      { group:'fast', name:'Pan 40',     sub:'pantoprazole 40mg',   hint:'sells ~28 / week', pack:'strip of 10', scheme:'5% off', rate:96,  qty:3 },
+      { group:'fast', name:'Allegra 120',sub:'fexofenadine 120mg',  hint:'sells ~22 / week', pack:'strip of 10', scheme:'',      rate:185, qty:0, onOrder:20 },
+      { group:'low',  name:'Amoxyclav 625', sub:'amoxicillin + clavulanate', hint:'8 left', kind:'low', pack:'strip of 10', scheme:'10 + 1', rate:128, qty:5 },
+      { group:'low',  name:'Montair LC',    sub:'montelukast + levocetirizine', hint:'Finished', kind:'out', pack:'strip of 10', scheme:'', rate:142, qty:5 },
+    ];
+    const GROUPS = {
+      customer: { title:'Customer orders', note:'someone asked — order these first' },
+      fast:     { title:'Fast movers',     note:'selling quickly — keep them stocked' },
+      low:      { title:'Running low',      note:'about to run out' },
+    };
+    const CAPTION = {
+      a: '<b>Grouped.</b> Every section shares the same five columns, so the Qty steppers line up straight down the page. A customer\u2019s name rides <b>inside</b> the medicine cell (with an avatar) — so fast movers and running-low rows never carry an empty \u201ccustomer\u201d column.',
+      b: '<b>One table.</b> A single <b>For / why</b> column adapts per row: the customer\u2019s name for orders, the reason (sells fast · stock left) for the rest — so no cell is ever blank. A coloured left edge marks the group instead of section headers.',
+    };
+    const state = { variant:'a', qty:{} };
+    DATA.forEach((d,i)=> state.qty[i] = d.qty);
+
+    const money = r => '\u20b9' + r;
+    const initials = n => n.split(' ').filter(Boolean).map(w=>w[0]).slice(-2).join('').toUpperCase();
+    const avatar = n => `<span class="av">${initials(n)}</span>`;
+    const schemeCell = s => s ? `<span class="scheme">✦ ${s}</span>` : `<span class="faint">—</span>`;
+    const rateCell = r => r ? `<b>${money(r)}</b> <small class="faint">/strip</small>` : `<span class="faint">—</span>`;
+    function stepper(i){
+      const q = state.qty[i];
+      return `<div class="stepper">
+        <button onclick="bump(${i},-1)" ${q<=0?'disabled':''} aria-label="one less">−</button>
+        <span class="qn">${q}</span>
+        <button onclick="bump(${i},1)" aria-label="one more">+</button>
+      </div>`;
+    }
+    const rows = g => DATA.map((d,i)=>({d,i})).filter(x=>x.d.group===g);
+
+    function renderA(){
+      let h = `<div class="hdr grid-a"><span>Medicine</span><span>Package</span><span>Scheme</span><span class="right">Selling rate</span><span class="center">Qty</span></div>`;
+      for(const g of ['customer','fast','low']){
+        const items = rows(g);
+        h += `<div class="sec"><b>${GROUPS[g].title}</b><span class="count">${items.length}</span><small class="faint">${GROUPS[g].note}</small></div>`;
+        for(const {d,i} of items){
+          h += `<div class="row grid-a">
+            <div class="med">
+              <div class="name"><b>${d.name}</b>${d.onOrder?`<span class="onorder">on order · ${d.onOrder}</span>`:''}</div>
+              ${g==='customer' ? `<div class="for">${avatar(d.who)}<span><b>${d.who}</b> · by ${d.by}</span></div>` : ''}
+              <small>${d.newmed?'<span class="newmed">new medicine</span>':d.sub}${(g!=='customer'&&d.hint)?` · <span class="${d.kind==='out'?'hint--out':d.kind==='low'?'hint--low':''}">${d.hint}</span>`:''}</small>
+            </div>
+            <div class="pack"><b>${d.pack}</b></div>
+            <div>${schemeCell(d.scheme)}</div>
+            <div class="right rate">${rateCell(d.rate)}</div>
+            <div class="center">${d.noSupplier?'<span class="needs">needs a supplier</span>':stepper(i)}</div>
+          </div>`;
+        }
+      }
+      return h;
+    }
+
+    function renderB(){
+      let h = `<div class="hdr grid-b"><span>Medicine</span><span>Package</span><span>Scheme</span><span class="right">Selling rate</span><span>For / why</span><span class="center">Qty</span></div>`;
+      for(const g of ['customer','fast','low']){
+        for(const {d,i} of rows(g)){
+          const ctx = g==='customer'
+            ? `${avatar(d.who)}<span><b>${d.who}</b><small class="faint"> · by ${d.by}</small></span>`
+            : `<span class="hint ${d.kind==='out'?'hint--out':d.kind==='low'?'hint--low':''}">${d.hint||''}</span>`;
+          h += `<div class="row grid-b bord--${g}">
+            <div class="med">
+              <div class="name"><b>${d.name}</b>${d.onOrder?`<span class="onorder">on order · ${d.onOrder}</span>`:''}</div>
+              <small>${d.newmed?'<span class="newmed">new medicine</span>':d.sub}</small>
+            </div>
+            <div class="pack"><b>${d.pack}</b></div>
+            <div>${schemeCell(d.scheme)}</div>
+            <div class="right rate">${rateCell(d.rate)}</div>
+            <div class="ctx">${ctx}</div>
+            <div class="center">${d.noSupplier?'<span class="needs">needs a supplier</span>':stepper(i)}</div>
+          </div>`;
+        }
+      }
+      return h;
+    }
+
+    function render(){
+      document.getElementById('list').innerHTML = state.variant==='a' ? renderA() : renderB();
+      document.getElementById('cap').innerHTML = CAPTION[state.variant];
+      const n = Object.values(state.qty).filter(q=>q>0).length;
+      document.getElementById('count').textContent = `${n} medicine${n===1?'':'s'} to order`;
+    }
+    function setVariant(v){
+      state.variant = v;
+      document.getElementById('tabA').classList.toggle('on', v==='a');
+      document.getElementById('tabB').classList.toggle('on', v==='b');
+      render();
+    }
+    function bump(i,delta){
+      state.qty[i] = Math.max(0, (state.qty[i]||0) + delta);
+      render();
+    }
+    render();
+  </script>
+</body>
+</html>

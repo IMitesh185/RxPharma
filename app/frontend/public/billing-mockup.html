@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Billing — proposed redesign (wireframe)</title>
+<style>
+  :root{
+    --bg:#f4f1ea; --bg-rail:#efece3; --surface:#fff; --surface-2:#faf8f3; --surface-3:#f3f0e8;
+    --line:#e6e1d5; --line-2:#dcd6c7; --line-strong:#cfc8b6;
+    --ink:#211f1a; --ink-2:#6a655b; --ink-3:#9a9488; --ink-inv:#fbfaf6;
+    --brand:#2f6b58; --brand-2:#26584a; --brand-weak:#e6f0eb;
+    --amber:#9a6a12; --amber-weak:#f6ecd6; --red:#b03a2c; --red-weak:#f6e2dd;
+    --green:#2c7a52; --green-weak:#e0f0e6; --blue:#2a5d86; --blue-weak:#e2edf5;
+    --sh-1:0 1px 2px rgba(30,26,18,.05),0 1px 3px rgba(30,26,18,.05);
+    --sh-2:0 2px 6px rgba(30,26,18,.07),0 6px 18px rgba(30,26,18,.07);
+    --r-sm:7px; --r:10px; --r-lg:14px; --rail-w:244px;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+  svg{display:block}
+  .app{display:grid;grid-template-columns:var(--rail-w) 1fr;min-height:100vh}
+
+  /* ---- rail ---- */
+  .rail{background:var(--bg-rail);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px}
+  .brand{display:flex;align-items:center;gap:10px;padding:6px 8px 16px}
+  .logo{width:34px;height:34px;border-radius:9px;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px}
+  .brandtext b{display:block;font-size:14px}
+  .brandtext span{font-size:11px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.09em}
+  .navgroup h6{margin:14px 10px 4px;font-size:10px;letter-spacing:.11em;text-transform:uppercase;color:var(--ink-3);font-weight:700}
+  .nav{display:flex;flex-direction:column;gap:2px}
+  .navitem{display:flex;align-items:center;gap:10px;border:0;background:transparent;color:var(--ink-2);
+    padding:8px 10px;border-radius:9px;font-size:13.5px;cursor:pointer;text-align:left;width:100%}
+  .navitem:hover{background:var(--surface-3);color:var(--ink)}
+  .navitem.on{background:var(--surface);color:var(--ink);font-weight:640;box-shadow:var(--sh-1)}
+  .navitem svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.6}
+  .foot{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px 8px;border-top:1px solid var(--line)}
+  .ava{width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}
+  .who b{display:block;font-size:13px}
+  .who span{font-size:11px;color:var(--ink-3)}
+
+  /* ---- main ---- */
+  .main{display:flex;flex-direction:column;min-width:0}
+  .topbar{display:flex;align-items:center;gap:14px;padding:12px 22px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+  .search{flex:1;max-width:360px;display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line-2);
+    border-radius:10px;padding:8px 12px;color:var(--ink-3);font-size:13px}
+  .search kbd{margin-left:auto;font-family:var(--mono);font-size:11px;background:var(--surface-3);border:1px solid var(--line-2);border-radius:5px;padding:1px 5px}
+  .spacer{flex:1}
+  .shop{font-weight:680;font-size:14px;white-space:nowrap}
+  .wirebadge{display:inline-flex;align-items:center;gap:7px;border:1px dashed var(--brand);color:var(--brand-2);
+    background:var(--brand-weak);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:640}
+
+  .content{padding:18px 22px 40px}
+
+  /* ---- counter board ---- */
+  .board{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;margin-bottom:16px}
+  .ct{position:relative;display:flex;flex-direction:column;min-height:66px;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:10px 11px;cursor:pointer;text-align:left;box-shadow:var(--sh-1)}
+  .ct .nm{display:block;font-size:13.5px;font-weight:640;margin:0 0 1px}
+  .ct .mt{display:block;font-size:11px;color:var(--ink-2);margin-top:auto}
+  .ct .cn{position:absolute;top:9px;right:11px;font-family:var(--mono);font-size:9.5px;font-weight:700;color:var(--ink-3)}
+  .ct.busy{background:var(--surface-2)}
+  .ct.on{background:var(--brand-2);border-color:var(--brand-2);box-shadow:var(--sh-2)}
+  .ct.on .nm{color:#fff}.ct.on .mt{color:#cfe4db}.ct.on .cn{color:#9dc3b6}
+  .ct.free{border-style:dashed;border-color:var(--line-strong);background:transparent;box-shadow:none}
+  .ct.free .nm{color:var(--ink-3);font-weight:600}
+  .ct.free .op{display:block;font-size:12.5px;color:var(--ink-3);margin-top:auto}
+
+  /* ---- work area: one-row find strip over a full-width bill ---- */
+  .work{display:block}
+  .panehd{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line)}
+  .panehd h3{margin:0;font-size:15px}
+  .panehd .pill{margin-left:auto;font-size:11px;color:var(--ink-2);background:var(--surface-3);border:1px solid var(--line-2);border-radius:999px;padding:2px 9px}
+
+  /* find & add — a single row; results float over the bill */
+  .addwrap{position:relative;z-index:8;margin-bottom:12px}
+  .addbar{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh-1);padding:9px 11px}
+  .cbadge{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none;min-width:76px;
+    color:var(--brand-2);background:var(--brand-weak);border-radius:9px;padding:7px 12px}
+  .cbadge b{font-size:16px;line-height:1}
+  .cbadge span{font-size:8.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--brand);margin-top:1px}
+  .field{display:flex;align-items:center;gap:9px;border:1px solid var(--line-2);border-radius:10px;padding:7px 12px;background:var(--surface-2)}
+  .field svg{width:16px;height:16px;stroke:var(--ink-3);fill:none;stroke-width:1.7;flex:none}
+  .field .fb{display:flex;flex-direction:column;min-width:0;flex:1}
+  .field .fl{font-size:8.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-3);font-weight:700}
+  .field input{border:0;background:transparent;outline:none;font-size:13.5px;color:var(--ink);width:100%;padding:1px 0}
+  .field--name{flex:none;width:200px}
+  .field--find{flex:1;background:var(--surface);border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-weak)}
+  .field--find svg{stroke:var(--brand)}
+  .field--find .fl{color:var(--brand-2)}
+  .field--find input{font-size:14.5px;font-weight:560}
+  .vsep{width:1px;align-self:stretch;background:var(--line-2);margin:2px 1px}
+  .qtyf{display:flex;flex-direction:column;align-items:center;flex:none;border:1px solid var(--line-2);border-radius:10px;padding:5px 11px;background:var(--surface-2)}
+  .qtyf span{font-size:8.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-3);font-weight:700}
+  .qtyf input{width:44px;border:0;background:transparent;outline:none;text-align:center;font-size:15px;font-weight:640;color:var(--ink)}
+
+  /* results — one layer above the bill */
+  .results{position:absolute;top:calc(100% + 6px);left:0;right:0;background:var(--surface);border:1px solid var(--line);
+    border-radius:12px;box-shadow:var(--sh-2);padding:11px 14px 9px;max-height:330px;overflow:auto}
+  .results.hide{display:none}
+  .reshint{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11px;color:var(--ink-3);padding:8px 2px 2px;border-top:1px dashed var(--line-2);margin-top:4px}
+  .reshint b{font-family:var(--mono);color:var(--ink-2);background:var(--surface-3);border:1px solid var(--line-2);border-radius:5px;padding:0 5px;font-weight:600}
+  .tierhd{font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--brand-2);margin:8px 0 7px}
+  .tierhd:first-child{margin-top:2px}
+  .med{width:100%;text-align:left;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:var(--surface-2);cursor:pointer;margin-bottom:7px}
+  .med:hover{border-color:var(--brand);background:var(--brand-weak)}
+  .med .b{font-size:13.5px;font-weight:620}
+  .med .m{font-size:11.5px;color:var(--ink-2);margin:1px 0 5px}
+  .chips{display:flex;flex-wrap:wrap;gap:5px}
+  .chip{font-size:10.5px;color:var(--ink-2);background:var(--surface-3);border:1px solid var(--line-2);border-radius:6px;padding:1px 7px}
+  .chip.price{color:var(--brand-2);font-weight:700;background:var(--brand-weak);border-color:var(--brand-weak)}
+  .chip.loc{color:var(--blue);background:var(--blue-weak);border-color:var(--blue-weak)}
+
+  /* full-width bill: lines | summary */
+  .bill{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-1);overflow:hidden}
+  .billgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px}
+  .billlines{min-width:0;border-right:1px solid var(--line);display:flex;flex-direction:column}
+  .billside{background:var(--surface-2);display:flex;flex-direction:column}
+  .hint{font-size:11.5px;color:var(--ink-3)}
+
+  /* ---- right: the bill ---- */
+  .lines{padding:6px 8px 2px}
+  .lhead{display:grid;grid-template-columns:1fr 78px 82px 26px;gap:6px;padding:6px 10px;font-size:10.5px;
+    letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3);font-weight:700}
+  .lhead .r{text-align:right}
+  .line{border:1px solid transparent;border-radius:10px;margin:1px 2px}
+  .line:hover{background:var(--surface-2)}
+  .line.open{background:var(--surface-2);border-color:var(--line)}
+  .lmain{display:grid;grid-template-columns:1fr 78px 82px 26px;gap:6px;align-items:center;padding:9px 10px;cursor:pointer}
+  .lname{font-size:13.5px;font-weight:600}
+  .lname .tag{margin-left:6px;font-size:9.5px;font-weight:700;color:var(--amber);background:var(--amber-weak);border-radius:4px;padding:1px 5px;text-transform:uppercase}
+  .lsalt{font-size:11px;color:var(--ink-3);margin-top:1px}
+  .step{display:inline-flex;align-items:center;border:1px solid var(--line-2);border-radius:8px;overflow:hidden;background:var(--surface)}
+  .step button{border:0;background:transparent;width:22px;height:26px;font-size:14px;color:var(--ink-2);cursor:pointer}
+  .step span{min-width:34px;text-align:center;font-size:12.5px;font-weight:600}
+  .step .u{font-size:9px;color:var(--ink-3);margin-left:2px}
+  .lamt{text-align:right;font-size:13.5px;font-weight:640}
+  .lamt .mrp{display:block;font-size:10px;color:var(--ink-3);font-weight:500;text-decoration:line-through}
+  .exp{width:24px;height:24px;border:0;background:transparent;cursor:pointer;color:var(--ink-3);justify-self:end}
+  .exp svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;transition:transform .15s}
+  .line.open .exp svg{transform:rotate(180deg)}
+  .ldetail{display:none;padding:2px 12px 12px;border-top:1px dashed var(--line-2);margin:0 8px}
+  .line.open .ldetail{display:block}
+  .dgrid{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .dcell{font-size:11px;color:var(--ink-2);background:var(--surface);border:1px solid var(--line-2);border-radius:7px;padding:3px 9px}
+  .dcell b{color:var(--ink);font-weight:640}
+  .idisc{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-2)}
+  .idisc input{width:66px;border:1px solid var(--line-2);border-radius:7px;padding:5px 8px;font-size:12px;text-align:right}
+  .miniseg{display:inline-flex;border:1px solid var(--line-2);border-radius:7px;overflow:hidden}
+  .miniseg button{border:0;background:var(--surface);padding:4px 9px;font-size:11.5px;cursor:pointer;color:var(--ink-2)}
+  .miniseg button.on{background:var(--brand);color:#fff;font-weight:640}
+
+  /* ---- summary ---- */
+  .sum{padding:14px 16px 8px}
+  .srow{display:flex;align-items:center;justify-content:space-between;padding:5px 0;font-size:13px;color:var(--ink-2)}
+  .srow .v{font-weight:600;color:var(--ink)}
+  .srow.disc .v{color:var(--red)}
+  .discctl{display:flex;align-items:center;gap:8px}
+  .discctl .seg{display:inline-flex;border:1px solid var(--line-2);border-radius:8px;overflow:hidden}
+  .discctl .seg button{border:0;background:var(--surface);padding:5px 11px;font-size:12.5px;cursor:pointer;color:var(--ink-2);font-weight:600}
+  .discctl .seg button.on{background:var(--brand);color:#fff}
+  .discctl input{width:78px;border:1px solid var(--line-2);border-radius:8px;padding:6px 9px;font-size:13px;text-align:right;font-weight:600}
+  .roctl{display:flex;align-items:center;gap:8px}
+  .roctl .tgl{font-size:11px;color:var(--brand);font-weight:640;cursor:pointer;border:0;background:transparent}
+  .payrow{display:flex;align-items:center;justify-content:space-between;padding:12px 0 4px;margin-top:6px;border-top:1px solid var(--line-2)}
+  .payrow .lab{font-size:14px;font-weight:640}
+  .payrow .amt{font-size:30px;font-weight:680;letter-spacing:-.5px}
+  .savenote{font-size:11.5px;color:var(--green);font-weight:600;text-align:right;margin-top:-2px}
+
+  /* ---- tax box ---- */
+  .tax{margin:4px 12px 14px;border:1px solid var(--line-2);border-radius:10px;overflow:hidden}
+  .taxhd{display:flex;align-items:center;gap:8px;width:100%;border:0;background:var(--surface-3);padding:9px 13px;cursor:pointer;font-size:12px;color:var(--ink-2);font-weight:600}
+  .taxhd .k{margin-left:auto;font-size:10.5px;color:var(--ink-3)}
+  .taxhd svg{width:14px;height:14px;stroke:var(--ink-3);fill:none;stroke-width:2}
+  .taxbody{display:none;padding:11px 14px;font-size:12px;background:var(--surface)}
+  .tax.open .taxbody{display:block}
+  .tax.open .taxhd svg{transform:rotate(180deg)}
+  .taxline{display:flex;justify-content:space-between;padding:3px 0;color:var(--ink-2)}
+  .taxline b{color:var(--ink);font-weight:620}
+  .taxsub{font-size:11px;color:var(--ink-3);margin-top:7px}
+
+  /* ---- settle ---- */
+  .settle{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:10px 16px 4px}
+  .btn{border:1px solid var(--line-2);background:var(--surface);border-radius:10px;padding:12px 10px;font-size:14px;font-weight:640;cursor:pointer;color:var(--ink)}
+  .btn:hover{border-color:var(--brand)}
+  .btn.ghost{color:var(--ink-2)}
+  .btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+  .btn small{display:block;font-size:10px;font-weight:600;opacity:.7;margin-top:2px}
+  .keys{display:flex;gap:14px;flex-wrap:wrap;padding:2px 16px 16px;font-size:11px;color:var(--ink-3)}
+  .keys b{color:var(--ink-2);font-family:var(--mono);background:var(--surface-3);border:1px solid var(--line-2);border-radius:5px;padding:0 5px;font-weight:600}
+
+  /* ---- annotation pins ---- */
+  .pin{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:999px;
+    background:var(--amber);color:#fff;font-size:11px;font-weight:700;margin-left:7px;vertical-align:middle}
+
+  /* ---- legend / notes ---- */
+  .notes{margin-top:22px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-1);padding:16px 18px;max-width:1180px}
+  .notes h4{margin:0 0 10px;font-size:13px}
+  .legend{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .lay{border:1px solid var(--line);border-radius:10px;padding:11px 13px;background:var(--surface-2)}
+  .lay .t{font-size:12.5px;font-weight:680;display:flex;align-items:center;gap:7px}
+  .lay .t .d{width:9px;height:9px;border-radius:50%}
+  .lay p{margin:6px 0 0;font-size:11.5px;color:var(--ink-2);line-height:1.5}
+  .anns{margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:8px 20px}
+  .ann{display:flex;gap:9px;font-size:12px;color:var(--ink-2);line-height:1.45}
+  .ann .n{flex:none;width:18px;height:18px;border-radius:999px;background:var(--amber);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;margin-top:1px}
+  .ann b{color:var(--ink)}
+  .honest{margin-top:14px;font-size:11.5px;color:var(--ink-3);border-top:1px dashed var(--line-2);padding-top:11px}
+  .honest b{color:var(--amber)}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ======= RAIL ======= -->
+  <aside class="rail">
+    <div class="brand">
+      <div class="logo">Rx</div>
+      <div class="brandtext"><b>RxPharma</b><span>Pharmacy OS</span></div>
+    </div>
+    <div class="nav">
+      <button class="navitem"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</button>
+      <button class="navitem on"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6"/></svg>Sales</button>
+      <button class="navitem"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg>Open / Close</button>
+    </div>
+    <div class="navgroup"><h6>Buy &amp; Stock</h6><div class="nav">
+      <button class="navitem"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h18"/></svg>Receiving</button>
+      <button class="navitem"><svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.6L23 7H6"/></svg>Buying</button>
+      <button class="navitem"><svg viewBox="0 0 24 24"><path d="M4 4h16v6H4zM4 14h16v6H4z"/></svg>Returns</button>
+      <button class="navitem"><svg viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/></svg>Compliance</button>
+    </div></div>
+    <div class="navgroup"><h6>People &amp; Money</h6><div class="nav">
+      <button class="navitem"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Customers</button>
+      <button class="navitem"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg>Doctors</button>
+      <button class="navitem"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3z"/><path d="M3 10h18"/></svg>Udhaar</button>
+      <button class="navitem"><svg viewBox="0 0 24 24"><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/><path d="M3 6h11v10H3zM14 9h4l3 3v4h-3"/></svg>Deliveries</button>
+      <button class="navitem"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports</button>
+    </div></div>
+    <div class="foot"><div class="ava">P</div><div class="who"><b>Priya</b><span>Pharmacist</span></div></div>
+  </aside>
+
+  <!-- ======= MAIN ======= -->
+  <main class="main">
+    <div class="topbar">
+      <div class="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg> Find a medicine, person, bill, batch… <kbd>&#8984;K</kbd></div>
+      <div class="spacer"></div>
+      <span class="wirebadge">&#9998; Wireframe &middot; proposed billing redesign</span>
+    </div>
+
+    <div class="content">
+
+      <!-- counter board -->
+      <div class="board">
+        <button class="ct busy"><span class="nm">Counter 1</span><span class="mt">2 items &middot; &#8377;9.36</span></button>
+        <button class="ct busy"><span class="cn">2</span><span class="nm">BP uncle</span><span class="mt">3 items &middot; &#8377;662.05</span></button>
+        <button class="ct busy"><span class="nm">Counter 3</span><span class="mt">9 items &middot; &#8377;213.52</span></button>
+        <button class="ct on"><span class="cn">4</span><span class="nm">Mrs. Rao</span><span class="mt">3 items &middot; &#8377;270.11</span></button>
+        <button class="ct busy"><span class="nm">Counter 5</span><span class="mt">2 items &middot; &#8377;87.28</span></button>
+        <button class="ct free"><span class="nm">Counter 6</span><span class="op">+ open</span></button>
+        <button class="ct free"><span class="nm">Counter 7</span><span class="op">+ open</span></button>
+        <button class="ct free"><span class="nm">Counter 8</span><span class="op">+ open</span></button>
+        <button class="ct free"><span class="nm">Counter 9</span><span class="op">+ open</span></button>
+        <button class="ct free"><span class="nm">Counter 10</span><span class="op">+ open</span></button>
+      </div>
+
+      <div class="work">
+
+        <!-- FIND & ADD — one row: counter, name, medicine search, qty -->
+        <div class="addwrap">
+          <div class="addbar">
+            <span class="cbadge"><b>4</b><span>Counter</span></span>
+            <div class="field field--name">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+              <span class="fb"><span class="fl">Name &middot; whose order</span><input value="Mrs. Rao" placeholder="optional" /></span>
+            </div>
+            <div class="vsep"></div>
+            <div class="field field--find">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg>
+              <span class="fb"><span class="fl">Find medicine</span><input id="findbox" value="crocin 650" placeholder="crocin, dolo, paracetamol&hellip;" onfocus="showResults()" /></span>
+            </div>
+            <label class="qtyf"><span>Qty</span><input value="6" /></label>
+          </div>
+
+          <!-- results float one layer above the bill; vanish once you pick -->
+          <div class="results" id="results">
+            <div class="tierhd">On your rack now</div>
+            <button class="med" onclick="hideResults()">
+              <div class="b">Crocin 650</div>
+              <div class="m">paracetamol 650 mg &middot; tablet</div>
+              <div class="chips"><span class="chip price">&#8377;8.26/tab</span><span class="chip">strip of 30</span><span class="chip loc">Shelf A3</span><span class="chip">Exp Aug 2026</span><span class="chip">78 left</span></div>
+            </button>
+            <div class="tierhd">Same salt, other brand</div>
+            <button class="med" onclick="hideResults()">
+              <div class="b">Dolo 650</div>
+              <div class="m">same salt: paracetamol 650 mg</div>
+              <div class="chips"><span class="chip price">&#8377;8.26/tab</span><span class="chip">strip of 30</span><span class="chip loc">Shelf A3</span><span class="chip">120 left</span></div>
+            </button>
+            <div class="reshint">Tap to drop into the bill &middot; <b>&#8595;&#8593;</b> move &middot; <b>Enter</b> add &middot; <b>Esc</b> close</div>
+          </div>
+        </div>
+
+        <!-- THE BILL — full width -->
+        <div class="bill">
+          <div class="panehd"><h3>The bill</h3><span class="pill">Counter 4 &middot; Mrs. Rao &middot; 3 items</span></div>
+          <div class="billgrid">
+            <div class="billlines">
+              <div class="lines">
+            <div class="lhead"><span>Medicine</span><span class="r">Qty</span><span class="r">Amount</span><span></span></div>
+
+            <!-- line 1 (expanded, shows the tucked-away detail) -->
+            <div class="line open" id="ln1">
+              <div class="lmain" onclick="toggleLine('ln1')">
+                <div><div class="lname">Dolo 650</div><div class="lsalt">paracetamol 650 mg</div></div>
+                <div class="step" onclick="event.stopPropagation()"><button>&minus;</button><span>10<span class="u">tab</span></span><button>+</button></div>
+                <div class="lamt">&#8377;82.57<span class="mrp">MRP &#8377;8.26/tab</span></div>
+                <button class="exp" title="details"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+              </div>
+              <div class="ldetail">
+                <div class="dgrid">
+                  <span class="dcell">Batch <b>DL-2405</b></span>
+                  <span class="dcell">Exp <b>Aug 2026</b></span>
+                  <span class="dcell">Shelf <b>A3</b></span>
+                  <span class="dcell">Strip of <b>30</b> &middot; MRP <b>&#8377;247.70</b></span>
+                  <span class="dcell">Auto-picked <b>FEFO</b> &middot; change</span>
+                </div>
+                <div class="idisc">
+                  Line discount
+                  <span class="miniseg"><button class="on">&#8377;</button><button>%</button></span>
+                  <input value="0.00" /> <span style="color:var(--ink-3)">most people discount the whole bill instead &#8594;</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- line 2 -->
+            <div class="line" id="ln2">
+              <div class="lmain" onclick="toggleLine('ln2')">
+                <div><div class="lname">Crocin 650</div><div class="lsalt">paracetamol 650 mg</div></div>
+                <div class="step" onclick="event.stopPropagation()"><button>&minus;</button><span>6<span class="u">tab</span></span><button>+</button></div>
+                <div class="lamt">&#8377;49.54<span class="mrp">MRP &#8377;8.26/tab</span></div>
+                <button class="exp" title="details"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+              </div>
+              <div class="ldetail">
+                <div class="dgrid">
+                  <span class="dcell">Batch <b>CR-2312</b></span>
+                  <span class="dcell">Exp <b>Dec 2026</b></span>
+                  <span class="dcell">Shelf <b>A3</b></span>
+                  <span class="dcell">Strip of <b>30</b> &middot; MRP <b>&#8377;247.70</b></span>
+                </div>
+                <div class="idisc">Line discount <span class="miniseg"><button class="on">&#8377;</button><button>%</button></span><input value="0.00" /></div>
+              </div>
+            </div>
+
+            <!-- line 3 -->
+            <div class="line" id="ln3">
+              <div class="lmain" onclick="toggleLine('ln3')">
+                <div><div class="lname">Digene Gel <span class="tag">Rx H1</span></div><div class="lsalt">antacid &middot; 200 ml bottle</div></div>
+                <div class="step" onclick="event.stopPropagation()"><button>&minus;</button><span>1</span><button>+</button></div>
+                <div class="lamt">&#8377;138.00<span class="mrp">MRP &#8377;138.00</span></div>
+                <button class="exp" title="details"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+              </div>
+              <div class="ldetail">
+                <div class="dgrid">
+                  <span class="dcell">Batch <b>DG-2409</b></span>
+                  <span class="dcell">Exp <b>Sep 2026</b></span>
+                  <span class="dcell">Patient <b>Mrs. Rao</b></span>
+                  <span class="dcell">Prescriber <b>Dr. Iyer</b></span>
+                </div>
+                <div class="idisc">Line discount <span class="miniseg"><button class="on">&#8377;</button><button>%</button></span><input value="0.00" /></div>
+              </div>
+            </div>
+              </div>
+
+              <!-- tax & bill details (collapsed) — quiet, at the foot of the lines -->
+              <div class="tax" id="taxbox">
+                <button class="taxhd" onclick="toggleTax()">
+                  GST &amp; bill breakup <span class="pin">3</span>
+                  <span class="k">tap only when needed &nbsp;<svg viewBox="0 0 24 24" style="display:inline;vertical-align:middle"><path d="m6 9 6 6 6-6"/></svg></span>
+                </button>
+                <div class="taxbody">
+                  <div class="taxline"><span>Taxable value</span><b>&#8377;223.22</b></div>
+                  <div class="taxline"><span>CGST @6%</span><b>&#8377;13.39</b></div>
+                  <div class="taxline"><span>SGST @6%</span><b>&#8377;13.39</b></div>
+                  <div class="taxline"><span>Total GST (already inside MRP)</span><b>&#8377;26.78</b></div>
+                  <p class="taxsub">Indian MRP is GST-inclusive, so tax is computed from the printed MRP &mdash; the pharmacist never types it. Company, HSN and drug-group print on the bill and live in Inventory, not here.</p>
+                </div>
+              </div>
+            </div><!-- /billlines -->
+
+            <aside class="billside">
+              <!-- summary: gross -> discount -> round off -> to pay -->
+              <div class="sum">
+                <div class="srow"><span>Items total (gross)</span><span class="v" id="gross">&#8377;270.11</span></div>
+                <div class="srow disc">
+                  <span>Bill discount <span class="pin">1</span></span>
+                  <div class="discctl">
+                    <span class="seg"><button class="on" id="segRs" onclick="setMode('rs')">&#8377;</button><button id="segPc" onclick="setMode('pc')">%</button></span>
+                    <input id="discInput" value="20" oninput="recompute()" />
+                    <span class="v" id="discVal">&minus;&#8377;20.00</span>
+                  </div>
+                </div>
+                <div class="srow">
+                  <span>Round off <span class="pin">2</span></span>
+                  <div class="roctl">
+                    <button class="tgl" id="roTgl" onclick="cycleRound()">nearest &#8377;1 &#8681;</button>
+                    <span class="v" id="roVal">&minus;&#8377;0.11</span>
+                  </div>
+                </div>
+                <div class="payrow"><span class="lab">To pay</span><span class="amt" id="pay">&#8377;250.00</span></div>
+                <div class="savenote" id="save">Mrs. Rao saves &#8377;20.11</div>
+              </div>
+
+              <!-- settle -->
+              <div class="settle">
+                <button class="btn">Cash</button>
+                <button class="btn">UPI</button>
+                <button class="btn pri">Udhaar</button>
+                <button class="btn ghost">Park</button>
+              </div>
+              <div class="keys">
+                <span><b>F4</b> discount</span><span><b>F6</b> cash</span><span><b>F7</b> UPI</span><span><b>F8</b> udhaar</span><span><b>Del</b> remove line</span>
+              </div>
+            </aside><!-- /billside -->
+          </div><!-- /billgrid -->
+        </div><!-- /bill -->
+      </div><!-- /work -->
+
+      <!-- ======= design notes ======= -->
+      <div class="notes">
+        <h4>How this stays calm: three layers of detail</h4>
+        <div class="legend">
+          <div class="lay">
+            <div class="t"><span class="d" style="background:var(--brand)"></span>Glance &mdash; always on screen</div>
+            <p>The 90% flow: counter, search, line name + qty + amount, one big <b>To&nbsp;pay</b>, and four settle buttons. Everything a normal sale needs, nothing more.</p>
+          </div>
+          <div class="lay">
+            <div class="t"><span class="d" style="background:var(--amber)"></span>On tap &mdash; one click away</div>
+            <p>Bill discount &amp; round-off sit in the total block. Batch, expiry, shelf, MRP source and per-line discount hide inside each line&rsquo;s <b>&#8964; detail</b> drawer.</p>
+          </div>
+          <div class="lay">
+            <div class="t"><span class="d" style="background:var(--ink-3)"></span>Rarely &mdash; folded away</div>
+            <p>GST/CGST/SGST breakup, HSN, company and drug-group live in the collapsed <b>&ldquo;GST &amp; bill breakup&rdquo;</b> strip and on the printed bill &mdash; not in the daily eye-line.</p>
+          </div>
+        </div>
+
+        <div class="anns">
+          <div class="ann"><span class="n">&#9873;</span><span><b>One-row Find &amp; Add</b> &mdash; counter, customer <b>name</b>, <b>medicine search</b> and qty share a single strip. Results drop down <b>over the bill</b> and vanish once you pick, so the bill keeps the whole screen.</span></div>
+          <div class="ann"><span class="n">&#128100;</span><span><b>Name vs. search, never confused</b> &mdash; the name box is small &amp; grey with a person icon; the medicine box is wide &amp; highlighted with a search icon. Two shapes for two jobs.</span></div>
+          <div class="ann"><span class="n">&#8250;</span><span><b>Cleaner counter tiles</b> &mdash; no more &ldquo;Counter 3 / Counter 3&rdquo;. A tile shows its number until you name it; then the name (<b>Mrs. Rao</b>) takes over and the digit shrinks to the corner.</span></div>
+          <div class="ann"><span class="n">1</span><span><b>Bill discount</b> &mdash; the everyday &ldquo;thoda kam karo&rdquo;. Toggle <b>&#8377; or %</b>; <b>To&nbsp;pay</b> updates live. Per-line discount stays tucked in the line drawer.</span></div>
+          <div class="ann"><span class="n">2</span><span><b>Round off</b> &mdash; automatic to the nearest &#8377;1 (tap for 50p / off). The paisa tail vanishes the way every counter expects, kept visible &amp; honest.</span></div>
+          <div class="ann"><span class="n">3</span><span><b>GST &amp; breakup</b> &mdash; collapsed at the foot of the lines. MRP is tax-inclusive, so CGST/SGST are computed, never typed.</span></div>
+        </div>
+
+        <p class="honest"><b>Note &mdash; needs backend work before build:</b> discount (line + bill), round-off, and per-line GST are <b>new</b> concepts. Today the settle path is fixed to line totals only (no discount/round-off/tax fields). This wireframe is design-first &mdash; on approval it becomes new events/fields on the sale (e.g. <span class="mono">LineDiscounted</span>, <span class="mono">BillDiscounted</span>, <span class="mono">RoundOffApplied</span>) plus MRP-derived tax on the printed bill.</p>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script>
+  var GROSS = 27011; // paise
+  var mode = 'rs';   // 'rs' | 'pc'
+  var roundMode = 1; // 1 = nearest rupee, 0.5 = 50p, 0 = off
+  function money(p){ return "\u20b9" + (p/100).toFixed(2); }
+  function toggleLine(id){ document.getElementById(id).classList.toggle('open'); }
+  function toggleTax(){ document.getElementById('taxbox').classList.toggle('open'); }
+  function showResults(){ var r=document.getElementById('results'); if(r) r.classList.remove('hide'); }
+  function hideResults(){ var r=document.getElementById('results'); if(r) r.classList.add('hide'); }
+  function setMode(m){ mode=m; document.getElementById('segRs').classList.toggle('on',m==='rs');
+    document.getElementById('segPc').classList.toggle('on',m==='pc'); recompute(); }
+  function cycleRound(){ roundMode = roundMode===1 ? 0.5 : roundMode===0.5 ? 0 : 1;
+    document.getElementById('roTgl').textContent = roundMode===1 ? "nearest \u20b91 \u21e9" : roundMode===0.5 ? "nearest 50p \u21e9" : "no round-off";
+    recompute(); }
+  function recompute(){
+    var raw = parseFloat(document.getElementById('discInput').value) || 0;
+    var disc = mode==='rs' ? Math.round(raw*100) : Math.round(GROSS*raw/100);
+    if(disc>GROSS) disc=GROSS;
+    document.getElementById('discVal').textContent = "\u2212" + money(disc);
+    var afterDisc = GROSS - disc;
+    var ro = 0, unit = roundMode*100;
+    if(unit>0){ var nearest = Math.round(afterDisc/unit)*unit; ro = nearest - afterDisc; }
+    document.getElementById('roVal').textContent = (ro<0?"\u2212":ro>0?"+":"") + money(Math.abs(ro));
+    var pay = afterDisc + ro;
+    document.getElementById('pay').textContent = money(pay);
+    var saved = GROSS - pay;
+    document.getElementById('save').textContent = saved>0 ? "Mrs. Rao saves " + money(saved) : "";
+  }
+  recompute();
+</script>
+</body>
+</html>

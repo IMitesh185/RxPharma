@@ -1,0 +1,12 @@
+.saved-bills { height: 100%; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; gap: 0.75rem; }
+.saved-bills header { flex: none; display: flex; justify-content: space-between; align-items: center; }
+.saved-bills h1 { font-size: 1.25rem; margin: 0; }
+.saved-bills-filters { flex: none; display: flex; align-items: end; flex-wrap: wrap; gap: 0.75rem; }
+.saved-bills-filters label { display: grid; gap: 0.25rem; font-size: 0.8125rem; }
+.saved-bills-filters label:first-child { flex: 1; min-width: 12rem; }
+.saved-bills-table { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--line); }
+.saved-bills table { width: 100%; min-width: 40rem; border-collapse: collapse; font-size: 0.875rem; background: var(--surface); }
+.saved-bills th { position: sticky; top: 0; z-index: 1; text-align: left; background: var(--surface-2); }
+.saved-bills th, .saved-bills td { padding: 0.65rem; border-bottom: 1px solid var(--line); }
+.saved-bills .btn { display: inline-flex; gap: 0.35rem; align-items: center; }
+.saved-bills footer { flex: none; font-size: 0.8125rem; color: var(--ink-2); }

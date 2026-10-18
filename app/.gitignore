@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+backend/.venv/
+backend/*.db
+backend/*.db-wal
+backend/*.db-shm
+backend/print_out/
+.pytest_cache/
+
+# Node / frontend / desktop
+frontend/node_modules/
+frontend/dist/
+desktop/node_modules/

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RxPharma · Receiving — Bills from Email &amp; WhatsApp</title>
+  <style>
+    :root {
+      --bg:#f4f1ea; --surface:#fff; --surface-2:#faf8f3; --surface-3:#f3f0e8;
+      --line:#e6e1d5; --line-2:#d7d0bf; --ink:#211f1a; --ink-2:#686258; --ink-3:#979084;
+      --brand:#2f6b58; --brand-2:#245646; --brand-weak:#e4f0e9; --green:#2c7a52; --green-weak:#e0f0e6;
+      --amber:#986812; --amber-weak:#f6ecd6; --red:#ae3c2f; --red-weak:#f6e2dd; --blue:#2c6288; --blue-weak:#e4eef5;
+      --wa:#1f8a54; --wa-weak:#e3f2e8;
+      --shadow:0 .1rem .25rem rgba(31,27,20,.06),0 .45rem 1.25rem rgba(31,27,20,.06);
+      --r:.55rem; --font:"Segoe UI",Verdana,sans-serif; --mono:Consolas,"Courier New",monospace;
+    }
+    * { box-sizing:border-box; }
+    html { font-size:clamp(13px,.38vw + 10px,17px); }
+    body { margin:0; color:var(--ink); background:var(--bg); font-family:var(--font); font-size:.8rem; line-height:1.4; font-variant-numeric:tabular-nums; }
+    h1,h2,h3,h4 { margin:0; }
+    button { font:inherit; cursor:pointer; }
+    .page { max-width:62rem; margin:0 auto; padding:1.4rem 1.1rem 3rem; }
+
+    .app-head { margin-bottom:.9rem; }
+    .app-head h1 { font-size:1.25rem; }
+    .app-head p { margin:.15rem 0 0; color:var(--ink-2); font-size:.72rem; }
+
+    .btn { padding:.36rem .8rem; color:var(--ink); background:var(--surface); border:1px solid var(--line-2); border-radius:.42rem; font-weight:650; white-space:nowrap; }
+    .btn:hover { border-color:var(--brand); }
+    .btn.primary { color:#fff; background:var(--brand); border-color:var(--brand); }
+    .btn.primary:hover { background:var(--brand-2); }
+    .btn.small { padding:.24rem .55rem; font-size:.68rem; }
+    .btn.wide { width:100%; padding:.5rem; }
+    .btn[disabled] { color:var(--ink-3); background:var(--surface-3); border-color:var(--line); cursor:default; }
+
+    .link { color:var(--brand); font-weight:700; text-decoration:none; }
+    .link:hover { text-decoration:underline; }
+    .muted { color:var(--ink-2); } .faint { color:var(--ink-3); }
+    .mono { font-family:var(--mono); font-size:.72rem; }
+    .money { font-weight:750; white-space:nowrap; }
+
+    /* Sources strip */
+    .allow { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; margin-bottom:.8rem; padding:.55rem .75rem; background:var(--surface); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); font-size:.7rem; }
+    .allow .chan { display:inline-flex; align-items:center; gap:.4rem; padding:.28rem .6rem; background:var(--surface-2); border:1px solid var(--line); border-radius:.4rem; }
+    .allow .chan b { font-weight:700; }
+    .dot { width:.5rem; height:.5rem; border-radius:50%; background:var(--line-2); }
+    .dot.on { background:var(--green); box-shadow:0 0 0 .12rem var(--green-weak); }
+    .allow .push { margin-left:auto; }
+
+    /* Panel */
+    .panel { background:var(--surface); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); overflow:hidden; }
+    .panel-head { display:flex; align-items:center; gap:.6rem; padding:.55rem .75rem; background:var(--surface-2); border-bottom:1px solid var(--line); }
+    .panel-head h3 { font-size:.9rem; }
+    .panel-head small { color:var(--ink-3); }
+    .push { margin-left:auto; }
+    .count { display:grid; place-items:center; min-width:1.3rem; height:1.3rem; color:var(--brand); background:var(--brand-weak); border-radius:999rem; font-size:.64rem; font-weight:800; }
+
+    /* Badges */
+    .pill { display:inline-flex; align-items:center; gap:.25rem; padding:.12rem .48rem; border-radius:999rem; font-size:.62rem; font-weight:750; white-space:nowrap; }
+    .pill.ok { color:var(--green); background:var(--green-weak); }
+    .pill.soon { color:var(--amber); background:var(--amber-weak); }
+    .pill.info { color:var(--blue); background:var(--blue-weak); }
+    .pill.neutral { color:var(--ink-2); background:var(--surface-3); }
+    .fmt { padding:.08rem .4rem; border-radius:.3rem; font-size:.57rem; font-weight:800; letter-spacing:.03em; }
+    .fmt.pdf { color:var(--red); background:var(--red-weak); }
+    .fmt.csv { color:var(--blue); background:var(--blue-weak); }
+    .src { display:inline-flex; align-items:center; gap:.28rem; font-size:.64rem; font-weight:700; }
+    .src.mail { color:var(--blue); } .src.wa { color:var(--wa); }
+    .fileico { display:grid; place-items:center; width:2.4rem; height:2.6rem; border-radius:.45rem; font-size:.62rem; font-weight:800; }
+    .fileico.pdf { color:var(--red); background:var(--red-weak); }
+    .fileico.csv { color:var(--blue); background:var(--blue-weak); }
+
+    /* Bill rows */
+    .bill { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:.8rem; align-items:center; padding:.7rem .75rem; border-top:1px solid var(--line); }
+    .bill:hover { background:#fcfbf8; }
+    .bill .top { display:flex; align-items:center; gap:.4rem; margin-bottom:.2rem; }
+    .bill h4 { font-size:.84rem; }
+    .bill .sub { color:var(--ink-2); font-size:.68rem; margin-top:.1rem; }
+    .bill .act { display:flex; align-items:center; gap:.6rem; }
+
+    /* Caption between the two views */
+    .caption { margin:1.3rem 0 .55rem; color:var(--ink-3); font-size:.68rem; font-weight:700; letter-spacing:.02em; }
+
+    /* Bill detail */
+    .detail-head { padding:.7rem .75rem; }
+    .detail-head h3 { font-size:.92rem; }
+    .detail-head p { margin:.2rem 0 0; color:var(--ink-2); font-size:.68rem; }
+    table { width:100%; border-collapse:collapse; }
+    .lines th { padding:.42rem .6rem; color:var(--ink-3); background:var(--surface-3); border-top:1px solid var(--line-2); border-bottom:1px solid var(--line-2); font-size:.55rem; letter-spacing:.05em; text-align:left; text-transform:uppercase; }
+    .lines td { padding:.5rem .6rem; border-bottom:1px solid var(--line); vertical-align:middle; font-size:.72rem; }
+    .lines tbody tr:last-child td { border-bottom:0; }
+    .lines .right { text-align:right; } .lines .center { text-align:center; }
+    .lines td.dist { font-weight:700; }
+    .med b { display:block; font-size:.76rem; }
+    .med small { display:block; color:var(--ink-3); font-size:.62rem; }
+    .arrow { color:var(--brand); font-weight:800; }
+
+    .verify { display:flex; align-items:center; gap:.8rem; padding:.75rem; background:var(--surface-2); border-top:1px solid var(--line); }
+    .verify p { margin:0; color:var(--ink-2); font-size:.7rem; }
+    .verify .push { margin-left:auto; }
+
+    @media (max-width:44em){
+      .bill { grid-template-columns:auto minmax(0,1fr); }
+      .bill .act { grid-column:1 / -1; justify-content:flex-end; }
+      .verify { flex-direction:column; align-items:stretch; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+
+    <div class="app-head">
+      <h1>Receiving</h1>
+    </div>
+
+    <div class="allow">
+      <span class="chan"><span class="dot on"></span><b>Email</b><span class="faint">imiteshhh@gmail.com &middot; last checked Aug 05, 01:44 PM</span></span>
+      <span class="chan"><span class="dot on"></span><b>WhatsApp</b><span class="faint">+91 98765 43210 &middot; last checked Aug 05, 01:41 PM</span></span>
+      <a class="link push" href="#">Manage</a>
+    </div>
+
+    <!-- BILLS FROM EMAIL & WHATSAPP — VERIFY QUEUE -->
+    <section class="panel">
+      <div class="panel-head">
+        <h3>Bills from Email &amp; WhatsApp</h3>
+        <span class="count">4</span>
+        <small class="push">verify to add to stock</small>
+      </div>
+
+      <table class="lines">
+        <thead>
+          <tr>
+            <th>Invoice number</th>
+            <th>Distributor</th>
+            <th class="center">Total items</th>
+            <th class="right">Bill value</th>
+            <th class="right">&nbsp;</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="mono">2A/68334</td>
+            <td class="dist">AMI Enterprises</td>
+            <td class="center">6</td>
+            <td class="right money">&#8377;720.00</td>
+            <td class="right"><button class="btn primary small">Verify &rsaquo;</button></td>
+          </tr>
+          <tr>
+            <td class="mono">2A/68402</td>
+            <td class="dist">AMI Enterprises</td>
+            <td class="center">3</td>
+            <td class="right money">&#8377;410.00</td>
+            <td class="right"><button class="btn primary small">Verify &rsaquo;</button></td>
+          </tr>
+          <tr>
+            <td class="mono">HF-8931</td>
+            <td class="dist">HealthFirst Pharma</td>
+            <td class="center">172</td>
+            <td class="right money">&#8377;28,460.00</td>
+            <td class="right"><button class="btn primary small">Verify &rsaquo;</button></td>
+          </tr>
+          <tr>
+            <td class="mono">NV-1180</td>
+            <td class="dist">Nova Health</td>
+            <td class="center">48</td>
+            <td class="right money">&#8377;7,540.00</td>
+            <td class="right"><button class="btn primary small">Verify &rsaquo;</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+  </div>
+</body>
+</html>

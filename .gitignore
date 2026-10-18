@@ -1,0 +1,30 @@
+# dependencies and build output
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+dist/
+build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+replay_pid*.log
+hs_err_pid*.log
+
+# the shop's own data: never in version control
+*.db
+*.db-journal
+*.sqlite
+bills_in/
+scans_in/
+mats_in/
+msg_out/
+print_out/
+prescriptions_in/
+tls/
+
+# archives and exports
+*.zip
