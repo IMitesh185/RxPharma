@@ -38,10 +38,7 @@ type Bridge = { onToggle(callback: () => void): () => void };
 /** Push-to-talk speech input. The recogniser is whatever the browser engine offers; when it
  *  offers none (or cannot work offline) `supported` is false and the typed line still works. */
 export function useSpeech(onFinal: (text: string) => void) {
-  const [lang, setLangState] = useState<VoiceLang>(() => {
-    const saved = localStorage.getItem(LANG_KEY);
-    return (VOICE_LANGS.some((l) => l.id === saved) ? saved : "hi-IN") as VoiceLang;
-  });
+  const [lang, setLangState] = useState<VoiceLang>("en-IN");
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
   const [error, setError] = useState("");

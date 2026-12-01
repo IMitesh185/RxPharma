@@ -29,6 +29,7 @@ export type MedView = {
   packSize: number;
   inStock: boolean;
   bestBatch: BatchRef | null;
+  lastMrp?: number;
 };
 export type ProductView = {
   productId: string;
@@ -79,6 +80,10 @@ export type SaleView = {
   customerId: string | null;
   patientId: string | null;
   label?: string | null;
+  buyerName?: string;
+  patientName?: string;
+  collectorName?: string;
+  payerName?: string;
   counter?: number | null;
   method: string | null;
   scheduled: boolean;
@@ -125,6 +130,9 @@ export type InvoiceLineView = {
   exp: string;
   mrp: number;
   rate: number;
+  hsn?: string;
+  gstRateBps?: number;
+  mfr?: string;
   verified: boolean;
   receivedQty: number;
   confidence: number;
@@ -211,7 +219,7 @@ export type LedgerBill = { invoiceId: string; distributor: string; invoiceNo: st
 export type LedgerRow = {
   productId: string; brand: string; batchKey: string; batchNo: string; packSize: number; exp: string; mrp: number;
   received: number; sold: number; adjusted: number; withdrawn: number; onHand: number; strips: number; looseUnits: number;
-  needsCount: boolean; holdingOnHand: number; agreesWithShelf: boolean; bills: LedgerBill[];
+  needsCount: boolean; holdingOnHand: number; agreesWithShelf: boolean; bills: LedgerBill[]; lots?: string[];
   openingUnits?: number;           // stock with no bill behind it: it was on the shelf before bills were kept here
   hasBill?: boolean;               // some of the batch is supported by a bill
   costPerPack: number | null; costBasis: string; costPerUnit: number | null;
@@ -441,10 +449,26 @@ export type ReadinessStatusView = {
 export type ExpiringBatchView = {
   batchId: string;
   productId: string;
+  brand?: string;
+  strength?: string;
+  form?: string;
+  packSize?: number;
   batchNo: string;
   exp: string;
   qty: number;
   status: string;
+  sourceInvoiceId?: string;
+  invoiceNo?: string;
+  invoiceDate?: string;
+  distributor?: string;
+  purchaseRate?: number;
+  acquisitionValue?: number;
+  returnDeadline?: string;
+  returnPolicy?: string;
+  recoveryBps?: number | null;
+  estimatedRecovery?: number | null;
+  returnId?: string;
+  returnStatus?: string;
 };
 
 // ---- M4 Compliance & Readiness / recall -------------------------------------
@@ -485,7 +509,7 @@ export type ProduceResult = { kind: string; producedAt: string; artifact: unknow
 
 // ---- M5 Procurement & Payments (W4/W5) --------------------------------------
 
-export type DistributorMaster = { name: string; terms: string; email?: string; phones?: string[]; pan?: string; gst?: string; dl?: string };
+export type DistributorMaster = { name: string; terms: string; minOrder?: number; email?: string; phones?: string[]; pan?: string; gst?: string; dl?: string };
 
 export type DistributorPayable = {
   name: string;
@@ -530,6 +554,10 @@ export type DistributorBillView = {
   invoiceId: string;
   invoiceNo: string;
   date: string;
+  dueDate?: string;
+  daysUntilDue?: number | null;
+  dueSoon?: boolean;
+  overdue?: boolean;
   status: string;                // imported | verified | accepted
   amount: number;                // landed value (paise) = Σ rate*orderedQty
   penalty: number;               // accrued bounce/penalty charges (paise)
@@ -542,9 +570,16 @@ export type DistributorBillView = {
 
 export type DistributorAccountView = {
   distributor: string;
+  terms?: string;
+  creditDays?: number;
+  minOrder?: number;
   gross: number;                 // Σ accepted bill amounts
   paidAmount: number;            // Σ settled bill amounts
   owed: number;                  // Σ unpaid (amount + penalty)
+  appliedCn?: number;            // confirmed & applied credit notes
+  pendingCns?: number;           // expected or received credit notes not yet applied
+  netOwed?: number;              // max(0, owed - appliedCn)
+  creditNotes?: CreditNoteView[];
   bills: DistributorBillView[];
   phones: string[];              // identity kept for bill retention / inspector
   email: string;
@@ -555,7 +590,15 @@ export type DistributorAccountView = {
 
 export type DistributorDirectoryRow = {
   name: string;
-  owed: number;                  // real outstanding from the payables ledger
+  terms?: string;
+  creditDays?: number;
+  minOrder?: number;
+  owed: number;                  // Σ unpaid bills
+  appliedCn?: number;
+  pendingCns?: number;
+  netOwed?: number;
+  dueSoonCount?: number;
+  overdueCount?: number;
   lastBillId: string;
   lastBillNo: string;
   lastBillDate: string;
@@ -564,6 +607,10 @@ export type DistributorDirectoryRow = {
 
 export type DistributorDirectoryView = {
   totalOwed: number;             // Σ owed across every distributor
+  totalNetOwed?: number;
+  totalPendingCns?: number;
+  dueSoonBillCount?: number;
+  overdueBillCount?: number;
   rows: DistributorDirectoryRow[];
 };
 
@@ -578,12 +625,18 @@ export type ToOrderRow = {
   form: string;
   packSize: number;
   onHand: number;
+  reservedUnits?: number;
+  usableOnHand?: number;
   onOrder: number;
   soldRecent: number;
   soldWeek: number;
+  soldMonth?: number;
   reasons: string[];             // customer | fast | recent | low | out
+  reasonExplanation?: string;
   tier: number;                  // 1 customer · 2 fast/short-life · 3 recently-sold-low
   distributor: string;           // last supplier (routes the reorder); blank if never bought
+  distributorTerms?: string;
+  distributorMinOrder?: number;
   purchaseRate: number;          // paise per pack, last paid
   mrp: number;                   // paise per pack, last seen
   schemeText: string;            // default distributor's scheme, e.g. "10 + 1 free"; blank if none
@@ -595,6 +648,22 @@ export type ToOrderRow = {
   suggestedQty: number;
 };
 
+export type TopUpSuggestion = {
+  productId: string;
+  name: string;
+  packSize: number;
+  usableOnHand: number;
+  onOrder: number;
+  soldMonth: number;
+  suggestedStrips: number;
+  suggestedUnits: number;
+  perStripCost: number;
+  mrp: number;
+  lineCost: number;
+  alreadyInList: boolean;
+  reason: string;
+};
+
 export type ToOrderView = {
   rows: ToOrderRow[];
   customerCount: number;
@@ -602,6 +671,8 @@ export type ToOrderView = {
   restockCount: number;
   sentCount: number;
   catchCount: number;
+  distributorMeta?: Record<string, { terms: string; creditDays: number; minOrder: number }>;
+  topUpByDistributor?: Record<string, TopUpSuggestion[]>;
 };
 
 // custorder.getArrived: a customer's order whose goods are in and set aside, waiting to be collected.
@@ -609,6 +680,90 @@ export type ArrivedOrder = {
   orderId: string; customerId: string | null; customerName: string; medId: string | null; medName: string;
   qty: number; status: string; reservedUnits: number; reservedPacks: number; wantedPacks: number; reservedBatchId: string;
   reservedBatchNo: string; arrivedAt: string; told: "queued" | "in_person" | "not_opted_in" | string;
+  neededBy?: string; note?: string; createdAt?: string; kind?: string;
+  unit?: string; packSize?: number; displayQty?: number;
+  estimatedMrp?: number; estimatedTotal?: number; upfrontPaid?: boolean; paidAmount?: number;
+  revisedMrp?: number; revisedTotal?: number; mrpDelta?: number;
+  revisedSource?: string; checkFloatingBill?: boolean; floatingInvoiceNo?: string; floatingDistributor?: string;
+};
+
+export type AvailabilityBatchView = {
+  batchId: string;
+  batchNo: string;
+  exp: string;
+  mrp: number;
+  qty: number;
+  status: string;
+  locationId: string | null;
+  provisional: boolean;
+  reservedUnits: number;
+  reservedFor: string[];
+};
+
+export type AvailabilityView = {
+  query: string;
+  found: boolean;
+  ambiguous: boolean;
+  productId: string;
+  brand: string;
+  molecule: string;
+  strength: string;
+  form: string;
+  schedule: string;
+  packSize: number;
+  onHand: number;
+  reservedUnits: number;
+  reservedFor: string[];
+  usableOnHand: number;
+  incomingUnits: number;
+  incomingOrders: { poId: string; distributor: string; qty: number; strips: number }[];
+  openRequestUnits: number;
+  openRequests: { orderId: string; customerName: string; qty: number; status: string; neededBy: string }[];
+  available: boolean;
+  batches: AvailabilityBatchView[];
+  candidates: { productId: string; brand: string; molecule: string; strength: string; form: string; score: number }[];
+  substitutes: MedView[];
+};
+
+export type DayActionItem = {
+  id: string;
+  priority: "high" | "medium" | "low";
+  category: string;
+  title: string;
+  detail: string;
+  route: string;
+  actionLabel: string;
+};
+
+export type DayActionSummaryView = {
+  date: string;
+  dayState: string;
+  coldOk: boolean;
+  coldState: string;
+  salesTotal: number;
+  salesCount: number;
+  salesByMethod: Record<string, number>;
+  cashVariance: number;
+  openCounterDraftCount: number;
+  openCustomerRequestCount: number;
+  arrivedCustomerOrderCount: number;
+  replenishmentCount: number;
+  outOfStockCount: number;
+  draftPoCount: number;
+  placedPoCount: number;
+  openReceiptCount: number;
+  discrepancyCount: number;
+  provisionalLotCount: number;
+  dueSoonBillCount: number;
+  overdueBillCount: number;
+  totalSupplierNetOwed: number;
+  pendingCreditNoteTotal: number;
+  repeatDueCustomerCount: number;
+  returnEligibleBatchCount: number;
+  expiredBatchCount: number;
+  pendingReturnClaimCount: number;
+  actionItems: DayActionItem[];
+  nextDayActions: DayActionItem[];
 };
 
 // Distributor/scheme comparison for one medicine (order.getSuppliers).
@@ -619,8 +774,15 @@ export type SupplierOption = {
   effectiveCost: number;       // paise per strip after a scheme's free goods
   schemeBuyQty: number;
   schemeFreeQty: number;
+  schemeDiscountBps?: number;
+  schemeExp?: string;
+  schemeExpiryRisk?: string;
+  schemeRecommendation?: string;
   schemeText: string;          // "10 + 1 free"; blank when no scheme
   lastDate: string;
+  terms?: string;
+  creditDays?: number;
+  minOrder?: number;
   billNetPerStrip: number;     // paise per strip after free packs and cash discount, from their latest bill; 0 when unknown
   billFreePacks: number;
   billDiscountBps: number | null;
@@ -631,6 +793,10 @@ export type SuppliersView = {
   medId: string;
   name: string;
   packSize: number;
+  onHand?: number;
+  usableOnHand?: number;
+  onOrder?: number;
+  soldMonth?: number;
   rows: SupplierOption[];
 };
 
@@ -659,10 +825,24 @@ export type PlacedOrder = {
 export type ReturnView = {
   returnId: string;
   batchId: string;
+  productId?: string;
+  brand?: string;
+  batchNo?: string;
+  exp?: string;
+  packSize?: number;
+  sourceInvoiceId?: string;
+  invoiceNo?: string;
+  invoiceDate?: string;
+  purchaseRate?: number;
+  acquisitionValue?: number;
+  returnPolicy?: string;
+  recoveryBps?: number | null;
+  estimatedRecovery?: number | null;
   distributor: string;
   qty: number;
   status: string;                // prepared | dispatched | accepted
   credit: number;
+  creditNoteStatus?: string;     // expected | received | applied | ""
 };
 
 // ---- M7 Customer Credit (Udhar W7) & Home Delivery (W8) ----------------------
@@ -677,6 +857,9 @@ export type ReceivableView = {
   bucket31_60: number;
   bucket60plus: number;
   oldestDays: number;
+  creditMode?: "open" | "soft_warn" | "owner_only" | string;
+  softWarningAmount?: number;
+  ownerGuidance?: string;
 };
 
 export type MessageView = {
@@ -704,7 +887,79 @@ export type DayBookRow = { saleId: string; method: string; total: number; schedu
 export type DayBookReport = { date: string; total: number; count: number; byMethod: Record<string, number>; rows: DayBookRow[] };
 
 export type GstRow = { date: string; turnover: number };
-export type GstReport = { turnover: number; saleCount: number; rows: GstRow[] };
+export type GstSalesInvoiceRow = {
+  saleId: string;
+  billNo: string;
+  date: string;
+  customerName: string;
+  method: string;
+  gross: number;
+  discountTotal: number;
+  adjustment: number;
+  roundOff: number;
+  total: number;
+  lineCount: number;
+};
+export type GstPurchaseInvoiceRow = {
+  invoiceId: string;
+  invoiceNo: string;
+  date: string;
+  distributor: string;
+  supplierGstin: string;
+  status: string;
+  amount: number;
+  taxableTotal: number;
+  recordedGstTotal: number | null;
+  missingGstLines: number;
+  lineCount: number;
+};
+export type GstAmendmentRow = {
+  amendmentId: string;
+  invoiceId: string;
+  invoiceNo: string;
+  distributor: string;
+  date: string;
+  medName: string;
+  reason: string;
+  amountChange: number;
+  taxableChange: number;
+  noteRaised: boolean;
+};
+export type GstReturnCreditRow = {
+  returnId: string;
+  distributor: string;
+  brand: string;
+  batchNo: string;
+  invoiceNo: string;
+  qty: number;
+  acquisitionValue: number;
+  credit: number;
+  status: string;
+  creditNoteStatus: string;
+};
+export type GstExceptionRow = {
+  id: string;
+  severity: "warning" | "error";
+  kind: string;
+  message: string;
+  route: string;
+  refId?: string;
+};
+export type GstReport = {
+  from?: string | null;
+  to?: string | null;
+  turnover: number;
+  saleCount: number;
+  purchaseTotal?: number;
+  purchaseCount?: number;
+  returnCreditTotal?: number;
+  rows: GstRow[];
+  salesInvoices?: GstSalesInvoiceRow[];
+  purchaseInvoices?: GstPurchaseInvoiceRow[];
+  amendments?: GstAmendmentRow[];
+  returnsAndCredits?: GstReturnCreditRow[];
+  exceptions?: GstExceptionRow[];
+};
 
 export type ReceivablesReport = { total: number; bucket0_30: number; bucket31_60: number; bucket60plus: number; count: number; rows: ReceivableView[] };
 
@@ -731,6 +986,45 @@ export type DoctorView = {
   regNo: string;
 };
 
+export type CustomerRepeatRefItem = {
+  medId: string;
+  brand: string;
+  strength: string;
+  form: string;
+  packSize: number;
+  lastQty: number;
+  lastStrips: number;
+  onHand: number;
+  usableOnHand: number;
+  onOrder: number;
+  openRequestQty: number;
+};
+
+export type CustomerPreviousOrder = {
+  saleId: string;
+  billNo: string;
+  date: string;
+  total: number;
+  estimatedSupplyDays: number;
+  lines: { medId: string; brand: string; strength: string; form: string; packSize: number; qty: number; strips: number; price: number }[];
+};
+
+export type CustomerRepeatPreview = {
+  customerId: string;
+  customerName: string;
+  phone: string | null;
+  purchaseCount: number;
+  lastPurchaseDate: string;
+  lastBillNo: string;
+  expectedReviewDate: string;
+  daysUntilReview: number | null;
+  repeatDueSoon: boolean;
+  referenceItems: CustomerRepeatRefItem[];
+  previousOrders: CustomerPreviousOrder[];
+  openRequests: ArrivedOrder[];
+  isRecommendationOnly: boolean;
+};
+
 export type CustomerListView = {
   customerId: string;
   name: string | null;
@@ -739,9 +1033,188 @@ export type CustomerListView = {
   isPatient: boolean;
   optIn: boolean;
   balance: number;               // outstanding udhar (0 = clear)
+  accountType?: "individual" | "shared_household" | string;
+  creditMode?: "open" | "soft_warn" | "owner_only" | string;
+  softWarningAmount?: number;
+  allowWhenOwnerAway?: boolean;
+  ownerGuidance?: string;
+  householdCount?: number;
   doctorId: string | null;
   doctorName: string | null;
   doctorAddress: string | null;
+  purchaseCount?: number;
+  lastPurchaseDate?: string;
+  expectedReviewDate?: string;
+  daysUntilReview?: number | null;
+  repeatDueSoon?: boolean;
+  openRequestCount?: number;
+};
+
+export type HouseholdMemberView = {
+  memberId: string;
+  primaryCustomerId: string;
+  name: string;
+  relation: string;
+  phone: string | null;
+  canBuyOnCredit: boolean;
+  canCollect: boolean;
+  isBeneficiary: boolean;
+};
+
+export type CustomerSearchHit = {
+  customerId: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  buildingName?: string;
+  doctorId?: string | null;
+  doctorName?: string | null;
+  balance: number;
+  oldestDays: number;
+  accountType: "individual" | "shared_household" | string;
+  creditMode: "open" | "soft_warn" | "owner_only" | string;
+  softWarningAmount: number;
+  allowWhenOwnerAway: boolean;
+  ownerGuidance: string;
+  householdMembers: HouseholdMemberView[];
+  matchedMember: { memberId: string; name: string; relation: string; canBuyOnCredit: boolean } | null;
+};
+
+export type FamilyMemberBalance = {
+  memberId: string;
+  name: string;
+  relation: string;
+  isSelf: boolean;
+  udhaar: number;
+  phone: string | null;
+  canBuyOnCredit: boolean;
+  canCollect: boolean;
+};
+
+export type FamilyDetailsView = {
+  customerId: string;
+  customerName: string;
+  phone: string | null;
+  address: string | null;
+  buildingName: string;
+  doctorId: string | null;
+  doctorName: string;
+  totalUdhaar: number;
+  members: FamilyMemberBalance[];
+};
+
+export type PurchaseRecallHit = {
+  saleId: string;
+  billNo: string;
+  lineId?: string;
+  date: string;
+  customerId?: string | null;
+  customerName?: string;
+  medId: string;
+  brand: string;
+  molecule: string;
+  strength: string;
+  form: string;
+  category?: string;
+  mrp?: number;
+  mfr: string;
+  informalClues: string;
+  packSize: number;
+  qty: number;
+  soldUnit?: string;
+  alreadyReturnedBaseQty?: number;
+  remainingBaseQty?: number;
+  netLineTotal?: number;
+  strips: number;
+  prescriber: string;
+  buyerName: string;
+  patientName: string;
+  patientRelation?: string;
+  inStock: boolean;
+};
+
+export type ReturnableBillLine = {
+  lineId: string;
+  medId: string;
+  medName: string;
+  batchId: string;
+  batchNo: string;
+  soldQty: number;
+  soldUnit: string;
+  mrp: number;
+  netAmount: number;
+  packSize: number;
+  form: string;
+  schedule: string;
+  soldBaseQty: number;
+  alreadyReturnedBaseQty: number;
+  remainingBaseQty: number;
+  isLooseReturn: boolean;
+  canSellLoose: boolean;
+  looseDemandCount: number;
+  looseUnitsSold: number;
+  lastLooseSaleDate: string;
+  returnabilityStatus: "returnable" | "caution" | "non_returnable" | string;
+  returnabilityReason: string;
+};
+
+export type ReturnableBillSummary = {
+  saleId: string;
+  billNo: string;
+  issuedAt: string;
+  customerId: string | null;
+  customerName: string;
+  buyerName: string;
+  method: string;
+  total: number;
+  lines: ReturnableBillLine[];
+};
+
+export type CreditReviewItem = {
+  reviewId: string;
+  kind: "review" | "approval" | string;
+  customerId: string;
+  customerName: string;
+  saleId: string;
+  billNo: string;
+  amount: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  oldestDays: number;
+  buyerName: string;
+  staffName: string;
+  reason: string;
+  status: "pending" | "approved" | "declined" | "reviewed" | string;
+  ownerNote: string;
+  createdAt: string;
+  decidedAt: string;
+};
+
+export type ShopStateView = {
+  ownerPresent: boolean;
+  operatorRole: "owner" | "staff";
+  operatorName: string;
+  ownerPhone: string;
+  cctvDvrName: string;
+  cctvCameras: string[];
+  backupDir: string;
+  lastBackupAt: string;
+  lastBackupPath: string;
+  lastRestoreCheckAt: string;
+  lastRestoreOk: boolean;
+};
+
+export type CctvRefView = {
+  refId: string;
+  eventType: string;
+  entityId: string;
+  summary: string;
+  cameraLabel: string;
+  dvrName: string;
+  occurredAt: string;
+  clipStartIso: string;
+  clipEndIso: string;
+  reviewStatus: string;
 };
 
 // ---- Dashboard (the shop at a glance) ---------------------------------------

@@ -41,6 +41,9 @@ class InvoiceLineRow(Base):
     exp: Mapped[str] = mapped_column(String, default="")
     mrp: Mapped[int] = mapped_column(Integer, default=0)
     rate: Mapped[int] = mapped_column(Integer, default=0)
+    hsn: Mapped[str] = mapped_column(String, default="")
+    gst_rate_bps: Mapped[int] = mapped_column(Integer, default=0)
+    mfr: Mapped[str] = mapped_column(String, default="")
     confidence: Mapped[float] = mapped_column(default=1.0)
     matched_brand: Mapped[str] = mapped_column(String, default="")
     verified: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -76,7 +79,7 @@ class InvoiceProjector:
 
     name = "rcv_purchase_invoices"
     context = "receiving"
-    version = 3          # v3: free packs on each line (rebuilt from the log on start); v2: distributor GSTIN
+    version = 4          # v4: hsn/gst_rate_bps/mfr on lines; v3: free packs; v2: distributor GSTIN
 
     def handles(self, event_type: str) -> bool:
         return event_type in ("InvoiceImported", "LineBound", "LineVerified", "GoodsAccepted", "LineAmended")
@@ -113,6 +116,8 @@ class InvoiceProjector:
                         med_name=ln.get("medName", ""), ordered_qty=ln["orderedQty"], batch_no=ln.get("batchNo", ""),
                         free_qty=int(ln.get("freeQty", 0) or 0),
                         exp=ln.get("exp", ""), mrp=ln.get("mrp", 0), rate=ln.get("rate", 0),
+                        hsn=ln.get("hsn", "") or "", gst_rate_bps=int(ln.get("gstRateBps") or 0),
+                        mfr=ln.get("mfr", "") or "",
                         confidence=ln.get("confidence", 1.0), matched_brand=ln.get("matchedBrand", ""),
                     ))
         elif ev.type == "LineBound":

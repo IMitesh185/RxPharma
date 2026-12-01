@@ -80,7 +80,7 @@ These distinctions are load-bearing. Collapsing any of them corrupts the domain.
 | **Udhar** | Informal Customer credit: medicine dispensed now, paid later; recorded in a personal ledger. | Customer credit | "loan" | Deferred customer payment. **[Ch17]** |
 | **Bad Debt** | Udhar that will not be recovered. | Write-off | — | Uncollectible receivable. **[Ch17]** |
 | **Distributor** | The supplier from whom the pharmacy buys stock, usually on credit. | Stockist | "vendor", "wholesaler" (as canonical) | Procurement source. **[Ch6, Ch20]** |
-| **Manufacturer** | The producer of a Product; origin of MRP and batches; a source of recalls together with the regulatory authority. | Company | — | Product origin. **[Ch8, Ch21]** |
+| **Manufacturer** | The producer of a Product; origin of MRP, batches, recalls. | Company | — | Product origin. **[Ch21]** |
 | **Medical Representative** | A Manufacturer's agent who promotes Products and conveys Schemes. | MR, rep | — | Promotion & scheme conveyance. **[Ch5, Ch21]** |
 | **Purchase Order** | The pharmacy's request to a Distributor to supply Products. | Order | "indent" (loose) | Ordering. **[Ch20]** |
 | **Purchase Invoice** | The Distributor's billed document for a supplied consignment; carries batches, rates, tax, payment due date. | Invoice | "bill" | The purchase record & statutory paper. **[Ch7]** |
@@ -96,7 +96,7 @@ These distinctions are load-bearing. Collapsing any of them corrupts the domain.
 | **Recall** | A directive that a specific Batch be withdrawn and traced. | Batch recall | — | Withdrawing dangerous stock. **[Ch8]** |
 | **Cash Float** | The opening small-denomination cash needed to transact and to anchor reconciliation. | Change, opening float | — | Start-of-day cash basis. **[Ch3]** |
 | **Daily Cash Reconciliation** | Agreement of cash against opening float plus recorded takings. | Cash tally | — | Start/end-of-day cash truth. **[Ch16]** |
-| **FEFO** | First-Expiry-First-Out: the earliest-expiring saleable lot is rotated to the front to be offered first (a placement/rotation discipline; dispense order follows by default, subject to POL-2). | — | "FIFO" (wrong here) | Shelf discipline. **[Ch8, Ch11]** |
+| **FEFO** | First-Expiry-First-Out: the earliest-expiring saleable lot is dispensed first. | — | "FIFO" (wrong here) | Shelf discipline. **[Ch8]** |
 | **Look-alike / Sound-alike** | Products whose names or packaging invite mis-selection. | LASA | — | Deliberate shelf separation. **[Ch11]** |
 | **Stock Map** | The Pharmacist's tacit knowledge of where every Product physically sits. | Shelf map | — | Retrieval; a core tacit asset. **[Ch11]** |
 | **Inventory Holding** | The physical on-hand quantity of a BatchLot at a location. | Stock Item, Stock | "Product" (that is catalogue identity) | The physical holding, distinct from catalogue identity. **[Ch11]** |
@@ -117,7 +117,7 @@ Classification of the domain by strategic importance. **Core** is where correctn
 | **Dispensing & Clinical Safety** | Turning a demand (prescription, request, worn strip, phone order) into the correct, authorised, counselled hand-over of the right medicine at the right strength for the right patient. | This is the reason the establishment exists and the seat of irreducible risk. The Pharmacist is the *last checkpoint* between a hurried pen and a trusting hand; correctness here cannot be delegated or approximated. **[Ch1, Ch4, Ch13]** |
 | **Inventory & Batch Integrity (incl. Cold Chain & Expiry)** | Knowing, per BatchLot, what is physically held, in what condition, at what location, with what expiry and temperature history, and keeping that truth reconciled. | The domain's central difficulty is that damage is invisible (cold-chain, near-expiry) and identity is fragile (loose units, batch traceability). Getting this wrong harms patients, breaks recall, and destroys value silently. **[Ch2, Ch6, Ch8, Ch11, Ch22]** |
 
-> **Cross-cutting concern (not a subdomain).** The continuous **reconciliation of the five truths** — physical, recorded, regulatory, monetary, and clinical — in agreement despite constant drift is the distinctive hardship of the whole corpus and the deepest source of both risk and value. It is **cross-cutting** across the Core subdomains above (and the Supporting ones), **not a subdomain of its own**; the Pharmacist performs it by memory, which is why the truths drift and must be continually re-aligned. *("Five truths" is an analytical framing of this specification, not a research-native term; the "four knots" of INV-11 is research-native — see Ch16.)* **[Ch5, Ch7, Ch16, Ch23]**
+> **Cross-cutting concern (not a subdomain).** The continuous **reconciliation of the five truths** — physical, recorded, regulatory, monetary, and clinical — in agreement despite constant drift is the distinctive hardship of the whole corpus and the deepest source of both risk and value. It is **cross-cutting** across the Core subdomains above (and the Supporting ones), **not a subdomain of its own**; the Pharmacist performs it by memory, which is why the truths drift and must be continually re-aligned. *("Five truths" and the "four knots" of INV-11 are analytical framings of this specification, not research-native terms.)* **[Ch5, Ch7, Ch16, Ch23]**
 
 ### 2.2 Supporting Domains
 
@@ -191,11 +191,11 @@ An **Entity** has identity and continuity over time. For each: Purpose, Identity
 - **Business importance:** Core to substitution and duplication safety.
 
 **Manufacturer**
-- **Purpose:** Producer of Products; origin of MRP, batches, and schemes; a source of recall directives together with the regulatory authority.
+- **Purpose:** Producer of Products; origin of MRP, batches, recalls, and schemes.
 - **Identity:** Company identity.
-- **Responsibilities:** Source of batch/expiry/MRP truth; originates recall directives together with the regulatory authority.
+- **Responsibilities:** Source of batch/expiry/MRP truth and recall directives.
 - **Lifetime:** Long-lived reference.
-- **Relationships:** Makes Products; offers Schemes; may originate Recalls (as may the regulatory authority). **[Ch21, Ch8]**
+- **Relationships:** Makes Products; offers Schemes; issues Recalls. **[Ch21, Ch8]**
 - **Business importance:** Supporting reference.
 
 ### 3.3 Inventory & Batch
@@ -274,14 +274,6 @@ An **Entity** has identity and continuity over time. For each: Purpose, Identity
 - **Relationships:** From a Distributor; verified by a Goods Receipt; source of BatchLots; basis of Distributor Credit. **[Ch7, Ch9]**
 - **Business importance:** Supporting, with Core compliance weight (traceability).
 
-**Invoice Line** *(part of the Purchase Invoice; near-entity)*
-- **Purpose:** One supplied item within a Purchase Invoice.
-- **Identity:** Within its Purchase Invoice.
-- **Responsibilities:** Bind a Product + BatchLot + quantity + purchase rate + tax + any scheme value; preserve the traceability of each received lot to its purchase.
-- **Lifetime:** With its Purchase Invoice.
-- **Relationships:** Supplies a BatchLot; part-of a Purchase Invoice; reached by a Recall. **[Ch7, Ch8]**
-- **Business importance:** Supporting, with Core compliance weight — the atom of purchase traceability.
-
 **Goods Receipt**
 - **Purpose:** The verified physical arrival of ordered goods.
 - **Identity:** A receipt occurrence.
@@ -298,10 +290,10 @@ An **Entity** has identity and continuity over time. For each: Purpose, Identity
 - **Relationships:** Of a Goods Receipt; resolved by a Credit Note. **[Ch6, Ch9]**
 - **Business importance:** Supporting; guards margin and record accuracy.
 
-**Credit Note**
+**Credit Note / Debit Note**
 - **Purpose:** A Distributor value adjustment.
 - **Identity:** Note id.
-- **Responsibilities:** Acknowledge value owed back to the pharmacy; adjust the payable.
+- **Responsibilities:** Acknowledge value owed back (or by) the pharmacy; adjust the payable.
 - **Lifetime:** From issue until applied against the account.
 - **Relationships:** Resolves Discrepancies and Returns; adjusts Distributor Credit. **[Ch9, Ch22]**
 - **Business importance:** Supporting; the instrument that recovers claimed value.
@@ -321,14 +313,6 @@ An **Entity** has identity and continuity over time. For each: Purpose, Identity
 - **Lifetime:** From preparation until credited or disputed.
 - **Relationships:** To a Distributor; of BatchLots; yields a Credit Note. **[Ch22]**
 - **Business importance:** Supporting value recovery.
-
-**Return Line** *(part of the Return Consignment aggregate; near-entity)*
-- **Purpose:** One returned lot within a Return Consignment.
-- **Identity:** Within its Return Consignment.
-- **Responsibilities:** Bind a BatchLot + quantity + purchase reference + expected credit; assert the lot is within its Return Window.
-- **Lifetime:** With its Return Consignment.
-- **Relationships:** References a BatchLot; part-of a Return Consignment. **[Ch22]**
-- **Business importance:** Supporting; the atom of a value-recovery claim.
 
 ### 3.5 Dispensing, Commerce & Compliance
 
@@ -364,14 +348,6 @@ An **Entity** has identity and continuity over time. For each: Purpose, Identity
 - **Relationships:** Subject of Prescriptions; beneficiary of Sales; may hold a Regimen.
 - **Business importance:** Core — safety attaches here.
 
-**Regimen**
-- **Purpose:** The ongoing set of medicines, strengths, and instructions a Chronic Patient depends on over time.
-- **Identity:** The continuing regimen of a Patient.
-- **Responsibilities:** Carry the current medicines/strengths/instructions and their drift over the years; be the baseline against which Refill Rhythm and Adherence are read.
-- **Lifetime:** As long as the Patient's ongoing care persists; evolves as Prescriptions change; may end silently when a refill rhythm stops. **[Ch14]**
-- **Relationships:** Held by a Patient; shaped by successive Prescriptions; read via Refill Rhythm for Adherence.
-- **Business importance:** Core to the Patient relationship — the continuity of care no single transaction captures.
-
 **Customer**
 - **Purpose:** The transacting party.
 - **Identity:** Customer identity, often partial or a proxy.
@@ -403,14 +379,6 @@ An **Entity** has identity and continuity over time. For each: Purpose, Identity
 - **Lifetime:** With the Sale (or deferred, as udhar).
 - **Relationships:** Settles a Sale; may create a Credit Entry. **[Ch16, Ch17]**
 - **Business importance:** Supporting monetary truth.
-
-**Customer Return**
-- **Purpose:** A Customer bringing dispensed medicine back to the Pharmacy (changed mind, changed prescription), reversing part or all of a prior Sale. Distinct from an Expiry Return, which goes to a Distributor.
-- **Identity:** A return occurrence, referencing the original Sale where known.
-- **Responsibilities:** Record what is brought back and its condition; determine whether the unit may re-enter saleable Inventory Holdings (CON-10) or must be segregated/disposed; a unit whose BatchLot identity cannot be confirmed (e.g., boxless/loose) cannot return to saleable stock.
-- **Lifetime:** The return occasion; its effect on stock and money persists in the records.
-- **Relationships:** Reverses a Sale; concerns a BatchLot; may restore an Inventory Holding or route stock to segregation. **[Ch8]**
-- **Business importance:** Supporting, with Core inventory-integrity weight — the guarded re-entry point for returned stock.
 
 **Scheduled Sale Register Entry**
 - **Purpose:** The statutory record of a scheduled dispense.
@@ -486,8 +454,6 @@ A **Value Object** has no identity of its own, is immutable, and is defined enti
 | **Payment Method** | Cash / UPI / Credit. | A categorical value. **[Ch4, Ch16]** |
 | **Credit Terms / Payment Due Date** | Timing of a payable/receivable. | Interval/date values. **[Ch7, Ch20]** |
 | **Reorder Policy (thin/deep)** | Chosen stocking depth for a Product. | A policy value derived from rhythm/lead-time/shelf-life; no identity. **[Ch20]** |
-| **Refill Rhythm** | The expected cadence of a Chronic Patient's repeat purchases, against which actual refills are read. | A derived cadence value; no identity of its own. **[Ch14]** |
-| **Adherence** | The degree to which a Patient actually takes medicine as prescribed, inferred from Refill Rhythm. | A derived, interpretive measure; no identity. **[Ch14]** |
 | **Contact Identity** | A name and/or phone. | Descriptive attributes of a Customer/Patient; frequently partial (DC-1). **[Ch15]** |
 | **Address / Location descriptor** | Where a delivery goes / a shelf sits. | A descriptive value. **[Ch11, Ch18]** |
 
@@ -505,7 +471,7 @@ An **Aggregate** is a cluster of domain objects treated as one unit for the purp
 | **BatchLot** | BatchLot | Batch Number, Manufacture/Expiry, MRP-at-batch, source-invoice link | The lot's dates, lawful ceiling, and origin. | Expiry, recall, return, and price are inseparable facts of one lot; none is valid without the others. **[Ch8, Ch10]** |
 | **Inventory Holding** | Inventory Holding | Quantity, condition, location, saleable flag | The physical quantity, condition, and saleability of a lot at a place. | Physical truth must be internally coherent (e.g., expired ⇒ not saleable ⇒ segregated). **[Ch8, Ch11, Ch22]** |
 | **Sale (Bill)** | Sale | Sale Lines, Payments, type, scheduled-register link | Stock reduction, money, tax, and traceability of one dispensing act (the "four knots"). | These four truths are meaningless unless they move together in a single transaction. **[Ch16]** |
-| **Prescription** | Prescription | Prescribed items, validity (Prescriber and Patient referenced by identity, not owned) | The authorisation and its exact scope/currency. | A dispense's legality depends on the authorisation being one consistent, current fact; the Prescriber and Patient are independent entities the Prescription references (per §6), not members. **[Ch13]** |
+| **Prescription** | Prescription | Prescriber, Patient, items, validity | The authorisation and its exact scope/currency. | A dispense's legality depends on the authorisation being one consistent, current fact. **[Ch13]** |
 | **Goods Receipt** | Goods Receipt | Discrepancies, invoice/order references, acceptance | What arrived, what was wrong, and the act of acceptance. | Liability is accepted as one consistent judgement; exceptions must be fixed to the same act. **[Ch6]** |
 | **Credit Account (Udhar)** | Credit Account | Credit Entries, balance, terms | A Customer's balance as the sum of its entries. | The receivable is only correct if the balance and its constituent entries agree. **[Ch17]** |
 | **Return Consignment** | Return Consignment | Return Lines, windows, expected credit | Which lots are returned, within window, and the credit owed. | Value recovery is one coherent claim per consignment. **[Ch22]** |
@@ -541,13 +507,11 @@ Each relationship is stated with **multiplicity**, **ownership** (which side the
 | Prescription — Sale | one-to-many (a script may be dispensed over visits) | Sale references Prescription | Sale (if scheduled/prescription-only) depends on a current Prescription | Authorisation of the dispense. **[Ch13, Ch14]** |
 | Customer — Sale | one-to-many | Sale references Customer | Sale records who transacted | Commerce & credit. **[Ch16]** |
 | Patient — Sale (beneficiary) | one-to-many | Sale references Patient | may be the Customer or a proxy | Safety vs. payment separation. **[Ch4, Ch18]** |
-| Patient — Regimen | one-to-zero-or-one | Regimen references Patient | Regimen depends on the Patient | Continuity of care over years. **[Ch14]** |
 | Sale — Sale Line — BatchLot | one-to-many; line references BatchLot | lines part-of Sale | lines depend on Sale | Traceability + price ceiling per dispensed lot. **[Ch10, Ch16]** |
 | Sale — Payment | one-to-many | Payment part-of Sale | Payment depends on Sale | Settlement, incl. deferred (udhar). **[Ch16, Ch17]** |
 | Sale — Scheduled Sale Register Entry | one-to-zero-or-one | Entry references Sale | Entry exists only for scheduled dispenses | Statutory record. **[Ch13]** |
-| Customer — Credit Account — Credit Entry | one-to-zero-or-one; one-to-many | Entries part-of Account | Entries depend on Account | Receivable tracking; most Customers hold no Credit Account. **[Ch17]** |
+| Customer — Credit Account — Credit Entry | one-to-one; one-to-many | Entries part-of Account | Entries depend on Account | Receivable tracking. **[Ch17]** |
 | Credit Entry — Sale | many-to-one | Entry references Sale | credit corresponds to a real Sale | No credit outside a proper Sale. **[Ch17]** |
-| Customer Return — Sale | many-to-one | Return references the reversed Sale | a Customer Return reverses a prior Sale | Guarded re-entry of returned stock (CON-10). **[Ch8]** |
 | BatchLot — Return Line — Return Consignment | many; lines part-of Consignment | lines reference BatchLot | return within window | Value recovery. **[Ch22]** |
 | Return Consignment — Credit Note | one-to-zero-or-one | Note references Consignment | credit follows accepted return | Recovery realised. **[Ch22]** |
 | Recall — BatchLot | one-to-one (per notice/batch) | Recall references BatchLot | recall acts on a lot | Withdraw & trace. **[Ch8]** |
@@ -580,7 +544,6 @@ erDiagram
     GOODSRECEIPT ||--o{ DISCREPANCY : raises
     DISCREPANCY ||--o| CREDITNOTE : "resolved by"
     MANUFACTURER ||--o{ SCHEME : offers
-    DISTRIBUTOR ||--o{ SCHEME : offers
     SCHEME ||--|| PRODUCT : "applies to"
 
     PRESCRIBER ||--o{ PRESCRIPTION : issues
@@ -588,13 +551,11 @@ erDiagram
     PRESCRIPTION ||--o{ SALE : authorises
     CUSTOMER ||--o{ SALE : makes
     PATIENT ||--o{ SALE : "beneficiary of"
-    PATIENT ||--o| REGIMEN : holds
     SALE ||--o{ SALELINE : contains
     SALELINE ||--|| BATCHLOT : "dispenses from"
     SALE ||--o{ PAYMENT : "settled by"
     SALE ||--o| REGISTERENTRY : "records if scheduled"
-    SALE ||--o{ CUSTOMERRETURN : "reversed by"
-    CUSTOMER ||--o| CREDITACCOUNT : "may hold"
+    CUSTOMER ||--|| CREDITACCOUNT : holds
     CREDITACCOUNT ||--o{ CREDITENTRY : accumulates
     CREDITENTRY ||--|| SALE : "corresponds to"
 
@@ -629,9 +590,9 @@ erDiagram
 | **INV-6** | Every dispensed quantity **in intact manufacturer packs** MUST be attributable to a BatchLot traceable to a Purchase Invoice. | [Ch8, Ch16] |
 | **INV-7** | Dispensing loose/cut units is a **sanctioned practice** that severs batch/expiry identity; such units consequently fall **outside** INV-6's traceability guarantee. This is a recognised exception, not a violation (see OQ-9). | [Ch4, Ch8] |
 | **INV-8** | A cold-chain Product MUST remain within its Temperature Range throughout custody; any excursion renders the affected stock non-dispensable regardless of appearance. | [Ch2, Ch6, Ch18] |
-| **INV-9** | On restock, saleable lots of one Product MUST be rotated so the earliest-expiring lot is positioned to be offered first, and newer-dated stock MUST NOT be shelved so as to bury older-dated stock (FEFO placement/rotation discipline). Dispense order follows this placement **by default**; giving a longer-dated lot to a customer unlikely to consume a short-dated one in time is the sanctioned exception of POL-2, not a violation. | [Ch8, Ch11] |
+| **INV-9** | Among saleable lots of one Product, the earliest-expiring lot MUST be dispensed first (FEFO). | [Ch8] |
 | **INV-10** *(reconciliation duty)* | Recorded stock MUST be reconciled to physical stock as the sole source of truth; any known divergence MUST be treated as a defect and resolved, never relied upon. Momentary equality is **not** guaranteed — drift is the normal condition being reconciled (DC-2). | [Ch5, Ch7, Ch11, Ch16] |
-| **INV-11** | Every dispense MUST be recorded as a Sale that simultaneously reduces stock, records money, captures tax, and preserves batch traceability **for units dispensed in intact manufacturer packs** (the "four knots"; loose/cut units are the sanctioned exception of INV-7). | [Ch16] |
+| **INV-11** | Every dispense MUST be recorded as a Sale that simultaneously reduces stock, records money, captures tax, and preserves batch traceability (the "four knots"). | [Ch16] |
 | **INV-12** | A consignment MUST NOT be accepted (signed) until verified against Invoice and Order; the signature constitutes acceptance of liability for every line. | [Ch6] |
 | **INV-13** | A BatchLot is returnable for credit only within its Return Window (before expiry) under that supplier's terms. | [Ch22] |
 | **INV-14** | MRP is a property of the BatchLot, not the Product; different lots of one Product may carry different lawful ceilings simultaneously. | [Ch10] |
@@ -657,15 +618,13 @@ erDiagram
 | **CON-7** | A Prescription reading or an ambiguous strength must be resolved against corroborating evidence or the Prescriber — never guessed. | [Ch1, Ch13] |
 | **CON-8** | Every Dispense MUST be accompanied by the Counselling appropriate to the medicine (timing/food relation, cautions, course completion), independent of the Prescription's legibility. | [Ch13] |
 | **CON-9** | Expired stock MUST be disposed of lawfully, kept segregated from saleable stock until disposal, and never returned to saleable holdings. | [Ch8, Ch22] |
-| **CON-10** | A Customer-returned unit MUST NOT re-enter saleable Inventory Holdings until its BatchLot identity and physical condition are re-verified; a unit whose identity cannot be confirmed (e.g., boxless or loose) MUST NOT be returned to saleable stock and MUST be segregated or disposed. | [Ch8] |
-| **CON-11** | Scheme free-goods MUST be received, batch-verified, recorded in stock, and accounted for tax like any purchased stock; they are never off-book extras, and their BatchLots carry the same expiry and traceability duties. | [Ch21] |
 
 ### 7.3 Policies (contextual judgement — admit discretion)
 
 | ID | Policy | Evidence |
 |---|---|---|
 | **POL-1** | Bohni (first Sale of the day) is taken in cash, not credit. | [Ch3, Ch4] |
-| **POL-2** | Short-dated lots are positioned to be dispensed first; as the sanctioned exception to the FEFO dispense-order default (INV-9), a longer-dated lot may be given to a customer unlikely to use a short-dated one in time. | [Ch8] |
+| **POL-2** | Short-dated lots are positioned to be dispensed first; a longer-dated lot may be given to a customer unlikely to use a short-dated one in time. | [Ch8] |
 | **POL-3** | Non-adherence is inferred from the gap between expected and actual Refill Rhythm. | [Ch4, Ch14] |
 | **POL-4** | Extension of udhar is judged on relationship, history, and need; reminders preserve dignity. | [Ch17] |
 | **POL-5** | Per-item supplier selection weighs rate, delivery speed, scheme, outstanding payable, reliability, and order threshold. | [Ch20, Ch21] |

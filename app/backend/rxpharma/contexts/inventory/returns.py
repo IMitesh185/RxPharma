@@ -77,6 +77,14 @@ class PrepareReturnHandler:
             raise DomainRejection(ErrorCode.NOT_FOUND, "batch", "no such batch")
         if batch["status"] not in ("saleable", "short_dated"):
             raise DomainRejection(ErrorCode.NOT_RETURNABLE, "INV-13", f"a {batch['status']} lot is not returnable")
+        if int(batch.get("qty") or 0) <= 0:
+            raise DomainRejection(ErrorCode.NOT_RETURNABLE, "INV-13", "this batch has no remaining stock to return")
+        existing = ctx.session.execute(
+            select(ReturnRow).where(ReturnRow.batch_id == data.batchId)
+        ).scalars().first()
+        if existing is not None:
+            raise DomainRejection(ErrorCode.ILLEGAL_TRANSITION, "return.duplicate",
+                                  "a return has already been prepared for this batch")
         today = ctx.clock.wall_iso()[:10]
         window_end = (date.fromisoformat(today) + timedelta(days=_RETURN_WINDOW_DAYS)).isoformat()
         if batch["exp"] < today:
@@ -86,6 +94,11 @@ class PrepareReturnHandler:
                                   "lot is not yet in its return window (keep selling)")
         prov = ctx.query("search.provenance", {"batch": data.batchId}) or {}
         distributor = (prov.get("origin") or {}).get("distributor", "") if prov else ""
+        if not distributor and batch.get("sourceInvoiceId"):
+            from ..receiving.projectors import InvoiceRow
+            inv = ctx.session.get(InvoiceRow, batch["sourceInvoiceId"])
+            if inv is not None:
+                distributor = inv.distributor
         return_id = ctx.idgen.uuid7()
         ev = NewEvent(_RETURN, return_id, "ReturnPrepared", {
             "returnId": return_id, "batchId": data.batchId, "distributor": distributor, "qty": batch["qty"],
@@ -177,12 +190,75 @@ class GetReturnsQuery:
     name = "inventory.getReturns"
 
     def read(self, params: dict, session: Session) -> list[dict]:
+        from ..payments import PayCreditNoteRow
+        from ..procurement import ProcDistributorRow
+        from ..receiving.projectors import InvoiceRow
+        from .handlers import _parse_recovery_bps, _purchase_cost
+        from .projectors import BatchLotRow, ProductRow
+
         stmt = select(ReturnRow)
         if params.get("status"):
             stmt = stmt.where(ReturnRow.status == params["status"])
-        rows = session.execute(stmt.order_by(ReturnRow.return_id.desc())).scalars()
-        return [
-            ReturnView(returnId=r.return_id, batchId=r.batch_id, distributor=r.distributor,
-                       qty=r.qty, status=r.status, credit=r.credit).model_dump()
-            for r in rows
-        ]
+        rows = list(session.execute(stmt.order_by(ReturnRow.return_id.desc())).scalars())
+        if not rows:
+            return []
+        batches = {
+            b.batch_id: b
+            for b in session.execute(select(BatchLotRow).where(BatchLotRow.batch_id.in_({r.batch_id for r in rows}))).scalars()
+        }
+        products = {
+            p.product_id: p
+            for p in session.execute(select(ProductRow)).scalars()
+        }
+        inv_ids = {b.source_invoice_id for b in batches.values() if b.source_invoice_id}
+        invoices = {
+            inv.invoice_id: inv
+            for inv in session.execute(select(InvoiceRow).where(InvoiceRow.invoice_id.in_(inv_ids))).scalars()
+        } if inv_ids else {}
+        dist_terms = {
+            d.name: (d.terms or "")
+            for d in session.execute(select(ProcDistributorRow)).scalars()
+        }
+        cns = {
+            c.cn_id: c.status
+            for c in session.execute(select(PayCreditNoteRow).where(PayCreditNoteRow.cn_id.in_({r.return_id for r in rows}))).scalars()
+        }
+        out: list[dict] = []
+        for r in rows:
+            b = batches.get(r.batch_id)
+            prod = products.get(b.product_id) if b else None
+            pack = max(int(prod.pack_size if prod else 1), 1)
+            inv = invoices.get(b.source_invoice_id) if (b and b.source_invoice_id) else None
+            dist = r.distributor or (inv.distributor if inv else "")
+            cost_info = _purchase_cost(session, b) if b else {}
+            rate = int(cost_info.get("purchaseRate") or 0)
+            acq_val = round(r.qty * rate / pack) if rate > 0 and r.qty > 0 else 0
+            policy = dist_terms.get(dist, "")
+            rec_bps = _parse_recovery_bps(policy)
+            est_rec = round(acq_val * rec_bps / 10000) if (rec_bps is not None and acq_val > 0) else None
+            out.append(
+                ReturnView(
+                    returnId=r.return_id,
+                    batchId=r.batch_id,
+                    productId=b.product_id if b else "",
+                    brand=prod.brand if prod else (b.product_id if b else ""),
+                    batchNo=b.batch_no if b else "",
+                    exp=b.exp if b else "",
+                    packSize=pack,
+                    sourceInvoiceId=(b.source_invoice_id or "") if b else "",
+                    invoiceNo=inv.invoice_no if inv else "",
+                    invoiceDate=inv.date if inv else "",
+                    purchaseRate=rate,
+                    acquisitionValue=acq_val,
+                    returnPolicy=policy,
+                    recoveryBps=rec_bps,
+                    estimatedRecovery=est_rec,
+                    distributor=dist,
+                    qty=r.qty,
+                    status=r.status,
+                    credit=r.credit,
+                    creditNoteStatus=cns.get(r.return_id, ""),
+                ).model_dump()
+            )
+        return out
+

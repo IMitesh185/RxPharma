@@ -174,7 +174,7 @@ test("the headset button listens on the first press and sends on the second", as
   delete (window as unknown as Record<string, unknown>).RXPHARMA_VOICE;
 });
 
-test("an engine that cannot work here is said so once and the mic is taken away, typing stays", async () => {
+test("an engine that cannot work here takes the mic away without any error banner, typing stays", async () => {
   class Broken extends FakeRecognition {
     start() { setTimeout(() => { this.onerror?.({ error: "network" }); this.onend?.(); }, 0); }
   }
@@ -184,8 +184,9 @@ test("an engine that cannot work here is said so once and the mic is taken away,
   render(<RequestLine onChoose={(c) => chosen.push(c)} onMessage={() => undefined} />);
   const mic = screen.getByRole("button", { name: /Hold to talk/ });
   await act(async () => { fireEvent.pointerDown(mic); await new Promise((r) => setTimeout(r, 10)); });
-  await screen.findByText(/not available in this app on this PC/);
-  assert.equal(screen.queryByRole("button", { name: /Hold to talk/ }), null);
+  await waitFor(() => assert.equal(screen.queryByRole("button", { name: /Hold to talk/ }), null));
+  assert.equal(screen.queryByRole("alert"), null);
+  assert.equal(screen.queryByText(/not available in this app on this PC/), null);
   const input = screen.getByLabelText("Say or type a request");
   fireEvent.change(input, { target: { value: "dolo" } });
   fireEvent.keyDown(input, { key: "Enter" });
@@ -200,7 +201,7 @@ test("what the pharmacist does with each spoken request is recorded, and typed r
   await waitFor(() => assert.equal(commands.length, 1));
   assert.deepEqual(
     { outcome: commands[0].payload.outcome, lang: commands[0].payload.lang, productId: commands[0].payload.productId, close: commands[0].payload.close },
-    { outcome: "added", lang: "hi-IN", productId: "dolo", close: false });
+    { outcome: "added", lang: "en-IN", productId: "dolo", close: false });
   assert.match(String(commands[0].payload.utteranceId), /^utt-/);
   assert.equal(typeof commands[0].payload.ms, "number");
 
@@ -258,8 +259,11 @@ test("speaking again while an earlier request is still waiting drops the earlier
   assert.equal(commands[0].payload.outcome, "cancelled");
 });
 
-test("the spoken language can be changed and is remembered", async () => {
+test("spoken medicine names use English recognition without a language selector", async () => {
   setup(result(1));
-  fireEvent.change(screen.getByLabelText("Spoken language"), { target: { value: "mr-IN" } });
-  assert.equal(localStorage.getItem("rx.voice.lang.v1"), "mr-IN");
+  assert.equal(screen.queryByLabelText("Spoken language"), null);
+  await talk();
+  fireEvent.click(await screen.findByRole("button", { name: "Add" }));
+  await waitFor(() => assert.equal(commands.length, 1));
+  assert.equal(commands[0].payload.lang, "en-IN");
 });

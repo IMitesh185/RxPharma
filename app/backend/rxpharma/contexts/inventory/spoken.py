@@ -120,6 +120,7 @@ class Request:
 def _tokens(text: str) -> list[str]:
     text = re.sub(r"दे\s+दो", " ", text or "")                      # "give" in Devanagari, not the number two
     text = re.sub(r"\bde\s+do\b", " ", text.lower())                # "give (me)" in Hindi, not the number two
+    text = re.sub(r"^\s*(?:start\s+(?:a\s+)?sale|new\s+sale|open\s+(?:a\s+)?sale)\b[.,:;!\s]*", " ", text)
     if has_devanagari(text):
         return fold_hundreds(merge_numbers(to_latin_tokens(text)))
     text = re.sub(r"(?<=\d)\.(?=\d)", "\u0001", text)               # keep 0.5

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { BatchPicker } from "../src/components/BatchPicker";
 import { Counter } from "../src/screens/Counter";
 
 const dolo = { productId: "dolo", brand: "Dolo 650", molecule: "paracetamol", strength: "650mg", form: "tablet", schedule: "otc", packSize: 10 };
@@ -14,29 +15,45 @@ type Server = { held?: unknown[]; spoken?: unknown; batchMatch?: unknown };
 function server({ held = [batchA, batchB], spoken, batchMatch }: Server = {}) {
   const added: Record<string, unknown>[] = [];
   const addedMany: Record<string, unknown>[] = [];
+  const selectedBatches: Record<string, unknown>[] = [];
+  let currentLines: Record<string, unknown>[] = [];
   globalThis.fetch = mock.fn(async (url: string | URL, init?: RequestInit) => {
     const parsed = new URL(String(url));
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     if (parsed.pathname.startsWith("/station")) return new Response(JSON.stringify(parsed.pathname === "/stations" ? [] : { latest: 0, results: [], ok: true, state: { phones: 0 } }));
     if (parsed.pathname === "/command") {
-      if (body.name === "sale.addLine") added.push(body.payload);
+      if (body.name === "sale.addLine") {
+        added.push(body.payload);
+        const qty = Number(body.payload.qty ?? 1);
+        const unit = String(body.payload.unit ?? "strip");
+        currentLines = [{
+          lineId: "new-line", medId: body.payload.medId, medName: "Dolo 650", batchId: body.payload.batchId,
+          qty: unit === "strip" ? qty * 10 : qty, displayQty: qty, saleUnit: unit,
+          price: 35925, mrp: 35925, packSize: 10, lineDiscount: 0, lineTotal: 35925 * qty, scheduled: false,
+        }];
+      }
+      if (body.name === "sale.selectBatch") {
+        selectedBatches.push(body.payload);
+        currentLines = currentLines.map((ln) => ln.lineId === body.payload.lineId ? { ...ln, batchId: body.payload.batchId } : ln);
+      }
       if (body.name === "sale.addLines") {
         addedMany.push(body.payload);
         return new Response(JSON.stringify({ ok: true, result: { lines: (body.payload.lines as unknown[]).map((_, i) => ({ lineId: `new-line-${i}` })) } }));
       }
       return new Response(JSON.stringify({ ok: true, result: { lineId: "new-line", saleId: "sale-1" } }));
     }
-    const data = body.name === "sale.getCounters" ? [{ saleId: "sale-1", counter: 1, status: "open", itemCount: 0, total: 0 }]
-      : body.name === "sale.getSale" ? emptySale
+    const data = body.name === "sale.getCounters" ? [{ saleId: "sale-1", counter: 1, status: "open", itemCount: currentLines.length, total: 0 }]
+      : body.name === "sale.getSale" ? { ...emptySale, lines: currentLines }
       : body.name === "inventory.getProduct" ? dolo
       : body.name === "inventory.getProductBatches" ? held
+      : body.name === "inventory.getBatch" ? (held as { batchId: string }[]).find((b) => b.batchId === body.params?.id) ?? batchA
       : body.name === "search.resolve" ? { exact: [{ ...dolo, inStock: true, bestBatch: batchA }], substitute: null }
       : body.name === "inventory.interpretSpoken" ? spoken
       : body.name === "inventory.matchSpokenBatch" ? batchMatch
       : { level: 30 };
     return new Response(JSON.stringify({ data }));
   }) as typeof fetch;
-  return { added, addedMany };
+  return { added, addedMany, selectedBatches };
 }
 
 async function typeAndChooseDolo() {
@@ -45,19 +62,19 @@ async function typeAndChooseDolo() {
   fireEvent.click(await screen.findByRole("option", { name: /Dolo 650/ }));
 }
 
-test("two batches on the shelf: nothing is added until the pharmacist picks one", async () => {
+test("two batches on the shelf: auto-selects the first batch and offers an inline batch dropdown on the row", async () => {
   const s = server();
   render(<Counter />);
   await typeAndChooseDolo();
-  await screen.findByRole("region", { name: /Choose batch for Dolo 650/ });
-  assert.equal(s.added.length, 0);
-  assert.ok(screen.getByText("1142"));
-  assert.ok(screen.getByText("1191"));
-  assert.ok(screen.getByText(/3 strips left/));        // 30 tablets of a 10-tablet strip, said in strips
-  fireEvent.click(screen.getByText("1191").closest("button")!);
   await waitFor(() => assert.equal(s.added.length, 1));
-  assert.equal(s.added[0].batchId, "batch-b");
+  assert.equal(s.added[0].batchId, "batch-a");
   assert.equal(screen.queryByRole("region", { name: /Choose batch/ }), null);
+  const select = await screen.findByLabelText("Batch for Dolo 650") as HTMLSelectElement;
+  assert.equal(select.value, "batch-a");
+  assert.equal(select.options.length, 2);
+  fireEvent.change(select, { target: { value: "batch-b" } });
+  await waitFor(() => assert.equal(s.selectedBatches.length, 1));
+  assert.equal(s.selectedBatches[0].batchId, "batch-b");
 });
 
 test("a single batch is implied and still named on the line", async () => {
@@ -67,6 +84,7 @@ test("a single batch is implied and still named on the line", async () => {
   await waitFor(() => assert.equal(s.added.length, 1));
   assert.equal(s.added[0].batchId, "batch-a");
   assert.equal(screen.queryByRole("region", { name: /Choose batch/ }), null);
+  assert.equal(screen.queryByLabelText("Batch for Dolo 650"), null);
 });
 
 test("no saleable batch: nothing is added", async () => {
@@ -78,23 +96,19 @@ test("no saleable batch: nothing is added", async () => {
 });
 
 test("the batch choice can be cancelled with Escape and adds nothing", async () => {
-  const s = server();
-  render(<Counter />);
-  await typeAndChooseDolo();
+  let cancelled = false;
+  render(<BatchPicker medId="dolo" title="Dolo 650" batches={[batchA as never, batchB as never]} pack={10} onPick={() => undefined} onCancel={() => { cancelled = true; }} />);
   await screen.findByRole("region", { name: /Choose batch/ });
   fireEvent.keyDown(window, { key: "Escape" });
-  await waitFor(() => assert.equal(screen.queryByRole("region", { name: /Choose batch/ }), null));
-  assert.equal(s.added.length, 0);
+  assert.equal(cancelled, true);
 });
 
 test("number keys pick the batch from the list", async () => {
-  const s = server();
-  render(<Counter />);
-  await typeAndChooseDolo();
+  const picked: string[] = [];
+  render(<BatchPicker medId="dolo" title="Dolo 650" batches={[batchA as never, batchB as never]} pack={10} onPick={(b) => picked.push(b.batchId)} onCancel={() => undefined} />);
   await screen.findByRole("region", { name: /Choose batch/ });
   fireEvent.keyDown(window, { key: "1" });
-  await waitFor(() => assert.equal(s.added.length, 1));
-  assert.equal(s.added[0].batchId, "batch-a");
+  assert.equal(picked[0], "batch-a");
 });
 
 const planLine = (extra: Record<string, unknown> = {}) => ({ qty: 1, unit: "strip", base: 10, saidUnit: "strip", assumedUnit: false,
@@ -111,15 +125,14 @@ async function say(text: string) {
   fireEvent.keyDown(line, { key: "Enter" });
 }
 
-test("a spoken request with quantity and unit still has to name the batch", async () => {
+test("a spoken request with quantity and unit auto-selects the first batch and adds the line immediately", async () => {
   const s = server({ spoken: { heard: "dolo 650 two strips", qty: 2, unit: "strip", decision: "add", candidates: [candidate()] } });
   render(<Counter />);
   await say("dolo 650 two strips");
-  await screen.findByRole("region", { name: /Choose batch for Dolo 650/ });
-  assert.equal(s.added.length, 0);
-  fireEvent.click(screen.getByText("1142").closest("button")!);
   await waitFor(() => assert.equal(s.added.length, 1));
   assert.deepEqual([s.added[0].batchId, s.added[0].qty, s.added[0].unit], ["batch-a", 2, "strip"]);
+  const select = await screen.findByLabelText("Batch for Dolo 650") as HTMLSelectElement;
+  assert.equal(select.options.length, 2);
 });
 
 test("an unsure match is offered as choices and adds nothing by itself", async () => {
@@ -156,7 +169,8 @@ test("a named batch that holds enough goes on the bill with its batch, quantity 
   await waitFor(() => assert.equal(s.added.length, 1));
   assert.deepEqual([s.added[0].batchId, s.added[0].qty, s.added[0].unit], ["batch-a", 5, "strip"]);
   assert.equal(screen.queryByRole("region", { name: /Choose batch/ }), null);
-  await screen.findByText(/5 strips = 50 tabs/);          // the conversion is shown, not asked about
+  await screen.findByText(/= 50 tabs/);                  // the conversion is shown on the row, not asked about
+  assert.ok(screen.getByTitle("5 strips of 10 tablets"));
 });
 
 test("a split across two batches goes on together in one command", async () => {
@@ -237,18 +251,19 @@ test("a unit that cannot be converted is refused and nothing is added", async ()
 });
 
 test("saying the batch picks it when it is unambiguous", async () => {
-  const s = server({ batchMatch: { heard: "1142", reason: "unique", batchId: "batch-a", candidates: [batchA] } });
-  render(<Counter />);
-  await typeAndChooseDolo();
+  server({ batchMatch: { heard: "1142", reason: "unique", batchId: "batch-a", candidates: [batchA] } });
+  const picked: string[] = [];
+  render(<BatchPicker medId="dolo" title="Dolo 650" batches={[batchA as never, batchB as never]} pack={10} onPick={(b) => picked.push(b.batchId)} onCancel={() => undefined} />);
   const say = await screen.findByLabelText("Say or type the batch");
   fireEvent.change(say, { target: { value: "eleven forty two" } });
   fireEvent.keyDown(say, { key: "Enter" });
-  await waitFor(() => assert.equal(s.added.length, 1));
-  assert.equal(s.added[0].batchId, "batch-a");
+  await waitFor(() => assert.equal(picked.length, 1));
+  assert.equal(picked[0], "batch-a");
 });
 
 test("a batch can be said by its MRP or expiry; the words go to the matcher as said, and several fits are offered", async () => {
-  const s = server({ held: [batchA, batchB, { ...batchB, batchId: "batch-c", batchNo: "XYZ9999", mrp: 4100 }],
+  const batchC = { ...batchB, batchId: "batch-c", batchNo: "XYZ9999", mrp: 4100 };
+  server({ held: [batchA, batchB, batchC],
     batchMatch: { heard: "mrp 35", reason: "ambiguous", batchId: null, candidates: [batchA, batchB] } });
   const inner = globalThis.fetch;
   const heard: string[] = [];
@@ -257,21 +272,21 @@ test("a batch can be said by its MRP or expiry; the words go to the matcher as s
     if (body?.name === "inventory.matchSpokenBatch") heard.push(body.params.heard);
     return inner(url, init);
   }) as typeof fetch;
-  render(<Counter />);
-  await typeAndChooseDolo();
+  const picked: string[] = [];
+  render(<BatchPicker medId="dolo" title="Dolo 650" batches={[batchA as never, batchB as never, batchC as never]} pack={10} onPick={(b) => picked.push(b.batchId)} onCancel={() => undefined} />);
   const say = await screen.findByLabelText("Say or type the batch");
   assert.match(say.getAttribute("placeholder") ?? "", /MRP/);
   fireEvent.change(say, { target: { value: "mrp 35 june 2028" } });
   fireEvent.keyDown(say, { key: "Enter" });
   await screen.findByText(/More than one batch fits/);
   assert.deepEqual(heard, ["mrp 35 june 2028"]);
-  assert.equal(s.added.length, 0);
+  assert.equal(picked.length, 0);
   assert.equal(screen.queryByText("9999"), null);
 });
 
 test("the batch in the pharmacist's hand can be one the record shows as finished, and selling it is allowed", async () => {
   const finished = { ...batchA, batchId: "batch-old", batchNo: "OLD5555", qty: 0, empty: true };
-  const s = server();
+  server();
   const inner = globalThis.fetch;
   const asked: Record<string, unknown>[] = [];
   globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
@@ -282,37 +297,35 @@ test("the batch in the pharmacist's hand can be one the record shows as finished
     }
     return inner(url, init);
   }) as typeof fetch;
-  render(<Counter />);
-  await typeAndChooseDolo();
+  const picked: string[] = [];
+  render(<BatchPicker medId="dolo" title="Dolo 650" batches={[batchA as never, batchB as never]} pack={10} onPick={(b) => picked.push(b.batchId)} onCancel={() => undefined} />);
   fireEvent.click(await screen.findByRole("button", { name: /not here/ }));
   await screen.findByText(/record shows none/);
   await screen.findByText(/the shelf will be flagged for a count/);
   assert.equal(asked.length, 1);
   fireEvent.click(screen.getByText("5555").closest("button")!);
-  await waitFor(() => assert.equal(s.added.length, 1));
-  assert.equal(s.added[0].batchId, "batch-old");
+  assert.equal(picked[0], "batch-old");
 });
 
 test("a batch with goods set aside for a customer says so, and can still be picked", async () => {
   const reserved = { ...batchA, reservedUnits: 20, reservedFor: ["Ramesh"] };
-  const s = server({ held: [reserved, batchB] });
-  render(<Counter />);
-  await typeAndChooseDolo();
+  const picked: string[] = [];
+  render(<BatchPicker medId="dolo" title="Dolo 650" batches={[reserved as never, batchB as never]} pack={10} onPick={(b) => picked.push(b.batchId)} onCancel={() => undefined} />);
   await screen.findByText(/set aside for Ramesh/);
   fireEvent.click(screen.getByText("1142").closest("button")!);
-  await waitFor(() => assert.equal(s.added.length, 1));
-  assert.equal(s.added[0].batchId, "batch-a");                  // a note only: nothing is refused
+  assert.equal(picked[0], "batch-a");                  // a note only: nothing is refused
 });
 
 test("saying a batch that fits both narrows the list and adds nothing", async () => {
-  const s = server({ held: [batchA, batchB, { ...batchB, batchId: "batch-c", batchNo: "XYZ9999" }],
+  const batchC = { ...batchB, batchId: "batch-c", batchNo: "XYZ9999" };
+  server({ held: [batchA, batchB, batchC],
     batchMatch: { heard: "BEC11", reason: "ambiguous", batchId: null, candidates: [batchA, batchB] } });
-  render(<Counter />);
-  await typeAndChooseDolo();
+  const picked: string[] = [];
+  render(<BatchPicker medId="dolo" title="Dolo 650" batches={[batchA as never, batchB as never, batchC as never]} pack={10} onPick={(b) => picked.push(b.batchId)} onCancel={() => undefined} />);
   const say = await screen.findByLabelText("Say or type the batch");
   fireEvent.change(say, { target: { value: "b e c one one" } });
   fireEvent.keyDown(say, { key: "Enter" });
   await screen.findByText(/More than one batch fits/);
-  assert.equal(s.added.length, 0);
+  assert.equal(picked.length, 0);
   assert.equal(screen.queryByText("9999"), null);
 });

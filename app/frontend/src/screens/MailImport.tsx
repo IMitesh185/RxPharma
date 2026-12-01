@@ -1,8 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { bringInBill, fetchMailbox, newCorrelation, runQuery, sendCommand, type Rejection } from "../ipc";
-import type { BillLinesView, DistributorMaster, MailInboundView, MailStatusView } from "../types";
+import type { BillLinesView, DistributorMaster, MailInboundView, MailStatusView, PlacedOrder } from "../types";
 import { ColumnsPanel } from "../components/ColumnsPanel";
 import { BillCheck } from "./BillCheck";
+
+type PaperLineDraft = {
+  medId: string;
+  medName: string;
+  orderedQty: string;
+  freeQty: string;
+  batchNo: string;
+  exp: string;
+  rateRs: string;
+  mrpRs: string;
+};
 
 const FMT_LABEL: Record<string, string> = { pdf: "PDF", xls: "XLSX", csv: "CSV" };
 
@@ -66,6 +77,14 @@ export function MailImport() {
   const [checking, setChecking] = useState<string | null>(null);
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [open, setOpen] = useState<OpenReceipt[]>([]);
+  const [paperOpen, setPaperOpen] = useState(false);
+  const [placedPos, setPlacedPos] = useState<PlacedOrder[]>([]);
+  const [paperForm, setPaperForm] = useState({
+    distributor: "",
+    invoiceNo: "",
+    date: new Date().toISOString().slice(0, 10),
+    lines: [{ medId: "", medName: "", orderedQty: "10", freeQty: "0", batchNo: "", exp: "", rateRs: "", mrpRs: "" }] as PaperLineDraft[],
+  });
 
   const refresh = useCallback(async () => {
     try {
@@ -222,6 +241,82 @@ export function MailImport() {
     }
   }
 
+  async function openPaperBillDrawer() {
+    setPaperOpen(true);
+    try {
+      const r = await runQuery<PlacedOrder[]>({ name: "order.getPlaced", params: {} });
+      setPlacedPos(Array.isArray(r.data) ? r.data : []);
+    } catch {
+      setPlacedPos([]);
+    }
+  }
+
+  function prefillFromPo(po: PlacedOrder) {
+    setPaperForm({
+      distributor: po.distributor,
+      invoiceNo: "",
+      date: new Date().toISOString().slice(0, 10),
+      lines: po.lines.map((l) => ({
+        medId: l.medId,
+        medName: l.name,
+        orderedQty: String(l.strips),
+        freeQty: "0",
+        batchNo: "",
+        exp: "",
+        rateRs: l.perStripCost ? (l.perStripCost / 100).toFixed(2) : "",
+        mrpRs: l.mrp ? (l.mrp / 100).toFixed(2) : "",
+      })),
+    });
+  }
+
+  async function submitPaperBill() {
+    if (!paperForm.distributor.trim() || !paperForm.invoiceNo.trim()) {
+      setMsg("Enter distributor name and invoice number from the physical bill.");
+      return;
+    }
+    const validLines = paperForm.lines.filter((l) => l.medName.trim());
+    if (validLines.length === 0) {
+      setMsg("Add at least one medicine line from the physical bill.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const imp = await sendCommand({
+        name: "receiving.importInvoice",
+        payload: {
+          distributor: paperForm.distributor.trim(),
+          invoiceNo: paperForm.invoiceNo.trim(),
+          date: paperForm.date,
+          source: "manual",
+          lines: validLines.map((l) => ({
+            medId: l.medId,
+            medName: l.medName.trim(),
+            orderedQty: Math.max(0, Number(l.orderedQty) || 0),
+            freeQty: Math.max(0, Number(l.freeQty) || 0),
+            batchNo: l.batchNo.trim(),
+            exp: l.exp.trim(),
+            rate: Math.round((Number(l.rateRs) || 0) * 100),
+            mrp: Math.round((Number(l.mrpRs) || 0) * 100),
+          })),
+        },
+        correlation: newCorrelation(),
+      });
+      const invoiceId = String(imp.result.invoiceId);
+      const rcpt = await sendCommand({
+        name: "receiving.openReceipt",
+        payload: { invoiceId },
+        correlation: newCorrelation(),
+      });
+      setPaperOpen(false);
+      setChecking(String(rcpt.result.receiptId));
+      await refresh();
+    } catch (e) {
+      setMsg("rejected: " + describe(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const connected = status?.configured ?? false;
   const showForm = editing || !connected;
   const senders = distributors.filter((d) => (d.email ?? "").trim() !== "");
@@ -251,6 +346,7 @@ export function MailImport() {
           {connected && !showForm && <button className="btn btn--sm" onClick={fetchNow} disabled={busy}>Check now</button>}
           {connected && !showForm && <button className="btn btn--sm btn--ghost" onClick={() => setEditing(true)}>Change</button>}
           <button className="btn btn--sm btn--ghost" onClick={() => setShowSenders((v) => !v)}>Manage senders</button>
+          <button className="btn btn--sm btn--primary" onClick={() => void openPaperBillDrawer()}>+ Enter paper bill</button>
         </div>
       </div>
 
@@ -470,6 +566,189 @@ export function MailImport() {
                 </div>
               </>
             )}
+          </aside>
+        </>
+      )}
+
+      {paperOpen && (
+        <>
+          <div className="dist__overlay" onClick={() => setPaperOpen(false)} />
+          <aside className="drawer drawer--wide" role="dialog" aria-label="Enter physical purchase bill">
+            <div className="drawer__head">
+              <div>
+                <b>Receive goods against a physical purchase invoice</b>
+                <div className="muted">Prefill from a sent Purchase Order or enter the distributor&rsquo;s paper bill, then verify each batch.</div>
+              </div>
+              <button className="btn btn--sm btn--ghost" onClick={() => setPaperOpen(false)}>Close</button>
+            </div>
+            <div className="drawer__body">
+              {placedPos.length > 0 && (
+                <div style={{ marginBottom: "12px", padding: "8px 10px", background: "var(--surface-2, #f8f6f0)", borderRadius: "6px" }}>
+                  <small className="muted">Awaiting Purchase Orders (click to prefill ordered medicines &amp; rates):</small>
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "4px" }}>
+                    {placedPos.map((po) => (
+                      <button key={po.poId} className="btn btn--sm" onClick={() => prefillFromPo(po)}>
+                        {po.distributor} ({po.itemCount} items · {money(po.total)})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "10px" }}>
+                <label style={{ flex: 2 }}>
+                  Distributor
+                  <input
+                    list="rx-distributors"
+                    value={paperForm.distributor}
+                    onChange={(e) => setPaperForm({ ...paperForm, distributor: e.target.value })}
+                    placeholder="e.g. Kamal Medico"
+                  />
+                </label>
+                <label style={{ flex: 1 }}>
+                  Invoice number
+                  <input
+                    value={paperForm.invoiceNo}
+                    onChange={(e) => setPaperForm({ ...paperForm, invoiceNo: e.target.value })}
+                    placeholder="e.g. INV-204"
+                  />
+                </label>
+                <label style={{ flex: 1 }}>
+                  Invoice date
+                  <input
+                    type="date"
+                    value={paperForm.date}
+                    onChange={(e) => setPaperForm({ ...paperForm, date: e.target.value })}
+                  />
+                </label>
+              </div>
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Medicine</th>
+                    <th>Billed strips</th>
+                    <th>Free</th>
+                    <th>Batch</th>
+                    <th>Expiry</th>
+                    <th>Purchase Rate (₹)</th>
+                    <th>MRP (₹)</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {paperForm.lines.map((ln, idx) => (
+                    <tr key={idx}>
+                      <td>
+                        <input
+                          value={ln.medName}
+                          placeholder="e.g. Dolo 650"
+                          onChange={(e) => setPaperForm({
+                            ...paperForm,
+                            lines: paperForm.lines.map((x, j) => (j === idx ? { ...x, medName: e.target.value } : x)),
+                          })}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          min={0}
+                          value={ln.orderedQty}
+                          onChange={(e) => setPaperForm({
+                            ...paperForm,
+                            lines: paperForm.lines.map((x, j) => (j === idx ? { ...x, orderedQty: e.target.value } : x)),
+                          })}
+                          style={{ width: "64px" }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          min={0}
+                          value={ln.freeQty}
+                          onChange={(e) => setPaperForm({
+                            ...paperForm,
+                            lines: paperForm.lines.map((x, j) => (j === idx ? { ...x, freeQty: e.target.value } : x)),
+                          })}
+                          style={{ width: "54px" }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          value={ln.batchNo}
+                          placeholder="Batch no"
+                          onChange={(e) => setPaperForm({
+                            ...paperForm,
+                            lines: paperForm.lines.map((x, j) => (j === idx ? { ...x, batchNo: e.target.value } : x)),
+                          })}
+                          style={{ width: "100px" }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="date"
+                          value={ln.exp}
+                          onChange={(e) => setPaperForm({
+                            ...paperForm,
+                            lines: paperForm.lines.map((x, j) => (j === idx ? { ...x, exp: e.target.value } : x)),
+                          })}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          value={ln.rateRs}
+                          placeholder="Rate"
+                          onChange={(e) => setPaperForm({
+                            ...paperForm,
+                            lines: paperForm.lines.map((x, j) => (j === idx ? { ...x, rateRs: e.target.value } : x)),
+                          })}
+                          style={{ width: "80px" }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          value={ln.mrpRs}
+                          placeholder="MRP"
+                          onChange={(e) => setPaperForm({
+                            ...paperForm,
+                            lines: paperForm.lines.map((x, j) => (j === idx ? { ...x, mrpRs: e.target.value } : x)),
+                          })}
+                          style={{ width: "80px" }}
+                        />
+                      </td>
+                      <td>
+                        {paperForm.lines.length > 1 && (
+                          <button
+                            className="btn btn--sm btn--ghost"
+                            onClick={() => setPaperForm({ ...paperForm, lines: paperForm.lines.filter((_, j) => j !== idx) })}
+                          >
+                            &times;
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "10px" }}>
+                <button
+                  className="btn btn--sm"
+                  onClick={() => setPaperForm({
+                    ...paperForm,
+                    lines: [...paperForm.lines, { medId: "", medName: "", orderedQty: "10", freeQty: "0", batchNo: "", exp: "", rateRs: "", mrpRs: "" }],
+                  })}
+                >
+                  + Add another line
+                </button>
+                <button className="btn btn--sm btn--primary" disabled={busy} onClick={() => void submitPaperBill()}>
+                  Import &amp; check goods &rsaquo;
+                </button>
+              </div>
+            </div>
           </aside>
         </>
       )}

@@ -13,6 +13,7 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
         CashProjector,
         CashReconcileHandler,
         CashSetFloatHandler,
+        GetDayActionSummaryQuery,
         GetReconciliationQuery,
         ReadinessProjector,
         ReadinessStatusQuery,
@@ -36,7 +37,7 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
     ):
         command_bus.register(h)
     for q in (GetRegisterQuery(), GetReconciliationQuery(), ReadinessStatusQuery(query_bus),
-              GetLicenceQuery(), GetInspectionsQuery()):
+              GetDayActionSummaryQuery(query_bus), GetLicenceQuery(), GetInspectionsQuery()):
         query_bus.register(q)
     for p in (RegisterProjector(), CashProjector(), ReadinessProjector(),
               LicenceProjector(), InspectionProjector()):

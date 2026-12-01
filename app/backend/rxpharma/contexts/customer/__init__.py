@@ -7,23 +7,50 @@ from . import udhar as udhar  # noqa: F401
 
 
 def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
-    from .projectors import CustomerGetQuery, CustomerListQuery, CustomerProjector
+    from .projectors import (
+        CreditReviewProjector,
+        CustomerGetQuery,
+        CustomerListQuery,
+        CustomerProjector,
+        CustomerPurchaseRecallQuery,
+        CustomerRepeatPreviewsQuery,
+        CustomerSearchHouseholdQuery,
+        HouseholdProjector,
+    )
     from .udhar import (
         CustomerUpsertHandler,
+        DecideCreditApprovalHandler,
+        GetCreditReviewQueueQuery,
+        GetFamilyDetailsQuery,
+        GetHouseholdQuery,
         GetReceivablesQuery,
+        MarkCreditReviewedHandler,
+        RemoveHouseholdMemberHandler,
+        RequestCreditApprovalHandler,
         UdharBadDebtHandler,
         UdharExtendHandler,
         UdharRecordHandler,
         UdharRemindHandler,
         UdharSettleHandler,
+        UpsertHouseholdMemberHandler,
     )
 
     for h in (
-        CustomerUpsertHandler(), UdharExtendHandler(), UdharRecordHandler(),
-        UdharSettleHandler(), UdharBadDebtHandler(), UdharRemindHandler(),
+        CustomerUpsertHandler(), UpsertHouseholdMemberHandler(), RemoveHouseholdMemberHandler(),
+        UdharExtendHandler(), UdharRecordHandler(), UdharSettleHandler(), UdharBadDebtHandler(),
+        UdharRemindHandler(), RequestCreditApprovalHandler(), DecideCreditApprovalHandler(),
+        MarkCreditReviewedHandler(),
     ):
         command_bus.register(h)
     query_bus.register(CustomerGetQuery())
     query_bus.register(CustomerListQuery(query_bus))
+    query_bus.register(CustomerRepeatPreviewsQuery(query_bus))
+    query_bus.register(CustomerSearchHouseholdQuery(query_bus))
+    query_bus.register(CustomerPurchaseRecallQuery(query_bus))
     query_bus.register(GetReceivablesQuery())
+    query_bus.register(GetHouseholdQuery())
+    query_bus.register(GetFamilyDetailsQuery(query_bus))
+    query_bus.register(GetCreditReviewQueueQuery())
     projections.register(CustomerProjector())
+    projections.register(HouseholdProjector())
+    projections.register(CreditReviewProjector())

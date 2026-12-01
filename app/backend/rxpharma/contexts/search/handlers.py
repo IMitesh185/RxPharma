@@ -25,11 +25,22 @@ def _best_batch(session: Session, product_id: str) -> BatchRef | None:
     )
 
 
+def _last_mrp(session: Session, product_id: str) -> int:
+    row = session.execute(
+        select(SrchBatch)
+        .where(SrchBatch.product_id == product_id, SrchBatch.mrp > 0)
+        .order_by(SrchBatch.invoice_date.desc(), SrchBatch.exp.desc())
+    ).scalars().first()
+    return int(row.mrp) if row is not None else 0
+
+
 def _med_view(session: Session, m: SrchMed) -> MedView:
     best = _best_batch(session, m.product_id)
+    last_mrp = best.mrp if best is not None else _last_mrp(session, m.product_id)
     return MedView(
         productId=m.product_id, brand=m.brand, molecule=m.molecule, strength=m.strength,
-        form=m.form, schedule=m.schedule, packSize=m.pack_size, inStock=best is not None, bestBatch=best,
+        form=m.form, schedule=m.schedule, packSize=m.pack_size, inStock=best is not None,
+        bestBatch=best, lastMrp=last_mrp,
     )
 
 

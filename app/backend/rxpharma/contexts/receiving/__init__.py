@@ -18,6 +18,7 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
         BindLineHandler,
         ExpectCreditNoteHandler,
         GetDiscrepanciesQuery,
+        GetFloatingMrpsQuery,
         GetInboundQuery,
         GetInvoiceQuery,
         GetInvoicesByDistributorQuery,
@@ -41,7 +42,7 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
     for q in (
         GetInboundQuery(), GetOpenReceiptsQuery(), GetReceiptQuery(),
         GetDiscrepanciesQuery(), GetInvoiceQuery(), GetInvoicesByDistributorQuery(),
-        GetSupplyByProductQuery(), GetSuppliersForProductQuery(), GetAmendmentsQuery(),
+        GetSupplyByProductQuery(), GetFloatingMrpsQuery(), GetSuppliersForProductQuery(), GetAmendmentsQuery(),
     ):
         query_bus.register(q)
     for p in (InvoiceProjector(), ReceiptProjector(), DiscrepancyProjector(), AmendmentProjector()):

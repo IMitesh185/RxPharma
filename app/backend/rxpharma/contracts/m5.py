@@ -19,6 +19,7 @@ from .values import Money
 class DistributorUpsertInput(BaseModel):
     name: str
     terms: str = ""
+    minOrder: int = Field(default=0, ge=0)   # minimum order value in paise (0 = none)
     email: str = ""              # bill sender address/domain — drives the mailbox allowlist
     phones: list[str] = Field(default_factory=list)
     pan: str = ""
@@ -44,7 +45,8 @@ class SchemeEvaluateInput(BaseModel):
     distributor: str
     medId: str
     buyQty: int = Field(ge=1)
-    freeQty: int = Field(ge=0)
+    freeQty: int = Field(default=0, ge=0)
+    discountBps: int = Field(default=0, ge=0, le=10000)   # percentage discount in basis points (e.g. 3000 = 30%)
     exp: str                      # the offered lot's expiry (expiry-risk input)
     rate: Money = Field(ge=1)
 
@@ -123,9 +125,10 @@ class SchemeView(BaseModel):
     medId: str
     buyQty: int
     freeQty: int
+    discountBps: int = 0
     exp: str
     rate: Money
-    effectiveCost: Money = 0       # landed cost per unit after free goods
+    effectiveCost: Money = 0       # landed cost per unit after free goods / discount
     expiryRisk: str = ""           # low | high
     recommendation: str = ""       # accept | decline
     status: str = "offered"        # offered | evaluated | accepted | declined
@@ -167,6 +170,10 @@ class DistributorBillView(BaseModel):
     invoiceId: str
     invoiceNo: str
     date: str
+    dueDate: str = ""
+    daysUntilDue: Optional[int] = None
+    dueSoon: bool = False
+    overdue: bool = False
     status: str = "imported"       # imported | verified | accepted
     amount: Money = 0              # landed value = Σ rate*orderedQty (feeds gross)
     penalty: Money = 0             # accrued bounce/penalty charges added to what's owed
@@ -179,9 +186,16 @@ class DistributorBillView(BaseModel):
 
 class DistributorAccountView(BaseModel):
     distributor: str
+    terms: str = ""
+    creditDays: int = 0
+    minOrder: Money = 0
     gross: Money = 0               # Σ accepted bill amounts
     paidAmount: Money = 0          # Σ settled bill amounts
     owed: Money = 0                # Σ unpaid (amount + penalty)
+    appliedCn: Money = 0           # confirmed & applied credit notes
+    pendingCns: Money = 0          # expected or received credit notes not yet applied
+    netOwed: Money = 0             # max(0, owed - appliedCn)
+    creditNotes: list[CreditNoteView] = Field(default_factory=list)
     bills: list[DistributorBillView] = Field(default_factory=list)
     phones: list[str] = Field(default_factory=list)   # identity kept for bill retention / inspector
     email: str = ""
@@ -192,7 +206,15 @@ class DistributorAccountView(BaseModel):
 
 class DistributorDirectoryRow(BaseModel):
     name: str
-    owed: Money = 0                # real outstanding from the payables ledger
+    terms: str = ""
+    creditDays: int = 0
+    minOrder: Money = 0
+    owed: Money = 0                # Σ unpaid bills
+    appliedCn: Money = 0
+    pendingCns: Money = 0
+    netOwed: Money = 0             # max(0, owed - appliedCn)
+    dueSoonCount: int = 0
+    overdueCount: int = 0
     lastBillId: str = ""
     lastBillNo: str = ""
     lastBillDate: str = ""
@@ -201,4 +223,9 @@ class DistributorDirectoryRow(BaseModel):
 
 class DistributorDirectoryView(BaseModel):
     totalOwed: Money = 0           # Σ owed across every distributor
+    totalNetOwed: Money = 0        # Σ netOwed across every distributor
+    totalPendingCns: Money = 0     # Σ pendingCns across every distributor
+    dueSoonBillCount: int = 0
+    overdueBillCount: int = 0
     rows: list[DistributorDirectoryRow] = Field(default_factory=list)
+

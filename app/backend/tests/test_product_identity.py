@@ -137,3 +137,38 @@ def test_resolve_is_honest_when_unknown(container):
         Query(name="inventory.resolveProduct", params={"name": "Zoodle 999"})
     ).data
     assert res["best"] is None                   # no false match
+
+
+def test_size_variant_asks_pharmacist_while_unit_spelling_auto_binds(container):
+    cb, qb = container["command_bus"], container["query_bus"]
+    dolo_id = _catalogue(cb, "Dolo 650", strength="650mg", form="tablet", mol="paracetamol", pid="prod-dolo")["productId"]
+    onabet_id = _catalogue(cb, "Onabet Cream 10Mg", strength="10mg", form="cream", mol="sertaconazole", pid="prod-onabet")["productId"]
+    imported = cb.dispatch(Command(
+        name="receiving.importInvoice",
+        payload={"distributor": "AMI Enterprises", "invoiceNo": "A-101", "date": "2026-07-25", "lines": [
+            {"medName": "Dolo 650 Mg", "orderedQty": 5, "batchNo": "DL1", "exp": "2028-04-30", "mrp": 3050, "rate": 2100},
+            {"medName": "ONABET CREAM SMALL", "orderedQty": 2, "batchNo": "OB1", "exp": "2028-03-31", "mrp": 26515, "rate": 20202,
+             "hsn": "30049099", "gstRateBps": 1200, "mfr": "Glenmark"},
+        ]},
+        correlation="imp-size-1",
+    )).result
+    inv = qb.dispatch(Query(name="receiving.getInvoice", params={"id": imported["invoiceId"]})).data
+    # Exact brand + strength auto-binds
+    assert inv["lines"][0]["medId"] == dolo_id
+    # Implied size ("SMALL" vs "10Mg") stays unbound for explicit confirmation, and resolves as a candidate
+    assert inv["lines"][1]["medId"] == ""
+    cand = qb.dispatch(Query(name="inventory.resolveProduct", params={"name": "ONABET CREAM SMALL", "threshold": 0.95})).data
+    assert cand["best"] is None
+    assert cand["candidates"][0]["productId"] == onabet_id
+    # Confirming once binds, enriches master fields (HSN/GST/Mfr), and remembers the alias
+    cb.dispatch(Command(
+        name="receiving.bindLine",
+        payload={"invoiceId": imported["invoiceId"], "lineId": inv["lines"][1]["lineId"], "medId": onabet_id},
+        correlation="bind-onabet",
+    ))
+    prod = qb.dispatch(Query(name="inventory.getProduct", params={"id": onabet_id})).data
+    assert prod["hsn"] == "30049099"
+    assert prod["gstRateBps"] == 1200
+    assert prod["mfr"] == "Glenmark"
+    assert qb.dispatch(Query(name="ledger.resolveName", params={"name": "ONABET CREAM SMALL"})).data["productId"] == onabet_id
+

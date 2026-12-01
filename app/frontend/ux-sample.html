@@ -1,0 +1,1875 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RxPharma — Enriched UI Design Sample (50+ Pharmacist Edition)</title>
+  <style>
+    :root {
+      /* Enriched Heritage Apothecary & Crisp Ledger Palette */
+      --rail-bg: #132e24;
+      --rail-bg-hover: #1c4234;
+      --rail-active: #245543;
+      --rail-border: #274f3f;
+      --rail-text: #e8efe9;
+      --rail-muted: #9cb5a8;
+      --rail-accent: #e5b869;
+
+      --canvas: #f3efe6;
+      --surface: #ffffff;
+      --surface-warm: #faf7f0;
+      --surface-subtle: #ede8dc;
+
+      --border: #d5cec0;
+      --border-strong: #b8b09f;
+
+      --ink: #141816;
+      --ink-secondary: #3e4642;
+      --ink-muted: #666e69;
+
+      /* Primary Brand & Action Greens */
+      --primary: #1b5e43;
+      --primary-hover: #144934;
+      --primary-light: #e6f2ec;
+      --primary-border: #a3cfb9;
+
+      /* Enriched Semantic Accents */
+      --ochre-bg: #fdf5e4;
+      --ochre-border: #e0b86c;
+      --ochre-ink: #6e4206;
+      --ochre-btn: #b56c0e;
+
+      --indigo-bg: #eaf1f8;
+      --indigo-border: #b5cde6;
+      --indigo-ink: #183e66;
+
+      --crimson-bg: #fceceb;
+      --crimson-border: #e5b2ae;
+      --crimson-ink: #8f1d18;
+
+      --shadow-sm: 0 1px 3px rgba(20, 24, 22, 0.06);
+      --shadow-md: 0 4px 14px rgba(20, 24, 22, 0.08);
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 12px;
+
+      --font-sans: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: "Consolas", "SF Mono", "Roboto Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: var(--font-sans);
+      font-size: 16px;
+      color: var(--ink);
+      background: var(--canvas);
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    /* App Shell Layout */
+    .shell {
+      display: grid;
+      grid-template-columns: 228px 1fr;
+      min-height: 100vh;
+    }
+
+    /* Left Navigation Rail — Deep Apothecary Forest */
+    .rail {
+      background: var(--rail-bg);
+      color: var(--rail-text);
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--rail-border);
+      user-select: none;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+
+    .rail__shop {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--rail-border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .rail__monogram {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      background: linear-gradient(145deg, #2b6e52, #1a4735);
+      border: 1px solid #488c6f;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 18px;
+      display: grid;
+      place-items: center;
+      letter-spacing: -0.02em;
+      flex-shrink: 0;
+    }
+
+    .rail__shopname {
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.2;
+      color: #ffffff;
+    }
+
+    .rail__shopsub {
+      font-size: 12px;
+      color: var(--rail-muted);
+      margin-top: 2px;
+    }
+
+    .rail__nav {
+      padding: 10px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+    }
+
+    .rail__section-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--rail-muted);
+      padding: 8px 10px 2px;
+      font-weight: 600;
+    }
+
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--rail-text);
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .nav-btn:hover {
+      background: var(--rail-bg-hover);
+    }
+
+    .nav-btn.is-active {
+      background: var(--rail-active);
+      border-color: #3d7a62;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    }
+
+    .nav-btn svg {
+      width: 20px;
+      height: 20px;
+      stroke: var(--rail-accent);
+      stroke-width: 1.9;
+      fill: none;
+      flex-shrink: 0;
+    }
+
+    .nav-btn__text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .nav-btn__title {
+      display: block;
+      font-size: 15px;
+      font-weight: 650;
+      color: #ffffff;
+    }
+
+    .nav-btn__hint {
+      display: block;
+      font-size: 12px;
+      color: var(--rail-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .nav-btn__badge {
+      background: var(--rail-accent);
+      color: #141816;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 1px 8px;
+      border-radius: 99px;
+    }
+
+    .rail__footer {
+      padding: 10px 12px;
+      border-top: 1px solid var(--rail-border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: rgba(0, 0, 0, 0.14);
+    }
+
+    .rail__galla-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--rail-bg-hover);
+      border: 1px solid var(--rail-border);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .rail__user {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--rail-muted);
+    }
+
+    .rail__user strong {
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    /* Main Workspace */
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      min-width: 0;
+    }
+
+    /* Top Status & View Switcher Bar */
+    .topbar {
+      height: 48px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .topbar__left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .view-switcher {
+      display: inline-flex;
+      background: var(--surface-subtle);
+      padding: 3px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+    }
+
+    .view-switcher button {
+      padding: 5px 14px;
+      border-radius: var(--radius-sm);
+      border: none;
+      background: transparent;
+      font-size: 14px;
+      font-weight: 650;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .view-switcher button.is-active {
+      background: var(--surface);
+      color: var(--primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .topbar__right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 99px;
+      background: var(--primary-light);
+      border: 1px solid var(--primary-border);
+      color: var(--primary);
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--primary);
+    }
+
+    /* Screen Containers */
+    .screen {
+      display: none;
+      flex: 1;
+    }
+
+    .screen.is-visible {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ==========================================
+       SCREEN 1: SELL MEDICINE (COUNTER)
+       ========================================== */
+    .counter-tabs-bar {
+      background: var(--surface-warm);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 20px 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .counter-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .counter-tab {
+      padding: 8px 16px;
+      border: 1px solid var(--border);
+      border-bottom: none;
+      border-radius: var(--radius-md) var(--radius-md) 0 0;
+      background: var(--surface-subtle);
+      color: var(--ink-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .counter-tab.is-active {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border-strong);
+      position: relative;
+      top: 1px;
+      padding-bottom: 9px;
+      border-top: 3px solid var(--primary);
+    }
+
+    .counter-tab__amount {
+      font-weight: 700;
+      color: var(--primary);
+      background: var(--primary-light);
+      padding: 1px 8px;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+
+    .counter-tab--new {
+      background: transparent;
+      border-style: dashed;
+      color: var(--ink-secondary);
+    }
+
+    /* Unified Find or Speak Bar */
+    .entry-zone {
+      background: var(--surface);
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .entry-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface-warm);
+      border: 2px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 0 14px;
+      height: 48px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .search-box:focus-within {
+      background: var(--surface);
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(27, 94, 67, 0.15);
+    }
+
+    .search-box svg {
+      width: 20px;
+      height: 20px;
+      stroke: var(--ink-secondary);
+      stroke-width: 2;
+      fill: none;
+      flex-shrink: 0;
+    }
+
+    .search-box input {
+      border: none;
+      background: transparent;
+      width: 100%;
+      font-size: 17px;
+      font-weight: 500;
+      outline: none;
+      color: var(--ink);
+    }
+
+    .search-box input::placeholder {
+      color: var(--ink-muted);
+      font-weight: 400;
+    }
+
+    .search-box__key {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      padding: 3px 7px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    .speak-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 18px;
+      height: 48px;
+      border-radius: var(--radius-md);
+      border: 2px solid var(--primary);
+      background: var(--primary-light);
+      color: var(--primary);
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .speak-btn:hover {
+      background: #d5ebe0;
+    }
+
+    .speak-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: currentColor;
+      stroke-width: 2.1;
+      fill: none;
+    }
+
+    /* Search Dropdown with Side-by-Side Same-Content Alternatives */
+    .search-results-panel {
+      background: var(--surface);
+      border: 2px solid var(--primary);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+    }
+
+    .search-col-requested {
+      padding: 12px 16px;
+      background: var(--surface-warm);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .search-col-head {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .requested-card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .requested-card__title {
+      font-size: 19px;
+      font-weight: 750;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .out-badge {
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: var(--crimson-bg);
+      border: 1px solid var(--crimson-border);
+      color: var(--crimson-ink);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .content-highlight {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--ochre-bg);
+      border: 1px solid var(--ochre-border);
+      color: var(--ochre-ink);
+      padding: 4px 10px;
+      border-radius: 5px;
+      font-size: 14px;
+      font-weight: 700;
+      align-self: flex-start;
+    }
+
+    .shortbook-btn {
+      align-self: flex-start;
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .shortbook-btn:hover {
+      background: var(--surface-subtle);
+    }
+
+    .search-col-subs {
+      padding: 12px 16px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sub-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .sub-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: #f6fbf8;
+    }
+
+    .sub-row__name {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sub-row__meta {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+
+    .sub-row__right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .sub-row__price {
+      text-align: right;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .sub-row__price small {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+    }
+
+    .use-sub-btn {
+      padding: 7px 14px;
+      border-radius: var(--radius-sm);
+      border: none;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .use-sub-btn:hover {
+      background: var(--primary-hover);
+    }
+
+    .same-salt-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 8px;
+      border-radius: 4px;
+      background: var(--primary-light);
+      border: 1px solid var(--primary-border);
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Spoken Confirmation Banner (Warm Ochre) */
+    .voice-banner {
+      background: var(--ochre-bg);
+      border: 1px solid var(--ochre-border);
+      border-left: 5px solid var(--ochre-btn);
+      border-radius: var(--radius-md);
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .voice-banner__text {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 15px;
+      color: var(--ochre-ink);
+    }
+
+    .voice-banner__heard {
+      font-size: 14px;
+      color: var(--ink-secondary);
+    }
+
+    .voice-banner__parsed {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .voice-banner__actions {
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn-confirm {
+      padding: 6px 14px;
+      border-radius: var(--radius-sm);
+      border: none;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-ghost {
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink-secondary);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Bill Table Area */
+    .bill-area {
+      flex: 1;
+      padding: 12px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .bill-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .bill-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .bill-table th {
+      background: var(--surface-subtle);
+      color: var(--ink-secondary);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 9px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .bill-table td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .bill-table tr.is-selected {
+      background: #f4f9f6;
+    }
+
+    .bill-table tr:hover {
+      background: var(--surface-warm);
+    }
+
+    .col-num {
+      width: 36px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      text-align: center;
+    }
+
+    .med-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .med-sub {
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      color: var(--ink-secondary);
+    }
+
+    .rack-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 8px;
+      border-radius: 5px;
+      background: var(--indigo-bg);
+      border: 1px solid var(--indigo-border);
+      color: var(--indigo-ink);
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .h1-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 8px;
+      border-radius: 5px;
+      background: var(--crimson-bg);
+      border: 1px solid var(--crimson-border);
+      color: var(--crimson-ink);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .batch-code {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .batch-exp {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+
+    .price-main {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .price-unit {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+
+    /* Unmistakable Quantity & Strip/Tablet Controls */
+    .qty-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stepper {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      overflow: hidden;
+    }
+
+    .stepper button {
+      width: 32px;
+      height: 34px;
+      border: none;
+      background: var(--surface-subtle);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .stepper button:hover {
+      background: var(--border);
+    }
+
+    .stepper__val {
+      min-width: 38px;
+      text-align: center;
+      font-size: 17px;
+      font-weight: 700;
+      padding: 0 6px;
+    }
+
+    .unit-pills {
+      display: inline-flex;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+    }
+
+    .unit-pills button {
+      padding: 5px 10px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      font-size: 13px;
+      font-weight: 650;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .unit-pills button.is-active {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .line-total {
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--ink);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .remove-btn {
+      padding: 5px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--crimson-ink);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .remove-btn:hover {
+      background: var(--crimson-bg);
+      border-color: var(--crimson-border);
+    }
+
+    /* Subtle Pharmacist Margin Bar (Selected Row Info) */
+    .margin-strip {
+      margin-top: auto;
+      background: var(--surface-warm);
+      border-top: 1px solid var(--border);
+      padding: 9px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      color: var(--ink-secondary);
+    }
+
+    .margin-strip strong {
+      color: var(--ink);
+    }
+
+    /* Pinned Bottom Checkout Bar */
+    .checkout-bar {
+      background: var(--surface);
+      border-top: 2px solid var(--border-strong);
+      padding: 12px 20px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.95fr 1.05fr 1.35fr;
+      gap: 14px;
+      align-items: center;
+      box-shadow: 0 -4px 16px rgba(20, 24, 22, 0.06);
+      flex-shrink: 0;
+    }
+
+    .checkout-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .checkout-label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-secondary);
+    }
+
+    .checkout-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .field-input {
+      height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface-warm);
+      font-size: 14px;
+      font-weight: 500;
+      min-width: 0;
+    }
+
+    .discount-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pay-mode-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .pay-mode-btn {
+      height: 38px;
+      border: 2px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface-warm);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+      padding: 0 8px;
+    }
+
+    .pay-mode-btn.is-selected {
+      background: var(--primary-light);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .pay-mode-btn--udhaar.is-selected {
+      background: var(--ochre-bg);
+      border-color: var(--ochre-btn);
+      color: var(--ochre-ink);
+    }
+
+    .grand-total-zone {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 14px;
+    }
+
+    .grand-total-box {
+      text-align: right;
+    }
+
+    .grand-total-box__label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--ink-secondary);
+    }
+
+    .grand-total-box__amount {
+      font-size: 32px;
+      font-weight: 800;
+      color: var(--primary);
+      line-height: 1.05;
+      white-space: nowrap;
+    }
+
+    .print-cta {
+      height: 50px;
+      padding: 0 20px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: var(--shadow-md);
+      white-space: nowrap;
+    }
+
+    .print-cta:hover {
+      background: var(--primary-hover);
+    }
+
+    .print-cta svg {
+      width: 22px;
+      height: 22px;
+      stroke: #ffffff;
+      stroke-width: 2;
+      fill: none;
+    }
+
+    /* ==========================================
+       SCREEN 2: MY SHOP TODAY (DASHBOARD)
+       ========================================== */
+    .dashboard-area {
+      flex: 1;
+      padding: 24px 28px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .dash-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .dash-greeting h1 {
+      font-size: 26px;
+      font-weight: 750;
+      color: var(--ink);
+    }
+
+    .dash-greeting p {
+      font-size: 16px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+
+    .go-counter-cta {
+      height: 52px;
+      padding: 0 24px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 17px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* 3 Money Ledger Cards */
+    .ledger-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .ledger-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--primary);
+      border-radius: var(--radius-lg);
+      padding: 20px 22px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ledger-card--ochre {
+      border-top-color: var(--ochre-btn);
+    }
+
+    .ledger-card--indigo {
+      border-top-color: var(--indigo-ink);
+    }
+
+    .ledger-card__label {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-secondary);
+    }
+
+    .ledger-card__value {
+      font-size: 34px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .ledger-card__sub {
+      font-size: 16px;
+      color: var(--ink-secondary);
+    }
+
+    .ledger-card__action {
+      margin-top: 6px;
+      align-self: flex-start;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface-warm);
+      color: var(--ink);
+      font-size: 15px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+
+    /* 2x2 Actionable Shop Tasks Grid */
+    .tasks-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    .task-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .task-panel__head {
+      padding: 15px 20px;
+      background: var(--surface-subtle);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .task-panel__title {
+      font-size: 17px;
+      font-weight: 750;
+      color: var(--ink);
+    }
+
+    .task-panel__count {
+      padding: 3px 10px;
+      border-radius: 99px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .task-list {
+      divide-y: 1px solid var(--border);
+    }
+
+    .task-row {
+      padding: 15px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .task-row:last-child {
+      border-bottom: none;
+    }
+
+    .task-row__main {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .task-row__sub {
+      font-size: 15px;
+      color: var(--ink-secondary);
+      margin-top: 3px;
+    }
+
+    .task-row__btn {
+      padding: 9px 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--primary);
+      background: var(--primary-light);
+      color: var(--primary);
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .task-row__btn:hover {
+      background: var(--primary);
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- LEFT NAVIGATION RAIL (5 Clear Shop-Floor Pillars, Zero Jargon) -->
+    <aside class="rail" aria-label="Shop Navigation">
+      <div class="rail__shop">
+        <div class="rail__monogram">Rx</div>
+        <div>
+          <div class="rail__shopname">Sunrise Medical</div>
+          <div class="rail__shopsub">Chemists &amp; Druggists</div>
+        </div>
+      </div>
+
+      <nav class="rail__nav">
+        <div class="rail__section-label">Daily Work</div>
+
+        <button class="nav-btn is-active" id="nav-counter" onclick="showScreen('counter')">
+          <svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+          <span class="nav-btn__text">
+            <span class="nav-btn__title">1. Sell Medicine</span>
+            <span class="nav-btn__hint">Counter, bills &amp; home delivery</span>
+          </span>
+        </button>
+
+        <button class="nav-btn" id="nav-dashboard" onclick="showScreen('dashboard')">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span class="nav-btn__text">
+            <span class="nav-btn__title">2. My Shop Today</span>
+            <span class="nav-btn__hint">Today's collection &amp; tasks</span>
+          </span>
+        </button>
+
+        <div class="rail__section-label">Stock &amp; Accounts</div>
+
+        <button class="nav-btn" onclick="showScreen('dashboard')">
+          <svg viewBox="0 0 24 24"><path d="M3 7h13v9H3zM16 10h4l1 3v3h-5"/><circle cx="7.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg>
+          <span class="nav-btn__text">
+            <span class="nav-btn__title">3. Purchase Bills</span>
+            <span class="nav-btn__hint">Check arrived stock &amp; returns</span>
+          </span>
+          <span class="nav-btn__badge">2</span>
+        </button>
+
+        <button class="nav-btn" onclick="showScreen('dashboard')">
+          <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          <span class="nav-btn__text">
+            <span class="nav-btn__title">4. Stock &amp; Shortbook</span>
+            <span class="nav-btn__hint">Order list, batches &amp; H1 book</span>
+          </span>
+          <span class="nav-btn__badge">8</span>
+        </button>
+
+        <button class="nav-btn" onclick="showScreen('dashboard')">
+          <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/></svg>
+          <span class="nav-btn__text">
+            <span class="nav-btn__title">5. Khata &amp; People</span>
+            <span class="nav-btn__hint">Customer udhaar &amp; distributors</span>
+          </span>
+        </button>
+      </nav>
+
+      <div class="rail__footer">
+        <button class="rail__galla-btn">
+          <span>Cash Drawer (Galla)</span>
+          <span>Open</span>
+        </button>
+        <div class="rail__user">
+          <span>Pharmacist: <strong>Priya Ji</strong></span>
+          <span>Settings</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN AREA -->
+    <div class="workspace">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar__left">
+          <div class="view-switcher" role="tablist" aria-label="Sample Screen Switcher">
+            <button id="switch-counter" class="is-active" onclick="showScreen('counter')">Selling Page (Counter)</button>
+            <button id="switch-dashboard" onclick="showScreen('dashboard')">Dashboard (My Shop Today)</button>
+          </div>
+        </div>
+        <div class="topbar__right">
+          <div class="status-pill">
+            <span class="status-dot"></span>
+            <span>Phone Mic Ready (Ramesh's Phone)</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- ====================================================
+           VIEW 1: SELLING PAGE (COUNTER)
+           ==================================================== -->
+      <section id="screen-counter" class="screen is-visible" aria-label="Selling Counter">
+        <!-- Customer Counter Tabs -->
+        <div class="counter-tabs-bar">
+          <div class="counter-tabs">
+            <button class="counter-tab is-active">
+              <span>Customer 1: Mrs. Mehta</span>
+              <span class="counter-tab__amount" id="tab-total">₹ 226.00</span>
+            </button>
+            <button class="counter-tab">
+              <span>Customer 2: Walk-in</span>
+              <span class="counter-tab__amount">₹ 94.00</span>
+            </button>
+            <button class="counter-tab counter-tab--new">
+              <span>+ Hold / New Customer Bill</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Unified Find or Speak Bar -->
+        <div class="entry-zone">
+          <div class="entry-row">
+            <label class="search-box">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg>
+              <input id="med-search-input" type="text" value="Crocin 650" placeholder="Type medicine name or salt, or say 'Dolo 650 2 strips'..." />
+              <button type="button" class="btn-ghost" style="padding: 3px 9px; font-size: 12px;" onclick="toggleSubPanel()">Toggle Out-of-Stock Preview</button>
+              <span class="search-box__key">Press F2</span>
+            </label>
+            <button class="speak-btn" type="button" onclick="toggleVoiceBanner()">
+              <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>
+              <span>Hold to Speak (F9)</span>
+            </button>
+          </div>
+
+          <!-- Search Results with Side-by-Side Same-Content (Salt) Alternatives -->
+          <div class="search-results-panel" id="sub-panel">
+            <!-- Left: What the customer asked for (Out of Stock) + Its Content -->
+            <div class="search-col-requested">
+              <div class="search-col-head">
+                <span>Requested Medicine</span>
+                <span>Manufacturer: GSK</span>
+              </div>
+              <div class="requested-card">
+                <div class="requested-card__title">
+                  <span>Crocin 650 Advance</span>
+                  <span class="out-badge">0 on Shelf (Out of Stock)</span>
+                </div>
+                <div class="content-highlight">
+                  <span>Content (Salt): Paracetamol 650 mg &middot; Tablet</span>
+                </div>
+              </div>
+              <button type="button" class="shortbook-btn">+ Add Crocin 650 to Shortbook (Order List)</button>
+            </div>
+
+            <!-- Right: In-Stock Alternatives with the EXACT Same Content -->
+            <div class="search-col-subs">
+              <div class="search-col-head">
+                <span style="color: var(--primary);">In Stock with Same Content (Paracetamol 650 mg)</span>
+                <span>2 Brands on Rack</span>
+              </div>
+              <div class="sub-list">
+                <div class="sub-row">
+                  <div>
+                    <div class="sub-row__name">
+                      <span>Dolo 650</span>
+                      <span class="rack-badge">Rack A-3</span>
+                    </div>
+                    <div class="sub-row__meta">Paracetamol 650 mg &middot; Micro Labs &middot; 18 strips on shelf</div>
+                  </div>
+                  <div class="sub-row__right">
+                    <div class="sub-row__price">
+                      ₹ 30.50 / strip
+                      <small>₹ 2.03 / tab (15s)</small>
+                    </div>
+                    <button type="button" class="use-sub-btn" onclick="toggleSubPanel()">Sell Dolo 650</button>
+                  </div>
+                </div>
+
+                <div class="sub-row">
+                  <div>
+                    <div class="sub-row__name">
+                      <span>Calpol 650</span>
+                      <span class="rack-badge">Rack A-4</span>
+                    </div>
+                    <div class="sub-row__meta">Paracetamol 650 mg &middot; GSK &middot; 9 strips on shelf</div>
+                  </div>
+                  <div class="sub-row__right">
+                    <div class="sub-row__price">
+                      ₹ 29.00 / strip
+                      <small>₹ 1.93 / tab (15s)</small>
+                    </div>
+                    <button type="button" class="use-sub-btn" onclick="toggleSubPanel()">Sell Calpol 650</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Voice Confirmation Banner (No emoticons, warm ochre highlight) -->
+          <div class="voice-banner" id="voice-banner" style="display: none;">
+            <div class="voice-banner__text">
+              <span class="voice-banner__heard">Spoken request heard: &ldquo;Dolo 650 do patta&rdquo;</span>
+              <span>&rarr;</span>
+              <span class="voice-banner__parsed">Dolo 650 &middot; 2 Strips (20 Tablets) &middot; Batch DL650-2411 &middot; ₹ 61.00</span>
+            </div>
+            <div class="voice-banner__actions">
+              <button class="btn-confirm" type="button" onclick="toggleVoiceBanner()">Yes, Add to Bill (Enter)</button>
+              <button class="btn-ghost" type="button" onclick="toggleVoiceBanner()">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- High-Legibility 6-Column Bill Table -->
+        <div class="bill-area">
+          <div class="bill-card">
+            <table class="bill-table" aria-label="Current Bill Items">
+              <thead>
+                <tr>
+                  <th class="col-num">#</th>
+                  <th>Medicine &amp; Shelf Rack</th>
+                  <th>Batch &amp; Expiry</th>
+                  <th>Price (MRP)</th>
+                  <th>How Many (Strips or Loose Tablets)</th>
+                  <th style="text-align: right;">Amount</th>
+                  <th style="width: 90px;"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- Row 1 -->
+                <tr class="is-selected">
+                  <td class="col-num">1</td>
+                  <td>
+                    <div class="med-title">Dolo 650</div>
+                    <div class="med-sub">
+                      <span class="rack-badge">Rack A-3</span>
+                      <span><strong>Content: Paracetamol 650mg</strong> &middot; 18 strips left</span>
+                      <button type="button" class="same-salt-pill" onclick="toggleSubPanel()">Same Content (1 more)</button>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="batch-code">DL650-2411</div>
+                    <div class="batch-exp">Exp: Jan 2027</div>
+                  </td>
+                  <td>
+                    <div class="price-main" id="price-1">₹ 30.50</div>
+                    <div class="price-unit" id="price-unit-1">per strip (15 tabs)</div>
+                  </td>
+                  <td>
+                    <div class="qty-controls">
+                      <div class="stepper">
+                        <button type="button" onclick="changeQty(1, -1)">&minus;</button>
+                        <span class="stepper__val" id="qty-1">2</span>
+                        <button type="button" onclick="changeQty(1, 1)">+</button>
+                      </div>
+                      <div class="unit-pills">
+                        <button type="button" id="unit-strip-1" class="is-active" onclick="setUnit(1, 'strip')">Strips</button>
+                        <button type="button" id="unit-tab-1" onclick="setUnit(1, 'tab')">Loose Tablets</button>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="line-total" id="total-1">₹ 61.00</td>
+                  <td style="text-align: right;"><button class="remove-btn" type="button">Remove</button></td>
+                </tr>
+
+                <!-- Row 2 -->
+                <tr>
+                  <td class="col-num">2</td>
+                  <td>
+                    <div class="med-title">Augmentin 625 Duo</div>
+                    <div class="med-sub">
+                      <span class="rack-badge">Rack B-1</span>
+                      <span>Amoxycillin + Clavulanate &middot; Open strip has 6 tabs</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="batch-code">AG625-09</div>
+                    <div class="batch-exp">Exp: Aug 2027</div>
+                  </td>
+                  <td>
+                    <div class="price-main" id="price-2">₹ 20.00</div>
+                    <div class="price-unit" id="price-unit-2">per tablet (₹ 200/strip)</div>
+                  </td>
+                  <td>
+                    <div class="qty-controls">
+                      <div class="stepper">
+                        <button type="button" onclick="changeQty(2, -1)">&minus;</button>
+                        <span class="stepper__val" id="qty-2">4</span>
+                        <button type="button" onclick="changeQty(2, 1)">+</button>
+                      </div>
+                      <div class="unit-pills">
+                        <button type="button" id="unit-strip-2" onclick="setUnit(2, 'strip')">Strips</button>
+                        <button type="button" id="unit-tab-2" class="is-active" onclick="setUnit(2, 'tab')">Loose Tablets</button>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="line-total" id="total-2">₹ 80.00</td>
+                  <td style="text-align: right;"><button class="remove-btn" type="button">Remove</button></td>
+                </tr>
+
+                <!-- Row 3 -->
+                <tr>
+                  <td class="col-num">3</td>
+                  <td>
+                    <div class="med-title">
+                      <span>Alprax 0.5</span>
+                      <span class="h1-badge">Schedule H1 &middot; Dr. Rao</span>
+                    </div>
+                    <div class="med-sub">
+                      <span class="rack-badge">Locked Cupboard C-2</span>
+                      <span>Alprazolam 0.5mg &middot; Prescription attached</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="batch-code">AX05-2406</div>
+                    <div class="batch-exp">Exp: Dec 2026</div>
+                  </td>
+                  <td>
+                    <div class="price-main" id="price-3">₹ 85.00</div>
+                    <div class="price-unit" id="price-unit-3">per strip (15 tabs)</div>
+                  </td>
+                  <td>
+                    <div class="qty-controls">
+                      <div class="stepper">
+                        <button type="button" onclick="changeQty(3, -1)">&minus;</button>
+                        <span class="stepper__val" id="qty-3">1</span>
+                        <button type="button" onclick="changeQty(3, 1)">+</button>
+                      </div>
+                      <div class="unit-pills">
+                        <button type="button" id="unit-strip-3" class="is-active" onclick="setUnit(3, 'strip')">Strips</button>
+                        <button type="button" id="unit-tab-3" onclick="setUnit(3, 'tab')">Loose Tablets</button>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="line-total" id="total-3">₹ 85.00</td>
+                  <td style="text-align: right;"><button class="remove-btn" type="button">Remove</button></td>
+                </tr>
+              </tbody>
+            </table>
+
+            <!-- Subtle Bottom Strip for Selected Medicine's Purchase Cost (Not shown as a big customer column) -->
+            <div class="margin-strip">
+              <span>Selected: <strong>Dolo 650</strong> (15 tablets per strip &middot; Distributor: Medica Agencies)</span>
+              <span>Our Buy Cost (incl. GST): <strong>₹ 21.40 / strip</strong> &middot; MRP: <strong>₹ 30.50 / strip</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Unified Bottom Checkout Bar -->
+        <footer class="checkout-bar" aria-label="Bill Settlement">
+          <div class="checkout-group">
+            <span class="checkout-label">Customer &amp; Doctor</span>
+            <div class="checkout-inputs">
+              <input class="field-input" type="text" value="Mrs. Mehta (99900-01111)" aria-label="Customer Name" />
+              <input class="field-input" type="text" value="Dr. S. K. Rao" aria-label="Doctor Name" />
+            </div>
+          </div>
+
+          <div class="checkout-group">
+            <span class="checkout-label">Bill Discount</span>
+            <div class="discount-row">
+              <div class="unit-pills">
+                <button type="button" class="is-active">₹ Rupees</button>
+                <button type="button">% Percent</button>
+              </div>
+              <input class="field-input" style="width: 110px;" type="number" value="0" aria-label="Discount" />
+            </div>
+          </div>
+
+          <div class="checkout-group">
+            <span class="checkout-label">How Are They Paying?</span>
+            <div class="pay-mode-group">
+              <button type="button" id="pay-cash" class="pay-mode-btn is-selected" onclick="setPayMode('cash')">Cash / UPI (F6)</button>
+              <button type="button" id="pay-udhaar" class="pay-mode-btn pay-mode-btn--udhaar" onclick="setPayMode('udhaar')">Write in Khata (F8)</button>
+            </div>
+          </div>
+
+          <div class="grand-total-zone">
+            <div class="grand-total-box">
+              <div class="grand-total-box__label">Amount to Collect</div>
+              <div class="grand-total-box__amount" id="grand-total">₹ 226.00</div>
+            </div>
+            <button type="button" class="print-cta">
+              <svg viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="9" rx="2"/><path d="M6 15h12v6H6z"/></svg>
+              <span>Print Bill (F10)</span>
+            </button>
+          </div>
+        </footer>
+      </section>
+
+      <!-- ====================================================
+           VIEW 2: MY SHOP TODAY (DASHBOARD)
+           ==================================================== -->
+      <section id="screen-dashboard" class="screen" aria-label="My Shop Today">
+        <div class="dashboard-area">
+          <div class="dash-header">
+            <div class="dash-greeting">
+              <h1>Good Morning, Priya Ji</h1>
+              <p>Monday, 19 October &middot; Cash Drawer is Open</p>
+            </div>
+            <button type="button" class="go-counter-cta" onclick="showScreen('counter')">
+              <span>Go to Selling Counter (F2)</span>
+              <span>&rarr;</span>
+            </button>
+          </div>
+
+          <!-- 3 Primary Money Cards -->
+          <div class="ledger-cards">
+            <div class="ledger-card">
+              <span class="ledger-card__label">Today's Sales Collection</span>
+              <span class="ledger-card__value">₹ 18,450.00</span>
+              <span class="ledger-card__sub">Across 42 customer bills today</span>
+              <button type="button" class="ledger-card__action">See Today's Bills &rarr;</button>
+            </div>
+
+            <div class="ledger-card ledger-card--ochre">
+              <span class="ledger-card__label">Customer Khata (Udhaar to Collect)</span>
+              <span class="ledger-card__value">₹ 4,200.00</span>
+              <span class="ledger-card__sub">Pending from 6 regular customers</span>
+              <button type="button" class="ledger-card__action">Open Customer Khata &rarr;</button>
+            </div>
+
+            <div class="ledger-card ledger-card--indigo">
+              <span class="ledger-card__label">Pay to Distributors</span>
+              <span class="ledger-card__value">₹ 12,800.00</span>
+              <span class="ledger-card__sub">2 distributor bills due &middot; Most: Medica Agencies</span>
+              <button type="button" class="ledger-card__action">See Distributor Accounts &rarr;</button>
+            </div>
+          </div>
+
+          <!-- 2x2 Actionable Shop Floor Panels -->
+          <div class="tasks-grid">
+            <div class="task-panel">
+              <div class="task-panel__head">
+                <span class="task-panel__title">New Purchase Bills Arrived</span>
+                <span class="task-panel__count">2 Bills</span>
+              </div>
+              <div class="task-list">
+                <div class="task-row">
+                  <div>
+                    <div class="task-row__main">Medica Agencies &middot; Bill #S-233396</div>
+                    <div class="task-row__sub">7 medicines &middot; ₹ 2,332.90 &middot; Arrived via Email CSV</div>
+                  </div>
+                  <button type="button" class="task-row__btn">Check &amp; Put on Shelf</button>
+                </div>
+                <div class="task-row">
+                  <div>
+                    <div class="task-row__main">Kamal Medico &middot; Bill #KM-8841</div>
+                    <div class="task-row__sub">19 medicines &middot; ₹ 8,120.00 &middot; Ready to check</div>
+                  </div>
+                  <button type="button" class="task-row__btn">Check &amp; Put on Shelf</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="task-panel">
+              <div class="task-panel__head">
+                <span class="task-panel__title">Home Deliveries Waiting</span>
+                <span class="task-panel__count">2 Customers</span>
+              </div>
+              <div class="task-list">
+                <div class="task-row">
+                  <div>
+                    <div class="task-row__main">Mrs. Mehta &middot; ₹ 480.00</div>
+                    <div class="task-row__sub">B-12 Shanti Nagar &middot; Requested before 1:00 PM</div>
+                  </div>
+                  <button type="button" class="task-row__btn">Mark Sent Out</button>
+                </div>
+                <div class="task-row">
+                  <div>
+                    <div class="task-row__main">Mr. Verma &middot; ₹ 1,120.00</div>
+                    <div class="task-row__sub">Near Post Office &middot; Cash on delivery</div>
+                  </div>
+                  <button type="button" class="task-row__btn">Mark Sent Out</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="task-panel">
+              <div class="task-panel__head">
+                <span class="task-panel__title">Shortbook (Items Running Low)</span>
+                <span class="task-panel__count">8 Items</span>
+              </div>
+              <div class="task-list">
+                <div class="task-row">
+                  <div>
+                    <div class="task-row__main">Telma 40 &amp; Pan-D</div>
+                    <div class="task-row__sub">2 items completely finished &middot; 6 fast-movers low</div>
+                  </div>
+                  <button type="button" class="task-row__btn">Open Order Book</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="task-panel">
+              <div class="task-panel__head">
+                <span class="task-panel__title">Kept Aside for Customers</span>
+                <span class="task-panel__count">1 Arrived</span>
+              </div>
+              <div class="task-list">
+                <div class="task-row">
+                  <div>
+                    <div class="task-row__main">Thyronorm 50mcg &mdash; for Ranga</div>
+                    <div class="task-row__sub">Arrived in today's Medica bill &middot; Kept aside (2 bottles)</div>
+                  </div>
+                  <button type="button" class="task-row__btn">Message Customer</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const rows = {
+      1: { qty: 2, unit: 'strip', stripMrp: 30.50, tabMrp: 2.03, pack: 15 },
+      2: { qty: 4, unit: 'tab', stripMrp: 200.00, tabMrp: 20.00, pack: 10 },
+      3: { qty: 1, unit: 'strip', stripMrp: 85.00, tabMrp: 5.67, pack: 15 }
+    };
+
+    function showScreen(which) {
+      document.getElementById('screen-counter').classList.toggle('is-visible', which === 'counter');
+      document.getElementById('screen-dashboard').classList.toggle('is-visible', which === 'dashboard');
+      document.getElementById('switch-counter').classList.toggle('is-active', which === 'counter');
+      document.getElementById('switch-dashboard').classList.toggle('is-active', which === 'dashboard');
+      document.getElementById('nav-counter').classList.toggle('is-active', which === 'counter');
+      document.getElementById('nav-dashboard').classList.toggle('is-active', which === 'dashboard');
+    }
+
+    function toggleVoiceBanner() {
+      const el = document.getElementById('voice-banner');
+      el.style.display = el.style.display === 'none' ? 'flex' : 'none';
+    }
+
+    function toggleSubPanel() {
+      const el = document.getElementById('sub-panel');
+      el.style.display = el.style.display === 'none' ? 'grid' : 'none';
+    }
+
+    function changeQty(id, delta) {
+      rows[id].qty = Math.max(1, rows[id].qty + delta);
+      renderRow(id);
+    }
+
+    function setUnit(id, unit) {
+      rows[id].unit = unit;
+      renderRow(id);
+    }
+
+    function renderRow(id) {
+      const r = rows[id];
+      document.getElementById('qty-' + id).textContent = r.qty;
+      document.getElementById('unit-strip-' + id).classList.toggle('is-active', r.unit === 'strip');
+      document.getElementById('unit-tab-' + id).classList.toggle('is-active', r.unit === 'tab');
+
+      const unitPrice = r.unit === 'strip' ? r.stripMrp : r.tabMrp;
+      document.getElementById('price-' + id).textContent = '₹ ' + unitPrice.toFixed(2);
+      document.getElementById('price-unit-' + id).textContent =
+        r.unit === 'strip'
+          ? 'per strip (' + r.pack + ' tabs)'
+          : 'per tablet (₹ ' + r.stripMrp.toFixed(0) + '/strip)';
+
+      const lineTotal = r.qty * unitPrice;
+      document.getElementById('total-' + id).textContent = '₹ ' + lineTotal.toFixed(2);
+
+      const grand = Object.values(rows).reduce((sum, item) => {
+        return sum + item.qty * (item.unit === 'strip' ? item.stripMrp : item.tabMrp);
+      }, 0);
+      const formatted = '₹ ' + grand.toFixed(2);
+      document.getElementById('grand-total').textContent = formatted;
+      document.getElementById('tab-total').textContent = formatted;
+    }
+
+    function setPayMode(mode) {
+      document.getElementById('pay-cash').classList.toggle('is-selected', mode === 'cash');
+      document.getElementById('pay-udhaar').classList.toggle('is-selected', mode === 'udhaar');
+    }
+  </script>
+</body>
+</html>

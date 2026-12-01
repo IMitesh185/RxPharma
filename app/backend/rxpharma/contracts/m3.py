@@ -103,7 +103,24 @@ class ReadinessStatusView(BaseModel):
 class ExpiringBatchView(BaseModel):
     batchId: str
     productId: str
+    brand: str = ""
+    strength: str = ""
+    form: str = ""
+    packSize: int = 1
     batchNo: str
     exp: str
     qty: int
     status: str
+    sourceInvoiceId: str = ""
+    invoiceNo: str = ""
+    invoiceDate: str = ""
+    distributor: str = ""
+    purchaseRate: Money = 0
+    acquisitionValue: Money = 0
+    returnDeadline: str = ""
+    returnPolicy: str = ""
+    recoveryBps: Optional[int] = None
+    estimatedRecovery: Optional[Money] = None
+    returnId: str = ""
+    returnStatus: str = ""
+

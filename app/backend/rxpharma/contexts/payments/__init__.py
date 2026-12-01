@@ -338,7 +338,8 @@ class GetPendingCreditNotesQuery:
     name = "payments.getPendingCreditNotes"
 
     def read(self, params: dict, session: Session) -> list[dict]:
-        stmt = select(PayCreditNoteRow).where(PayCreditNoteRow.status.in_(("expected", "received")))
+        statuses = ("expected", "received", "applied") if params.get("includeApplied") else ("expected", "received")
+        stmt = select(PayCreditNoteRow).where(PayCreditNoteRow.status.in_(statuses))
         if params.get("distributor"):
             stmt = stmt.where(PayCreditNoteRow.distributor == params["distributor"])
         rows = session.execute(stmt.order_by(PayCreditNoteRow.cn_id)).scalars()
@@ -346,6 +347,7 @@ class GetPendingCreditNotesQuery:
             CreditNoteView(cnId=c.cn_id, distributor=c.distributor, amount=c.amount, status=c.status).model_dump()
             for c in rows
         ]
+
 
 
 class GetBillSettlementsQuery:

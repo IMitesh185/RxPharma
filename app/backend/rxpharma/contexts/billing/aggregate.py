@@ -34,6 +34,10 @@ class SaleState:
     customerId: str | None = None
     patientId: str | None = None
     label: str | None = None
+    buyer_name: str = ""
+    patient_name: str = ""
+    collector_name: str = ""
+    payer_name: str = ""
     counter: int | None = None
     method: str | None = None
     lines: list[Line] = field(default_factory=list)
@@ -59,6 +63,14 @@ def fold_sale(events: list[EventRow]) -> SaleState:
             st.counter = p.get("counter")
         elif t == "SaleRelabeled":
             st.label = p.get("label")
+        elif t == "SaleCustomerSet":
+            st.customerId = p.get("customerId")
+            st.buyer_name = p.get("buyerName", "") or ""
+            st.patient_name = p.get("patientName", "") or ""
+            st.collector_name = p.get("collectorName", "") or ""
+            st.payer_name = p.get("payerName", "") or ""
+            if p.get("label") is not None:
+                st.label = p.get("label")
         elif t == "LineAdded":
             pack_size = p.get("packSize", 1)
             st.lines.append(Line(
@@ -70,6 +82,9 @@ def fold_sale(events: list[EventRow]) -> SaleState:
             for ln in st.lines:
                 if ln.lineId == p["lineId"]:
                     ln.batchId = p["batchId"]
+                    if "mrp" in p:
+                        ln.mrp = p["mrp"]
+                        ln.price = p.get("price", p["mrp"])
         elif t == "SaleBatchCorrected":            # the goods turned out to be another batch: the record follows
             for ln in st.lines:
                 if ln.lineId == p["lineId"]:

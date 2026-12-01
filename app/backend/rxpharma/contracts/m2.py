@@ -192,6 +192,9 @@ class InvoiceLineView(BaseModel):
     exp: str
     mrp: Money
     rate: Money
+    hsn: str = ""
+    gstRateBps: int = 0
+    mfr: str = ""
     verified: bool = False
     receivedQty: int = 0           # total across every batch on the line
     confidence: float = 1.0

@@ -49,7 +49,7 @@ class SaleProjector:
     def handles(self, event_type: str) -> bool:
         return event_type in (
             "SaleStarted", "SaleParked", "SaleResumed", "SaleSettled", "SaleVoided",
-            "SaleRelabeled", "ScheduledRegisterEntryOpened",
+            "SaleRelabeled", "SaleCustomerSet", "ScheduledRegisterEntryOpened",
         )
 
     def apply(self, session: Session, ev: EventRow) -> None:
@@ -76,6 +76,10 @@ class SaleProjector:
             row.status = "void"
         elif ev.type == "SaleRelabeled":
             row.label = p.get("label")
+        elif ev.type == "SaleCustomerSet":
+            row.customer_id = p.get("customerId")
+            if p.get("label") is not None:
+                row.label = p.get("label")
         elif ev.type == "ScheduledRegisterEntryOpened":
             row.scheduled = True
 
@@ -116,6 +120,9 @@ class SaleLineProjector:
             row = session.execute(select(SaleLineRow).where(SaleLineRow.line_id == p["lineId"])).scalars().first()
             if row is not None:
                 row.batch_id = p["batchId"]
+                if "mrp" in p:
+                    row.mrp = p["mrp"]
+                    row.price = p.get("price", p["mrp"])
         elif ev.type == "LineQuantityIncreased":
             from sqlalchemy import select
             row = session.execute(select(SaleLineRow).where(SaleLineRow.line_id == p["lineId"])).scalars().first()

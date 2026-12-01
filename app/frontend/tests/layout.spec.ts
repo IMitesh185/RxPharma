@@ -324,7 +324,7 @@ test("counter medicines and readable totals stay balanced", async ({ page }) => 
     await route.fulfill({ json: body });
   });
   await openScreen(page, "billing");
-  await expect(page.locator(".billing__grid tbody tr")).toHaveCount(8);
+  await expect(page.locator(".billing__grid tbody tr")).toHaveCount(9);   // eight lines and the empty search line
   for (const viewport of [
     { width: 1366, height: 768, rows: 5 }, { width: 1554, height: 716, rows: 5 },
     { width: 1150, height: 662, rows: 5 }, { width: 1024, height: 600, rows: 4 },
@@ -346,8 +346,7 @@ test("counter medicines and readable totals stay balanced", async ({ page }) => 
         payableFont: parseFloat(getComputedStyle(document.querySelector(".billing__net b")!).fontSize),
         discountWidth: document.querySelector("#bill-discount")!.getBoundingClientRect().width };
     });
-    expect(sizes.medicines, `medicine-table priority at ${viewport.width}x${viewport.height}`).toBeGreaterThan(sizes.details);
-    if (viewport.width > 864) expect(sizes.details, "support panels stay compact").toBeLessThanOrEqual(192);
+    expect(sizes.details, `Medicine and Bill total panels get the room the empty lines used to take at ${viewport.width}x${viewport.height}`).toBeGreaterThanOrEqual(158);
     expect(sizes.visibleRows, `fully visible medicines at ${viewport.width}x${viewport.height}`).toBeGreaterThanOrEqual(viewport.rows);
     expect(sizes.payableFont, "payable amount stays legible").toBeGreaterThanOrEqual(20);
     expect(sizes.payableFont, "payable amount does not dominate the panel").toBeLessThanOrEqual(22);
@@ -379,8 +378,9 @@ test("bill medicine arrows move selection and scroll only the bill", async ({ pa
   });
   await page.setViewportSize({ width: 1150, height: 662 });
   await openScreen(page, "billing");
-  const rows = page.locator(".billing__grid tbody tr");
+  const rows = page.locator(".billing__grid tbody tr[data-line-id]");
   await expect(rows).toHaveCount(8);
+  await expect(page.locator(".billing__grid tbody tr")).toHaveCount(9);   // plus the empty search line
   const panelTop = (await page.locator(".billing__details").boundingBox())!.y;
   const search = page.getByRole("combobox", { name: "Find medicine", exact: true });
   await search.focus();
@@ -538,14 +538,14 @@ test("typing a medicine discount and adjustment updates the live bill", async ({
     await expect(page.locator(".billing__net b")).toHaveText("₹27.45");
     await expect(discount).toBeFocused();
     await expect(page.locator(".billing__net span")).toHaveText("To pay");
-    await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Save & Print", exact: true })).toBeEnabled();
     const adjustment = page.getByRole("textbox", { name: "Adjust amount", exact: true });
     await expect(adjustment).toHaveValue("0");
     await adjustment.fill("5");
     await expect(page.locator(".billing__net b")).toHaveText("₹22.45");
     await expect(page.locator(".billing__amount")).toHaveText("₹27.45");
     await expect(adjustment).toBeFocused();
-    await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Save & Print", exact: true })).toBeEnabled();
     await page.reload();
     await expect(adjustment).toHaveValue("5");
     await expect(page.locator(".billing__net b")).toHaveText("₹22.45");

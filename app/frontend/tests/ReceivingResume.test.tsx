@@ -42,15 +42,17 @@ test("a saved receipt can close, reload, resume and finish without importing aga
   const server = receivingServer();
   const first = render(<MailImport />);
   fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Change or report issue for Dolo 650" }));
   const quantity = await screen.findByLabelText("Dolo 650 quantity 1");
   fireEvent.change(quantity, { target: { value: "3" } });
-  fireEvent.click(screen.getByRole("button", { name: "Confirm", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
   await screen.findByText("Checked Dolo 650.");
   fireEvent.click(screen.getByRole("button", { name: "Close", exact: true }));
   await screen.findByText("1 / 1");
   first.unmount();
   render(<MailImport />);
   fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Change or report issue for Dolo 650" }));
   const restored = await screen.findByLabelText("Dolo 650 quantity 1") as HTMLInputElement;
   assert.equal(restored.value, "3");
   fireEvent.click(screen.getByRole("button", { name: "Add to stock" }));
@@ -68,6 +70,7 @@ test("edits to a confirmed line block acceptance and warn before close or Escape
   try {
     render(<MailImport />);
     fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change or report issue for Dolo 650" }));
     const quantity = await screen.findByLabelText("Dolo 650 quantity 1");
     const accept = screen.getByRole("button", { name: "Add to stock" }) as HTMLButtonElement;
     assert.equal(accept.disabled, false);
@@ -79,7 +82,7 @@ test("edits to a confirmed line block acceptance and warn before close or Escape
     assert.equal(confirm.mock.callCount(), 2);
     assert.ok(screen.getByRole("dialog"));
     assert.equal(server.commands.length, 0);
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Re-check" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Re-check", exact: true }));
     await screen.findByText("Checked Dolo 650.");
     assert.equal(accept.disabled, false);
   } finally { window.confirm = previousConfirm; }

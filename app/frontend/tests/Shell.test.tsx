@@ -8,6 +8,7 @@ test("navigation opens, navigates and closes without a decorative search control
   const onNav = mock.fn();
   render(<Shell route="dashboard" onNav={onNav}><h1>Workspace</h1></Shell>);
   assert.equal(screen.queryByText(/Find a medicine, person, bill, batch/), null);
+  assert.equal(screen.queryByRole("button", { name: "Open / Close" }), null);
   const toggle = screen.getByRole("button", { name: "Open navigation" });
   fireEvent.click(toggle);
   assert.equal(toggle.getAttribute("aria-expanded"), "true");

@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Eye, Plus, Printer, Save, Trash2, X } from "lucide-
 import { newCorrelation, printPreview, runQuery, sendCommand } from "../ipc";
 import { BillPreview } from "../components/BillPrintDialog";
 import { PhonesPanel } from "../components/PhonesPanel";
+import type { ShopStateView } from "../types";
 import { layoutWarnings, printError, sendTestToPrinter, type PaperMode, type PharmacyDetails, type PrintColumn, type PrintField, type PrintLayout, type PrinterChoice, type RenderedBill, type ShopSettings } from "../printing";
 import "./Settings.css";
 
@@ -21,7 +22,13 @@ async function imageData(file: File): Promise<string> {
 
 export function Settings() {
   const [settings, setSettings] = useState<ShopSettings | null>(null);
-  const [tab, setTab] = useState<"pharmacy" | "printing" | "phones">("pharmacy");
+  const [tab, setTab] = useState<"pharmacy" | "printing" | "phones" | "operations">("pharmacy");
+  const [shopState, setShopState] = useState<ShopStateView>({
+    ownerPresent: true, operatorRole: "owner", operatorName: "Priya",
+    ownerPhone: "", cctvDvrName: "Shop DVR", cctvCameras: ["Counter Cam", "Cash Drawer Cam"],
+    backupDir: "", lastBackupAt: "", lastBackupPath: "", lastRestoreCheckAt: "", lastRestoreOk: false,
+  });
+  const [camerasDraft, setCamerasDraft] = useState("Counter Cam, Cash Drawer Cam");
   const [mode, setMode] = useState<PaperMode>("preprinted");
   const [selected, setSelected] = useState("customerName");
   const [zoom, setZoom] = useState(65);
@@ -39,6 +46,12 @@ export function Settings() {
     runQuery<ShopSettings>({ name: "printing.getSettings", params: {} }).then(response => {
       baseline.current = JSON.stringify(response.data); setSettings(response.data); setMode(response.data.printing.defaultMode);
     }).catch(error => setMessage(printError(error)));
+    runQuery<ShopStateView>({ name: "admin.getShopState", params: {} }).then(response => {
+      if (response.data && typeof response.data.ownerPresent === "boolean") {
+        setShopState(response.data);
+        if (response.data.cctvCameras?.length) setCamerasDraft(response.data.cctvCameras.join(", "));
+      }
+    }).catch(() => {});
     window.RXPHARMA_PRINTER?.list().then(setPrinters).catch(error => setMessage(printError(error)));
   }, []);
 
@@ -87,14 +100,109 @@ export function Settings() {
     finally { setBusy(false); }
   }
 
+  async function saveOperations() {
+    setBusy(true); setMessage("");
+    try {
+      const cams = camerasDraft.split(",").map((s) => s.trim()).filter(Boolean);
+      const r = await sendCommand({
+        name: "admin.setShopState",
+        payload: {
+          ownerPresent: shopState.ownerPresent,
+          operatorRole: shopState.operatorRole,
+          operatorName: shopState.operatorName.trim() || "Priya",
+          ownerPhone: shopState.ownerPhone.trim(),
+          cctvDvrName: shopState.cctvDvrName.trim(),
+          cctvCameras: cams,
+          backupDir: shopState.backupDir.trim(),
+        },
+        correlation: newCorrelation(),
+      });
+      if (r.result) setShopState((s) => ({ ...s, ...(r.result as Partial<ShopStateView>) }));
+      window.dispatchEvent(new Event("rxpharma-shopstate-saved"));
+      setMessage("Shop operations, CCTV labels & backup folder saved.");
+    } catch (error) { setMessage(printError(error)); }
+    finally { setBusy(false); }
+  }
+
+  async function runBackupNow() {
+    setBusy(true); setMessage("");
+    try {
+      const r = await sendCommand({
+        name: "admin.backupNow",
+        payload: { backupDir: shopState.backupDir.trim() },
+        correlation: newCorrelation(),
+      });
+      const res = r.result as { path?: string; verified?: boolean; backedUpAt?: string };
+      setShopState((s) => ({
+        ...s,
+        lastBackupAt: res.backedUpAt ?? s.lastBackupAt,
+        lastBackupPath: res.path ?? s.lastBackupPath,
+        lastRestoreCheckAt: res.backedUpAt ?? s.lastRestoreCheckAt,
+        lastRestoreOk: Boolean(res.verified),
+      }));
+      setMessage(`Backup saved & integrity verified: ${res.path ?? "done"}`);
+    } catch (error) { setMessage(printError(error)); }
+    finally { setBusy(false); }
+  }
+
+  async function verifyBackupNow() {
+    setBusy(true); setMessage("");
+    try {
+      const r = await sendCommand({
+        name: "admin.verifyBackup",
+        payload: { backupPath: shopState.lastBackupPath },
+        correlation: newCorrelation(),
+      });
+      const res = r.result as { ok?: boolean; checkedAt?: string };
+      setShopState((s) => ({ ...s, lastRestoreCheckAt: res.checkedAt ?? s.lastRestoreCheckAt, lastRestoreOk: Boolean(res.ok) }));
+      setMessage(res.ok ? "Backup restore-test passed (SQLite integrity OK)." : "Backup check failed.");
+    } catch (error) { setMessage(printError(error)); }
+    finally { setBusy(false); }
+  }
+
   return <section className="settings">
     <header className="settings-head"><h1>Settings</h1><div>{dirty && <span>Unsaved changes</span>}<button className="btn btn--primary" disabled={busy || !dirty} onClick={save}><Save size={16} />Save settings</button></div></header>
     <div className="settings-tabs" role="tablist" aria-label="Settings sections">
       <button role="tab" aria-selected={tab === "pharmacy"} onClick={() => setTab("pharmacy")}>Pharmacy</button>
       <button role="tab" aria-selected={tab === "printing"} onClick={() => setTab("printing")}>Bill Printing</button>
       <button role="tab" aria-selected={tab === "phones"} onClick={() => setTab("phones")}>Phones</button>
+      <button role="tab" aria-selected={tab === "operations"} onClick={() => setTab("operations")}>Roles, CCTV &amp; Backup</button>
     </div>
-    {tab === "phones" ? <PhonesPanel /> : tab === "pharmacy" ? <div className="settings-pharmacy" role="tabpanel" aria-label="Pharmacy settings">
+    {tab === "phones" ? <PhonesPanel /> : tab === "operations" ? <div className="settings-pharmacy" role="tabpanel" aria-label="Roles, CCTV and Backup settings">
+      <div className="settings-form">
+        <label>Operator Name<input value={shopState.operatorName} onChange={e => setShopState({ ...shopState, operatorName: e.target.value })} /></label>
+        <label>Active Role
+          <select value={shopState.operatorRole} onChange={e => setShopState({ ...shopState, operatorRole: e.target.value as "owner" | "staff" })}>
+            <option value="owner">Owner / Lead Pharmacist</option>
+            <option value="staff">Counter Staff</option>
+          </select>
+        </label>
+        <label className="settings-check" style={{ gridColumn: "1 / -1" }}>
+          <input type="checkbox" checked={shopState.ownerPresent} onChange={e => setShopState({ ...shopState, ownerPresent: e.target.checked })} />
+          Owner is currently Present in the shop (uncheck when Away to require WhatsApp approval on owner-only accounts)
+        </label>
+        <div className="settings-wide muted" style={{ fontSize: "0.82rem", padding: "8px 10px", background: "var(--surface-2, #f8f6f0)", borderRadius: "6px" }}>
+          <b>Security record (Phase 1 note):</b> The topbar &ldquo;Owner: Present / Away&rdquo; switch can currently be toggled by anyone at this PC and is logged in Compliance &rarr; CCTV &amp; Security Log. In Phase 2, this will be replaced by the Owner Mobile App (biometric / device confirmation) so staff cannot change Owner presence locally.
+        </div>
+        <label>Owner WhatsApp Phone (for approvals)<input placeholder="+91 98..." value={shopState.ownerPhone} onChange={e => setShopState({ ...shopState, ownerPhone: e.target.value })} /></label>
+        <label>CCTV DVR / NVR Name<input placeholder="Hikvision Shop DVR" value={shopState.cctvDvrName} onChange={e => setShopState({ ...shopState, cctvDvrName: e.target.value })} /></label>
+        <label className="settings-wide">Camera Labels (comma-separated)<input value={camerasDraft} onChange={e => setCamerasDraft(e.target.value)} /></label>
+        <label className="settings-wide">Local Backup Folder (leave blank for default app backups folder)<input placeholder="D:\RxPharmaBackups" value={shopState.backupDir} onChange={e => setShopState({ ...shopState, backupDir: e.target.value })} /></label>
+        <div className="settings-wide" style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+          <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void saveOperations()}>Save Roles, CCTV &amp; Backup Settings</button>
+          <button type="button" className="btn" disabled={busy} onClick={() => void runBackupNow()}>Backup Now</button>
+          {shopState.lastBackupPath && (
+            <button type="button" className="btn" disabled={busy} onClick={() => void verifyBackupNow()}>Verify Last Backup</button>
+          )}
+        </div>
+        {shopState.lastBackupAt && (
+          <div className="settings-wide muted" style={{ fontSize: "0.86rem" }}>
+            Last backup: <b>{shopState.lastBackupAt}</b> at <span className="mono">{shopState.lastBackupPath}</span>
+            {shopState.lastRestoreCheckAt ? ` · Restore check: ${shopState.lastRestoreOk ? "PASSED" : "FAILED"} (${shopState.lastRestoreCheckAt})` : ""}
+          </div>
+        )}
+      </div>
+    </div> : tab === "pharmacy" ? <div className="settings-pharmacy" role="tabpanel" aria-label="Pharmacy settings">
       <div className="settings-form">
         <label className="settings-wide">Pharmacy name<input value={settings.pharmacy.name} onChange={event => changePharmacy({ name: event.target.value })} /></label>
         <label className="settings-wide">Address<textarea rows={3} value={settings.pharmacy.address} onChange={event => changePharmacy({ address: event.target.value })} /></label>

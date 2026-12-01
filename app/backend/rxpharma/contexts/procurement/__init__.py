@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from sqlalchemy import Integer, String, Text, delete, select
+from sqlalchemy import Boolean, Integer, String, Text, delete, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from ...contracts.envelopes import Query
@@ -21,6 +21,7 @@ from ...contracts.buying import (
     PlaceOrderInput,
     PlacedLine,
     PlacedOrder,
+    RecommendationFeedbackInput,
     SupplierOption,
     SuppliersView,
     ToOrderRow,
@@ -62,6 +63,7 @@ class ProcDistributorRow(Base):
 
     name: Mapped[str] = mapped_column(String, primary_key=True)
     terms: Mapped[str] = mapped_column(String, default="")
+    min_order: Mapped[int] = mapped_column(Integer, default=0)  # minimum order value in paise (0 = none)
     email: Mapped[str] = mapped_column(String, default="")   # bill sender — the mailbox only fetches from these
     phones: Mapped[str] = mapped_column(String, default="[]")  # JSON list (a distributor may have several)
     pan: Mapped[str] = mapped_column(String, default="")
@@ -87,6 +89,7 @@ class ProcSchemeRow(Base):
     med_id: Mapped[str] = mapped_column(String)
     buy_qty: Mapped[int] = mapped_column(Integer)
     free_qty: Mapped[int] = mapped_column(Integer)
+    discount_bps: Mapped[int] = mapped_column(Integer, default=0)
     exp: Mapped[str] = mapped_column(String)
     rate: Mapped[int] = mapped_column(Integer)
     effective_cost: Mapped[int] = mapped_column(Integer, default=0)
@@ -118,6 +121,29 @@ class ProcCustomerOrderRow(Base):
     reserved_batch_no: Mapped[str] = mapped_column(String, default="")
     arrived_at: Mapped[str] = mapped_column(String, default="")
     told: Mapped[str] = mapped_column(String, default="")
+    source_sale_id: Mapped[str] = mapped_column(String, default="")
+    unit: Mapped[str] = mapped_column(String, default="strip")
+    pack_size: Mapped[int] = mapped_column(Integer, default=1)
+    display_qty: Mapped[int] = mapped_column(Integer, default=1)
+    estimated_mrp: Mapped[int] = mapped_column(Integer, default=0)
+    upfront_paid: Mapped[bool] = mapped_column(Boolean, default=False)
+    paid_amount: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ProcRecommendationRow(Base):
+    """Owner/pharmacist decisions on reorder recommendations so the system learns
+    when recommendations are accepted, adjusted, or skipped (and why)."""
+    __tablename__ = "proc_recommendations"
+
+    rec_id: Mapped[str] = mapped_column(String, primary_key=True)
+    med_id: Mapped[str] = mapped_column(String, index=True, default="")
+    med_name: Mapped[str] = mapped_column(String, default="")
+    recommended_qty: Mapped[int] = mapped_column(Integer, default=0)
+    decided_qty: Mapped[int] = mapped_column(Integer, default=0)
+    action: Mapped[str] = mapped_column(String, default="accepted")  # accepted | modified | skipped
+    reason: Mapped[str] = mapped_column(String, default="")
+    actor: Mapped[str] = mapped_column(String, default="")
+    at: Mapped[str] = mapped_column(String, default="")
 
 @dataclass
 class POState:
@@ -172,6 +198,7 @@ class DistributorUpsertHandler:
             return payload[key] if key in payload else cur
         merged = {
             "terms": pick("terms", existing.terms if existing else ""),
+            "minOrder": pick("minOrder", existing.min_order if existing else 0),
             "email": pick("email", existing.email if existing else ""),
             "phones": data.phones if "phones" in payload else cur_phones,
             "pan": pick("pan", existing.pan if existing else ""),
@@ -213,6 +240,16 @@ class OrderPlaceHandler:
         return HandlerResult(events=[ev], result={"ok": True})
 
 
+def _format_scheme_text(buy_qty: int, free_qty: int, discount_bps: int = 0) -> str:
+    if free_qty > 0 and discount_bps > 0:
+        return f"{buy_qty} + {free_qty} free ({discount_bps / 100:g}% off)"
+    if free_qty > 0:
+        return f"{buy_qty} + {free_qty} free"
+    if discount_bps > 0:
+        return f"buy {buy_qty}, {discount_bps / 100:g}% off"
+    return ""
+
+
 class SchemeEvaluateHandler:
     name = "scheme.evaluate"
     context = "procurement"
@@ -220,7 +257,8 @@ class SchemeEvaluateHandler:
     def handle(self, payload: dict, ctx: HandlerContext) -> HandlerResult:
         data = SchemeEvaluateInput(**payload)
         total = data.buyQty + data.freeQty
-        effective = (data.buyQty * data.rate) // total if total else data.rate
+        payable_total = round(data.buyQty * data.rate * (10000 - data.discountBps) / 10000) if data.discountBps > 0 else (data.buyQty * data.rate)
+        effective = payable_total // total if total else data.rate
         today = ctx.clock.wall_iso()[:10]
         near = (date.fromisoformat(today) + timedelta(days=_EXPIRY_RISK_DAYS)).isoformat()
         risk = "high" if data.exp <= near else "low"        # short-dated bait -> high risk (CON-5)
@@ -228,7 +266,8 @@ class SchemeEvaluateHandler:
         scheme_id = ctx.idgen.uuid7()
         ev = NewEvent(_SCHEME, scheme_id, "SchemeEvaluated", {
             "schemeId": scheme_id, "distributor": data.distributor, "medId": data.medId,
-            "buyQty": data.buyQty, "freeQty": data.freeQty, "exp": data.exp, "rate": data.rate,
+            "buyQty": data.buyQty, "freeQty": data.freeQty, "discountBps": data.discountBps,
+            "exp": data.exp, "rate": data.rate,
             "effectiveCost": effective, "expiryRisk": risk, "recommendation": recommendation,
         })
         return HandlerResult(events=[ev], result={
@@ -266,6 +305,18 @@ class SchemeDeclineHandler:
         return HandlerResult(events=[ev], result={"ok": True})
 
 
+def _request_total(mrp: int, base_qty: int, pack_size: int, unit: str) -> int:
+    if mrp <= 0 or base_qty <= 0:
+        return 0
+    pack = max(pack_size or 1, 1)
+    if pack <= 1 or unit == "unit":
+        return mrp * base_qty
+    if unit == "strip":
+        strips = -(-base_qty // pack)
+        return mrp * strips
+    return (mrp * base_qty + pack // 2) // pack
+
+
 class PlaceCustomerOrderHandler:
     """custorder.place — log that a customer wants a medicine we must procure. The
     medicine is resolved to a catalogued product when possible (so it merges into
@@ -284,11 +335,32 @@ class PlaceCustomerOrderHandler:
             best = (ctx.query("inventory.resolveProduct", {"name": data.medName}) or {}).get("best")
             if best:
                 med_id = best["productId"]
+        product = ctx.query("inventory.getProduct", {"id": med_id}) if med_id else None
+        pack = max(int((product or {}).get("packSize") or data.packSize or 1), 1)
+        unit = data.unit if data.unit in ("strip", "tab", "unit") else ("strip" if pack > 1 else "unit")
+        if pack <= 1 and unit in ("strip", "tab"):
+            unit = "unit"
+        display_qty = data.displayQty if data.displayQty > 0 else (-(-data.qty // pack) if unit == "strip" and pack > 1 else data.qty)
+        est_mrp = int(data.estimatedMrp or 0)
+        if est_mrp <= 0 and med_id:
+            batch = ctx.query("inventory.findSaleableBatch", {"medId": med_id})
+            if batch and batch.get("mrp"):
+                est_mrp = int(batch["mrp"])
+            else:
+                supply = (ctx.query("receiving.getSupplyByProduct", {}) or {}).get(med_id)
+                if supply and supply.get("mrp"):
+                    est_mrp = int(supply["mrp"])
+        paid_amt = int(data.paidAmount or 0)
+        if data.upfrontPaid and paid_amt <= 0 and est_mrp > 0:
+            paid_amt = _request_total(est_mrp, data.qty, pack, unit)
         oid = ctx.idgen.uuid7()
         ev = NewEvent(_CUSTORDER, oid, "CustomerOrderPlaced", {
             "orderId": oid, "customerId": data.customerId, "customerName": data.customerName,
             "medId": med_id, "medName": data.medName, "qty": data.qty,
             "neededBy": data.neededBy, "note": data.note, "kind": data.kind, "createdAt": ctx.clock.wall_iso()[:10],
+            "sourceSaleId": data.sourceSaleId or "",
+            "unit": unit, "packSize": pack, "displayQty": display_qty,
+            "estimatedMrp": est_mrp, "upfrontPaid": bool(data.upfrontPaid), "paidAmount": paid_amt,
         })
         return HandlerResult(events=[ev], result={"orderId": oid, "medId": med_id})
 
@@ -345,12 +417,14 @@ class ProcDistributorProjector:
         row = session.get(ProcDistributorRow, p["name"])
         if row is None:
             session.add(ProcDistributorRow(
-                name=p["name"], terms=p.get("terms", ""), email=p.get("email", ""),
-                phones=json.dumps(p.get("phones", [])), pan=p.get("pan", ""),
+                name=p["name"], terms=p.get("terms", ""), min_order=int(p.get("minOrder", 0) or 0),
+                email=p.get("email", ""), phones=json.dumps(p.get("phones", [])), pan=p.get("pan", ""),
                 gst=p.get("gst", ""), dl=p.get("dl", ""),
             ))
         else:
             row.terms = p.get("terms", row.terms)
+            if "minOrder" in p:
+                row.min_order = int(p.get("minOrder") or 0)
             row.email = p.get("email", "")
             row.phones = json.dumps(p.get("phones", []))
             row.pan = p.get("pan", "")
@@ -410,7 +484,8 @@ class ProcSchemeProjector:
             if session.get(ProcSchemeRow, p["schemeId"]) is None:
                 session.add(ProcSchemeRow(
                     scheme_id=p["schemeId"], distributor=p["distributor"], med_id=p["medId"],
-                    buy_qty=p["buyQty"], free_qty=p["freeQty"], exp=p["exp"], rate=p["rate"],
+                    buy_qty=p["buyQty"], free_qty=p["freeQty"], discount_bps=int(p.get("discountBps") or 0),
+                    exp=p["exp"], rate=p["rate"],
                     effective_cost=p["effectiveCost"], expiry_risk=p["expiryRisk"],
                     recommendation=p["recommendation"], status="evaluated",
                 ))
@@ -456,6 +531,13 @@ class ProcCustomerOrderProjector:
                     med_name=p.get("medName") or "", qty=int(p.get("qty", 1)),
                     needed_by=p.get("neededBy") or "", note=p.get("note") or "",
                     status="open", created_at=p.get("createdAt") or "", kind=p.get("kind") or "customer",
+                    source_sale_id=p.get("sourceSaleId") or "",
+                    unit=p.get("unit") or "strip",
+                    pack_size=max(int(p.get("packSize") or 1), 1),
+                    display_qty=int(p.get("displayQty") or p.get("qty") or 1),
+                    estimated_mrp=int(p.get("estimatedMrp") or 0),
+                    upfront_paid=bool(p.get("upfrontPaid", False)),
+                    paid_amount=int(p.get("paidAmount") or 0),
                 ))
         elif ev.type == "CustomerOrderClosed":
             row = session.get(ProcCustomerOrderRow, p["orderId"])
@@ -474,8 +556,9 @@ def _po_view(row: ProcPORow) -> PurchaseOrderView:
 def _scheme_view(row: ProcSchemeRow) -> SchemeView:
     return SchemeView(
         schemeId=row.scheme_id, distributor=row.distributor, medId=row.med_id, buyQty=row.buy_qty,
-        freeQty=row.free_qty, exp=row.exp, rate=row.rate, effectiveCost=row.effective_cost,
-        expiryRisk=row.expiry_risk, recommendation=row.recommendation, status=row.status,
+        freeQty=row.free_qty, discountBps=int(row.discount_bps or 0), exp=row.exp, rate=row.rate,
+        effectiveCost=row.effective_cost, expiryRisk=row.expiry_risk, recommendation=row.recommendation,
+        status=row.status,
     )
 
 
@@ -503,7 +586,7 @@ class GetDistributorMasterQuery:
     def read(self, params: dict, session: Session) -> list[dict]:
         rows = session.execute(select(ProcDistributorRow).order_by(ProcDistributorRow.name)).scalars()
         return [{
-            "name": r.name, "terms": r.terms, "email": r.email or "",
+            "name": r.name, "terms": r.terms, "minOrder": int(r.min_order or 0), "email": r.email or "",
             "phones": json.loads(r.phones) if r.phones else [],
             "pan": r.pan or "", "gst": r.gst or "", "dl": r.dl or "",
         } for r in rows]
@@ -516,18 +599,36 @@ class GetActiveSchemesQuery:
         rows = session.execute(
             select(ProcSchemeRow).where(ProcSchemeRow.status.in_(("evaluated", "accepted"))).order_by(ProcSchemeRow.scheme_id.desc())
         ).scalars()
-        return [_scheme_view(r).model_dump() for r in rows]
+        # Keep only the latest scheme per (distributor, medId) so superseded schemes are never retained.
+        seen: set[tuple[str, str]] = set()
+        latest: list[dict] = []
+        for r in rows:
+            key = (r.distributor, r.med_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            latest.append(_scheme_view(r).model_dump())
+        return latest
 
 
 def _order_view(r: ProcCustomerOrderRow, pack: int = 0) -> dict:
+    p = max(pack or r.pack_size or 1, 1)
+    est_mrp = int(getattr(r, "estimated_mrp", 0) or 0)
+    unit = getattr(r, "unit", "strip") or "strip"
+    d_qty = int(getattr(r, "display_qty", 0) or 0) or (-(-r.qty // p) if unit == "strip" and p > 1 else r.qty)
+    est_total = _request_total(est_mrp, r.qty, p, unit)
     return CustomerOrderView(
         orderId=r.order_id, customerId=r.customer_id or None, customerName=r.customer_name,
         medId=r.med_id or None, medName=r.med_name, qty=r.qty, neededBy=r.needed_by,
         note=r.note, createdAt=r.created_at, kind=r.kind, status=r.status,
-        reservedUnits=r.reserved_units, reservedPacks=(r.reserved_units // pack) if pack > 0 else 0,
-        wantedPacks=(-(-r.qty // pack)) if pack > 0 else 0,
+        reservedUnits=r.reserved_units, reservedPacks=(r.reserved_units // p) if p > 0 else 0,
+        wantedPacks=(-(-r.qty // p)) if p > 0 else 0,
         reservedBatchId=r.reserved_batch_id, reservedBatchNo=r.reserved_batch_no,
         arrivedAt=r.arrived_at, told=r.told,
+        unit=unit, packSize=p, displayQty=d_qty,
+        estimatedMrp=est_mrp, estimatedTotal=est_total,
+        upfrontPaid=bool(getattr(r, "upfront_paid", False)),
+        paidAmount=int(getattr(r, "paid_amount", 0) or 0),
     ).model_dump()
 
 
@@ -596,20 +697,147 @@ class _Composed:
         return self._qb.dispatch(Query(name=name, params=params or {})).data
 
 
+class GetCustomerRequestsQuery(_Composed):
+    """`custorder.getRequests` — active customer requests (open / ordered / arrived)
+    enriched with floating (unverified mail/import) or accepted bill MRPs and the
+    upfront-payment difference so Dashboard/Deliveries flag the pharmacist."""
+    name = "custorder.getRequests"
+
+    def read(self, params: dict, session: Session) -> list[dict]:
+        include_catch = bool(params.get("includeCatch", False))
+        statuses = ("open", "ordered", "arrived")
+        stmt = select(ProcCustomerOrderRow).where(ProcCustomerOrderRow.status.in_(statuses))
+        if not include_catch:
+            stmt = stmt.where(ProcCustomerOrderRow.kind == "customer")
+        rows = list(session.execute(stmt.order_by(ProcCustomerOrderRow.order_id.desc())).scalars())
+        if not rows:
+            return []
+        products = {p["productId"]: p for p in (self._q("inventory.listProducts") or [])}
+        floating = self._q("receiving.getFloatingMrps") or {"byMedId": {}, "byName": {}}
+        by_med = floating.get("byMedId") or {}
+        by_name = floating.get("byName") or {}
+        supply = self._q("receiving.getSupplyByProduct") or {}
+
+        out: list[dict] = []
+        for r in rows:
+            pr = products.get(r.med_id or "", {})
+            pack = max(int(pr.get("packSize") or r.pack_size or 1), 1)
+            view = _order_view(r, pack)
+            est_mrp = int(view.get("estimatedMrp") or 0)
+            unit = view.get("unit") or "strip"
+            fl = (by_med.get(r.med_id) if r.med_id else None) or by_name.get(party_key(r.med_name or ""))
+            revised_mrp = 0
+            revised_source = ""
+            check_floating = False
+            fl_inv_no = ""
+            fl_dist = ""
+            if fl and int(fl.get("mrp") or 0) > 0:
+                revised_mrp = int(fl["mrp"])
+                revised_source = "floating_bill"
+                check_floating = True
+                fl_inv_no = str(fl.get("invoiceNo") or "")
+                fl_dist = str(fl.get("distributor") or "")
+            elif r.reserved_batch_id:
+                b = self._q("inventory.getBatch", {"id": r.reserved_batch_id})
+                if b and int(b.get("mrp") or 0) > 0:
+                    revised_mrp = int(b["mrp"])
+                    revised_source = "accepted_bill"
+            elif r.med_id and r.med_id in supply and int(supply[r.med_id].get("mrp") or 0) > 0:
+                sup_mrp = int(supply[r.med_id]["mrp"])
+                if est_mrp == 0 or sup_mrp != est_mrp:
+                    revised_mrp = sup_mrp
+                    revised_source = "accepted_bill"
+
+            rev_total = _request_total(revised_mrp, r.qty, pack, unit) if revised_mrp > 0 else 0
+            paid_amt = int(view.get("paidAmount") or 0)
+            est_total = int(view.get("estimatedTotal") or 0)
+            delta = 0
+            if revised_mrp > 0:
+                if view.get("upfrontPaid"):
+                    delta = rev_total - paid_amt
+                elif est_mrp > 0:
+                    delta = rev_total - est_total
+
+            view["revisedMrp"] = revised_mrp
+            view["revisedTotal"] = rev_total
+            view["mrpDelta"] = delta
+            view["revisedSource"] = revised_source
+            view["checkFloatingBill"] = check_floating
+            view["floatingInvoiceNo"] = fl_inv_no
+            view["floatingDistributor"] = fl_dist
+            out.append(view)
+        return out
+
+
+def _parse_credit_days(terms: str) -> int:
+    """Extract credit period in days from distributor terms (e.g. 'net 30 days', '14 days', '7d')."""
+    import re
+    if not terms:
+        return 0
+    m = re.search(r"(?:net\s*|credit\s*)?(\d{1,3})\s*(?:days?|d\b)", terms, re.IGNORECASE)
+    if m:
+        return int(m.group(1))
+    m2 = re.search(r"\bnet\s+(\d{1,3})\b", terms, re.IGNORECASE)
+    return int(m2.group(1)) if m2 else 0
+
+
+def _parse_min_order(terms: str, explicit_min_order: int = 0) -> int:
+    """Return explicit min_order (paise) or extract from terms if written like 'min 500' or 'min ₹500'."""
+    import re
+    if explicit_min_order and explicit_min_order > 0:
+        return int(explicit_min_order)
+    if not terms:
+        return 0
+    m = re.search(r"(?:min(?:imum)?(?:\s+order)?\s*(?:value|rs\.?|inr|\u20b9)?\s*)(\d+(?:\.\d{1,2})?)", terms, re.IGNORECASE)
+    if m:
+        return round(float(m.group(1)) * 100)
+    return 0
+
+
+def _bill_due_fields(bill_date: str, credit_days: int, today_d: date, unpaid: bool) -> dict:
+    if credit_days <= 0 or not bill_date:
+        return {"dueDate": "", "daysUntilDue": None, "dueSoon": False, "overdue": False}
+    try:
+        due_d = date.fromisoformat(bill_date[:10]) + timedelta(days=credit_days)
+    except ValueError:
+        return {"dueDate": "", "daysUntilDue": None, "dueSoon": False, "overdue": False}
+    days_until = (due_d - today_d).days
+    return {
+        "dueDate": due_d.isoformat(),
+        "daysUntilDue": days_until if unpaid else None,
+        "dueSoon": bool(unpaid and 0 <= days_until <= 7),
+        "overdue": bool(unpaid and days_until < 0),
+    }
+
+
+def _today_date(session: Session) -> date:
+    wall = session.query(EventRow.wall).order_by(EventRow.hlc.desc()).first()
+    try:
+        return date.fromisoformat(wall[0][:10]) if wall and wall[0] else date.today()
+    except ValueError:
+        return date.today()
+
+
 class GetDistributorDirectoryQuery(_Composed):
     """distributor.getDirectory — the landing list. Each row is a distributor, the
-    sum of their UNPAID bills (plus any bounce penalty), and their most recent
-    purchase bill. The pinned total is Σ owed, so rows always sum to it."""
+    sum of their UNPAID bills (plus any bounce penalty), credit notes, due-soon
+    counts, and their most recent purchase bill. The pinned total is Σ owed."""
 
     name = "distributor.getDirectory"
 
     def read(self, params: dict, session: Session) -> dict:
-        masters = {m["name"] for m in self._q("distributor.getMaster")}
+        today_d = _today_date(session)
+        master_list = self._q("distributor.getMaster") or []
+        master_by_name = {m["name"]: m for m in master_list}
+        masters = set(master_by_name.keys())
         settled = self._q("payments.getBillSettlements") or {}
+        due_rows = {d["name"]: d for d in (self._q("payments.getDue") or [])}
         invoices = self._q("receiving.getInvoicesByDistributor")   # all, newest-first
         owed: dict[str, int] = {}
         latest: dict[str, dict] = {}
         counts: dict[str, int] = {}
+        due_soon: dict[str, int] = {}
+        overdue_cnt: dict[str, int] = {}
         for inv in invoices:
             name = inv["distributor"]
             counts[name] = counts.get(name, 0) + 1
@@ -618,33 +846,73 @@ class GetDistributorDirectoryQuery(_Composed):
                 st = settled.get(inv["invoiceId"], {})
                 if not st.get("paid", False):
                     owed[name] = owed.get(name, 0) + inv["amount"] + st.get("penalty", 0)
-        rows = [
-            DistributorDirectoryRow(
-                name=name,
-                owed=owed.get(name, 0),
-                lastBillId=(latest.get(name) or {}).get("invoiceId", ""),
-                lastBillNo=(latest.get(name) or {}).get("invoiceNo", ""),
-                lastBillDate=(latest.get(name) or {}).get("date", ""),
-                billCount=counts.get(name, 0),
+                    info = master_by_name.get(name, {})
+                    cdays = _parse_credit_days(info.get("terms", ""))
+                    df = _bill_due_fields(inv.get("date", ""), cdays, today_d, unpaid=True)
+                    if df["dueSoon"]:
+                        due_soon[name] = due_soon.get(name, 0) + 1
+                    if df["overdue"]:
+                        overdue_cnt[name] = overdue_cnt.get(name, 0) + 1
+        rows = []
+        for name in (masters | set(latest) | set(due_rows.keys())):
+            info = master_by_name.get(name, {})
+            terms = info.get("terms", "")
+            cdays = _parse_credit_days(terms)
+            min_ord = _parse_min_order(terms, int(info.get("minOrder") or 0))
+            pay_info = due_rows.get(name, {})
+            app_cn = int(pay_info.get("appliedCn") or 0)
+            pend_cn = int(pay_info.get("pendingCns") or 0)
+            raw_owed = owed.get(name, 0)
+            net_owed = max(0, raw_owed - app_cn)
+            rows.append(
+                DistributorDirectoryRow(
+                    name=name,
+                    terms=terms,
+                    creditDays=cdays,
+                    minOrder=min_ord,
+                    owed=raw_owed,
+                    appliedCn=app_cn,
+                    pendingCns=pend_cn,
+                    netOwed=net_owed,
+                    dueSoonCount=due_soon.get(name, 0),
+                    overdueCount=overdue_cnt.get(name, 0),
+                    lastBillId=(latest.get(name) or {}).get("invoiceId", ""),
+                    lastBillNo=(latest.get(name) or {}).get("invoiceNo", ""),
+                    lastBillDate=(latest.get(name) or {}).get("date", ""),
+                    billCount=counts.get(name, 0),
+                )
             )
-            for name in (masters | set(latest))
-        ]
-        rows.sort(key=lambda r: (-r.owed, r.name))   # most pressing first
-        return DistributorDirectoryView(totalOwed=sum(owed.values()), rows=rows).model_dump()
+        rows.sort(key=lambda r: (-r.owed, -r.pendingCns, r.name))   # most pressing first
+        return DistributorDirectoryView(
+            totalOwed=sum(r.owed for r in rows),
+            totalNetOwed=sum(r.netOwed for r in rows),
+            totalPendingCns=sum(r.pendingCns for r in rows),
+            dueSoonBillCount=sum(r.dueSoonCount for r in rows),
+            overdueBillCount=sum(r.overdueCount for r in rows),
+            rows=rows,
+        ).model_dump()
 
 
 class GetDistributorAccountQuery(_Composed):
     """distributor.getAccount — one distributor's purchase bills, each simply Paid
     or Unpaid (the pharmacist decides which, in any order). Owed is Σ unpaid
     (amount + any accrued bounce penalty); a paid bill carries how and when it was
-    settled. No second ledger — paid/unpaid comes straight from bill settlements."""
+    settled. Also surfaces credit notes (expected, received, applied) and due dates."""
 
     name = "distributor.getAccount"
 
     def read(self, params: dict, session: Session) -> dict:
         distributor = params["distributor"]
+        today_d = _today_date(session)
+        master = {m["name"]: m for m in self._q("distributor.getMaster")}
+        info = master.get(distributor, {})
+        terms = info.get("terms", "")
+        cdays = _parse_credit_days(terms)
+        min_ord = _parse_min_order(terms, int(info.get("minOrder") or 0))
         settled = self._q("payments.getBillSettlements", {"distributor": distributor}) or {}
         invoices = self._q("receiving.getInvoicesByDistributor", {"distributor": distributor})
+        tn = self._q("payments.getTrueNet", {"distributor": distributor}) or {}
+        cns = self._q("payments.getPendingCreditNotes", {"distributor": distributor, "includeApplied": True}) or []
         gross = paid_amount = owed = 0
         bills = []
         for inv in invoices:                                   # newest-first for display
@@ -653,58 +921,86 @@ class GetDistributorAccountQuery(_Composed):
             is_paid = bool(st.get("paid", False))
             penalty = st.get("penalty", 0)
             amount = inv["amount"]
-            outstanding = 0 if (is_paid or not accepted) else amount + penalty
+            unpaid = bool(accepted and not is_paid)
+            outstanding = amount + penalty if unpaid else 0
             if accepted:
                 gross += amount
                 paid_amount += amount if is_paid else 0
-                owed += 0 if is_paid else amount + penalty
+                owed += outstanding
+            df = _bill_due_fields(inv.get("date", ""), cdays, today_d, unpaid=unpaid)
             bills.append(DistributorBillView(
                 invoiceId=inv["invoiceId"], invoiceNo=inv["invoiceNo"], date=inv["date"],
+                dueDate=df["dueDate"], daysUntilDue=df["daysUntilDue"],
+                dueSoon=df["dueSoon"], overdue=df["overdue"],
                 status=inv["status"], amount=amount, penalty=penalty, outstanding=outstanding,
                 paid=is_paid, paidAt=st.get("paidAt", ""), method=st.get("method", ""),
                 reference=st.get("reference", ""),
             ))
-        master = {m["name"]: m for m in self._q("distributor.getMaster")}
-        info = master.get(distributor, {})
+        app_cn = int(tn.get("appliedCn") or 0)
+        pend_cn = int(tn.get("pendingCns") or 0)
         return DistributorAccountView(
-            distributor=distributor, gross=gross, paidAmount=paid_amount, owed=owed, bills=bills,
+            distributor=distributor, terms=terms, creditDays=cdays, minOrder=min_ord,
+            gross=gross, paidAmount=paid_amount, owed=owed,
+            appliedCn=app_cn, pendingCns=pend_cn, netOwed=max(0, owed - app_cn),
+            creditNotes=cns, bills=bills,
             phones=info.get("phones", []), email=info.get("email", ""),
             pan=info.get("pan", ""), gst=info.get("gst", ""), dl=info.get("dl", ""),
         ).model_dump()
 
 
+
 class GetToOrderQuery(_Composed):
-    """order.getSuggestions {days?, level?, fast?} — the ranked "what to order"
+    """order.getSuggestions {days?, horizonDays?, level?, fast?} — the ranked "what to order"
     list. Tier 1 = customer orders (on top), Tier 2 = fast movers / short-shelf-
     life stock, Tier 3 = recently-sold stock that has run low. Well-stocked fast
-    movers are shown too. Suggested quantities are a starting point to edit; the
-    low-shelf-life flag is internal (ranking only), never shown as a field."""
+    movers are shown too. Accounts for usable unreserved stock and incoming POs."""
     name = "order.getSuggestions"
 
     def read(self, params: dict, session: Session) -> dict:
         days = int(params.get("days") or 7)
+        horizon_days = int(params.get("horizonDays") or 30)
         level = int(params.get("level") or _REORDER_LEVEL)
         fast_at = int(params.get("fast") or _FAST_UNITS_PER_WEEK)
         wall = session.query(EventRow.wall).order_by(EventRow.hlc.desc()).first()
         today = date.fromisoformat((wall[0][:10] if wall else date.today().isoformat()))
         today_iso = today.isoformat()
         week_from = (today - timedelta(days=days - 1)).isoformat()
+        month_from = (today - timedelta(days=max(horizon_days - 1, 1))).isoformat()
         recent_from = (today - timedelta(days=1)).isoformat()   # yesterday + today
 
         products = {p["productId"]: p for p in self._q("inventory.listProducts")}
         week = (self._q("report.salesByProduct", {"from": week_from, "to": today_iso}) or {}).get("byProduct", {})
+        month = (self._q("report.salesByProduct", {"from": month_from, "to": today_iso}) or {}).get("byProduct", {})
         recent = (self._q("report.salesByProduct", {"from": recent_from, "to": today_iso}) or {}).get("byProduct", {})
         short_life = {e["productId"] for e in self._q("inventory.getExpiring") if e.get("status") == "short_dated"}
         runlow = {r["productId"] for r in (self._q("inventory.getRunningLow", {"level": level}) or {}).get("rows", [])}
         supply = self._q("receiving.getSupplyByProduct") or {}
-        scheme_by_key = {
-            (s["distributor"], s["medId"]): f"{s['buyQty']} + {s['freeQty']} free"
-            for s in (self._q("scheme.getActive") or [])
-        }
+        master_list = self._q("distributor.getMaster") or []
+        dist_meta: dict[str, dict] = {}
+        for m in master_list:
+            t = m.get("terms", "")
+            dist_meta[m["name"]] = {
+                "terms": t,
+                "creditDays": _parse_credit_days(t),
+                "minOrder": _parse_min_order(t, int(m.get("minOrder") or 0)),
+            }
+        scheme_by_key: dict[tuple[str, str], str] = {}
+        for s in (self._q("scheme.getActive") or []):
+            scheme_by_key.setdefault(
+                (s["distributor"], s["medId"]),
+                _format_scheme_text(s["buyQty"], s["freeQty"], int(s.get("discountBps") or 0)),
+            )
         on_order: dict[str, int] = {}
         for po in (self._q("order.getIncoming") or []):
             for ln in po.get("lines", []):
                 on_order[ln["medId"]] = on_order.get(ln["medId"], 0) + int(ln.get("qty", 0))
+
+        # Arrived customer orders set aside on the shelf reduce usable unreserved stock.
+        reserved_by_pid: dict[str, int] = {}
+        for arr in (self._q("custorder.getArrived") or []):
+            apid = arr.get("medId")
+            if apid:
+                reserved_by_pid[apid] = reserved_by_pid.get(apid, 0) + int(arr.get("reservedUnits") or 0)
 
         # customer demand: merge into the product master when the med is known,
         # else keep as a standalone new-medicine order.
@@ -725,15 +1021,19 @@ class GetToOrderQuery(_Composed):
                 cust_unmatched.append(o)
 
         rows: list[dict] = []
+        explicit_level = params.get("level") is not None
         for pid in set(runlow) | set(week) | set(recent) | set(cust_by_pid):
             pr = products.get(pid)
             if pr is None:
                 continue
             on_hand = int(pr["onHand"])
+            reserved = reserved_by_pid.get(pid, 0)
+            usable = max(0, on_hand - reserved)
             oo = on_order.get(pid, 0)
-            avail = on_hand + oo                                 # already-ordered stock counts as covered
+            avail = usable + oo                                  # usable unreserved stock + incoming order
             pack = max(int(pr.get("packSize") or 1), 1)
-            wk, rc = week.get(pid, 0), recent.get(pid, 0)
+            prod_level = level if explicit_level else (pack * 3 if pack > 1 else 2)
+            wk, rc, mo = week.get(pid, 0), recent.get(pid, 0), month.get(pid, 0)
             cust = cust_by_pid.get(pid, {})
             kinds = cust.get("kinds", set())
             has_customer = "customer" in kinds
@@ -741,7 +1041,9 @@ class GetToOrderQuery(_Composed):
             is_fast = wk >= fast_at and oo == 0                  # a fast mover already on order is on the way, not "to order"
             is_short = pid in short_life
             is_out = avail == 0
-            is_low = 0 < avail <= level
+            # Whole-pack items (creams, syrups, vials) with 0 sales and >=1 in hand are not flagged as low stock.
+            has_sales_history = (wk > 0 or mo > 0 or rc > 0)
+            is_low = 0 < avail <= prod_level and (pack > 1 or has_sales_history)
             reasons: list[str] = []
             if has_customer:
                 reasons.append("customer")
@@ -749,7 +1051,7 @@ class GetToOrderQuery(_Composed):
                 reasons.append("catch")
             if is_fast:
                 reasons.append("fast")
-            if rc > 0 and avail <= level:
+            if rc > 0 and avail <= prod_level:
                 reasons.append("recent")
             if is_out:
                 reasons.append("out")
@@ -760,26 +1062,55 @@ class GetToOrderQuery(_Composed):
             tier = 1 if has_customer else 2 if has_catch else (3 if (is_fast or is_short) else 4)
             sup = supply.get(pid, {})
             dist = sup.get("distributor", "")
-            target = wk * 2                                      # ~2 weeks' cover
+            dmeta = dist_meta.get(dist, {})
+            # Rolling demand target (~2 weeks of observed pace); fall back conservatively for cold-start items.
+            target = wk * 2
             base = max(cust.get("qty", 0), max(0, target - avail))
             if base == 0 and (is_out or is_low):
-                base = max(pack, level)                          # restock to about the level
+                base = max(pack, prod_level)                          # restock to about the level (3 packs / 2 whole packs)
             suggested = ((base + pack - 1) // pack) * pack if base > 0 else 0
+            sug_strips = -(-suggested // pack) if pack > 0 else suggested
+            confidence = "high" if mo >= pack * 4 else ("medium" if (wk > 0 or mo > 0) else "low")
+            expl_parts: list[str] = []
+            if has_customer:
+                c_strips = -(-cust.get("qty", 0) // pack)
+                who = ", ".join(cust.get("names", [])) or "customer"
+                expl_parts.append(f"Customer request ({who}: {c_strips} pack{'s' if c_strips != 1 else ''})")
+            elif has_catch:
+                c_strips = -(-cust.get("qty", 0) // pack)
+                expl_parts.append(f"Shortbook ({c_strips} pack{'s' if c_strips != 1 else ''})")
+            if is_fast:
+                w_strips = -(-wk // pack)
+                expl_parts.append(f"Sells ~{w_strips} pack{'s' if w_strips != 1 else ''}/week ({mo} units in 30d)")
+            if is_out:
+                expl_parts.append("0 usable stock left" + (f" ({reserved} reserved for customer)" if reserved > 0 else ""))
+            elif is_low:
+                u_strips = usable // pack
+                expl_parts.append(f"Only {u_strips} usable pack{'s' if u_strips != 1 else ''} left" + (f" (+{reserved} reserved)" if reserved > 0 else ""))
+            if oo > 0:
+                expl_parts.append(f"{oo // pack} pack{'s' if (oo // pack) != 1 else ''} already on order")
+            expl_parts.append(f"Suggest {sug_strips} ({confidence} confidence)")
+
             rows.append(ToOrderRow(
                 productId=pid, name=pr["brand"], molecule=pr.get("molecule", ""),
                 strength=pr.get("strength", ""), form=pr.get("form", ""), packSize=pack,
-                onHand=on_hand, onOrder=oo, soldRecent=rc, soldWeek=wk, reasons=reasons, tier=tier,
-                distributor=dist, purchaseRate=sup.get("rate", 0), mrp=sup.get("mrp", 0),
+                onHand=on_hand, reservedUnits=reserved, usableOnHand=usable, onOrder=oo,
+                soldRecent=rc, soldWeek=wk, soldMonth=mo, reasons=reasons,
+                reasonExplanation=" · ".join(expl_parts), tier=tier,
+                distributor=dist, distributorTerms=dmeta.get("terms", ""),
+                distributorMinOrder=int(dmeta.get("minOrder") or 0),
+                purchaseRate=sup.get("rate", 0), mrp=sup.get("mrp", 0),
                 schemeText=scheme_by_key.get((dist, pid), ""),
                 customerNames=cust.get("names", []), customerOrderIds=cust.get("ids", []),
                 customerQty=cust.get("qty", 0), neededBy=cust.get("neededBy", ""),
-                lowShelfLife=is_short, suggestedQty=suggested,
+                lowShelfLife=is_short, suggestedQty=suggested, confidence=confidence,
             ).model_dump())
 
         for o in cust_unmatched:
             kind = o.get("kind") or "customer"
             rows.append(ToOrderRow(
-                productId="", name=o["medName"], packSize=1, onHand=0, reasons=[kind],
+                productId="", name=o["medName"], packSize=1, onHand=0, usableOnHand=0, reasons=[kind],
+                reasonExplanation=f"Customer requested {o['qty']} unit(s) of {o['medName']} (new medicine)",
                 tier=1 if kind == "customer" else 2,
                 customerNames=[o["customerName"]] if o.get("customerName") else [],
                 customerOrderIds=[o["orderId"]], customerQty=o["qty"], neededBy=o.get("neededBy", ""),
@@ -795,6 +1126,58 @@ class GetToOrderQuery(_Composed):
             return (t, -r["soldRecent"], r["onHand"])
         rows.sort(key=_key)
 
+        # Build legitimate replenishment top-up suggestions per distributor for minimum-order shortfalls
+        in_rows = {r["productId"] for r in rows if r.get("productId")}
+        top_up_by_dist: dict[str, list[dict]] = {}
+        for pid, pr in products.items():
+            sup = supply.get(pid)
+            if not sup or not sup.get("distributor"):
+                continue
+            dist = sup["distributor"]
+            rate = int(sup.get("rate") or 0)
+            if rate <= 0:
+                continue
+            pack = max(int(pr.get("packSize") or 1), 1)
+            on_hand = int(pr["onHand"])
+            reserved = reserved_by_pid.get(pid, 0)
+            usable = max(0, on_hand - reserved)
+            oo = on_order.get(pid, 0)
+            avail = usable + oo
+            mo_sold = month.get(pid, 0)
+            wk_sold = week.get(pid, 0)
+            demand_30d = max(mo_sold, wk_sold * 4)
+            # Only include legitimate replenishment demand: where 30-day demand exceeds current usable + incoming stock,
+            # or stock is below reorder level and has been stocked/sold before. Never add arbitrary dead stock!
+            need_units = max(0, demand_30d - avail)
+            if need_units <= 0 and avail <= level and (mo_sold > 0 or pid in runlow):
+                need_units = max(0, level - avail)
+            if need_units <= 0:
+                continue
+            strips_need = max(1, -(-need_units // pack))
+            why = (
+                f"Sold {mo_sold} units in last {horizon_days}d, {usable // pack} strip(s) usable in hand — "
+                f"adding {strips_need} strip(s) covers {horizon_days}-day demand"
+                if mo_sold > 0
+                else f"Usable stock ({usable // pack} strip(s)) is at/below reorder level — restock {strips_need} strip(s)"
+            )
+            top_up_by_dist.setdefault(dist, []).append({
+                "productId": pid,
+                "name": pr["brand"],
+                "packSize": pack,
+                "usableOnHand": usable,
+                "onOrder": oo,
+                "soldMonth": mo_sold,
+                "suggestedStrips": strips_need,
+                "suggestedUnits": strips_need * pack,
+                "perStripCost": rate,
+                "mrp": int(sup.get("mrp") or 0),
+                "lineCost": strips_need * rate,
+                "alreadyInList": pid in in_rows,
+                "reason": why,
+            })
+        for dist_items in top_up_by_dist.values():
+            dist_items.sort(key=lambda x: (-x["soldMonth"], x["usableOnHand"]))
+
         return ToOrderView(
             rows=rows,
             customerCount=sum(1 for r in rows if "customer" in r["reasons"]),
@@ -802,7 +1185,55 @@ class GetToOrderQuery(_Composed):
             fastCount=sum(1 for r in rows if "fast" in r["reasons"]),
             restockCount=sum(1 for r in rows if any(x in r["reasons"] for x in ("recent", "low", "out"))),
             sentCount=len(self._q("order.getPlaced") or []),
+            distributorMeta=dist_meta,
+            topUpByDistributor=top_up_by_dist,
         ).model_dump()
+
+
+class GetTopUpSuggestionsQuery(_Composed):
+    """order.getTopUpSuggestions {distributor, currentTotal?, minOrder?, horizonDays?, excludeMedIds?}
+    Assess legitimate additional replenishment demand from a distributor to meet their minimum order value,
+    without ever adding arbitrary products that have no legitimate demand."""
+    name = "order.getTopUpSuggestions"
+
+    def read(self, params: dict, session: Session) -> dict:
+        distributor = params.get("distributor") or ""
+        horizon_days = int(params.get("horizonDays") or 30)
+        exclude = set(params.get("excludeMedIds") or [])
+        sug = self._q("order.getSuggestions", {"horizonDays": horizon_days}) or {}
+        dmeta = (sug.get("distributorMeta") or {}).get(distributor, {})
+        min_order = int(params.get("minOrder") if params.get("minOrder") is not None else (dmeta.get("minOrder") or 0))
+        current_total = int(params.get("currentTotal") or 0)
+        shortfall = max(0, min_order - current_total)
+        candidates = [
+            c for c in (sug.get("topUpByDistributor") or {}).get(distributor, [])
+            if c["productId"] not in exclude
+        ]
+        recommended: list[dict] = []
+        covered = 0
+        for c in candidates:
+            if covered >= shortfall and shortfall > 0:
+                break
+            recommended.append(c)
+            covered += int(c["lineCost"])
+        can_reach = (current_total + covered) >= min_order if min_order > 0 else True
+        options = [] if can_reach else [
+            {"id": "wait", "label": "Keep as draft and wait for more demand"},
+            {"id": "switch_supplier", "label": "Check another distributor with lower or no minimum order"},
+            {"id": "counter_pickup", "label": "Send via delivery boy / counter pickup if distributor allows"},
+        ]
+        return {
+            "distributor": distributor,
+            "minOrder": min_order,
+            "currentTotal": current_total,
+            "shortfall": shortfall,
+            "horizonDays": horizon_days,
+            "recommended": recommended,
+            "additionalTotal": covered,
+            "newTotal": current_total + covered,
+            "canReachMinimum": can_reach,
+            "optionsWhenShort": options,
+        }
 
 
 class GetSuppliersQuery(_Composed):
@@ -817,16 +1248,37 @@ class GetSuppliersQuery(_Composed):
         med_id = params.get("medId") or params.get("id") or ""
         product = self._q("inventory.getProduct", {"id": med_id}) if med_id else None
         pack = max(int((product or {}).get("packSize") or 1), 1)
+        all_prods = {p["productId"]: p for p in (self._q("inventory.listProducts") or [])} if med_id else {}
+        on_hand = int((all_prods.get(med_id) or {}).get("onHand") or 0)
+        reserved = sum(
+            int(a.get("reservedUnits") or 0)
+            for a in (self._q("custorder.getArrived") or [])
+            if a.get("medId") == med_id
+        ) if med_id else 0
+        usable_on_hand = max(0, on_hand - reserved)
+        on_order = sum(
+            int(ln.get("qty") or 0)
+            for po in (self._q("order.getIncoming") or [])
+            for ln in po.get("lines", [])
+            if ln.get("medId") == med_id
+        ) if med_id else 0
+        today_d = _today_date(session)
+        month_from = (today_d - timedelta(days=29)).isoformat()
+        sold_month = int(((self._q("report.salesByProduct", {"from": month_from, "to": today_d.isoformat()}) or {}).get("byProduct") or {}).get(med_id, 0)) if med_id else 0
+        master_by_name = {m["name"]: m for m in (self._q("distributor.getMaster") or [])}
         suppliers = self._q("receiving.getSuppliersForProduct", {"medId": med_id}) or []
         scheme_by_dist: dict[str, dict] = {}
         for s in (self._q("scheme.getActive") or []):
             if s.get("medId") == med_id:
-                scheme_by_dist[s["distributor"]] = s          # latest evaluated wins
+                scheme_by_dist.setdefault(s["distributor"], s)  # newest active scheme wins
         # what each distributor's own bills say a strip really cost (after free packs and cash discount)
         history = {party_key(h["distributor"]): h for h in (self._q("ledger.getOfferHistory", {"productId": med_id}) or [])} if med_id else {}
         known = {party_key(s["distributor"]) for s in suppliers}
         suppliers = suppliers + [{"distributor": h["distributor"], "rate": h["latest"]["rate"], "mrp": h["latest"]["mrp"],
                                   "date": h["latest"]["date"]} for k, h in history.items() if k not in known]
+        for s_dist, sc_row in scheme_by_dist.items():
+            if party_key(s_dist) not in known and party_key(s_dist) not in history:
+                suppliers.append({"distributor": s_dist, "rate": sc_row["rate"], "mrp": sc_row["rate"], "date": ""})
         rows = []
         for sup in suppliers:
             dist = sup["distributor"]
@@ -836,17 +1288,32 @@ class GetSuppliersQuery(_Composed):
             bill = (history.get(party_key(dist)) or {}).get("latest") or {}
             net = int(bill.get("netPerPack") or 0)
             effective = int(sc["effectiveCost"]) if (sc and sc.get("effectiveCost")) else (net or rate)
+            d_info = master_by_name.get(dist, {})
+            d_terms = d_info.get("terms", "")
             rows.append(SupplierOption(
                 distributor=dist, perStripCost=rate, mrp=mrp, effectiveCost=effective,
                 schemeBuyQty=int((sc or {}).get("buyQty", 0)), schemeFreeQty=int((sc or {}).get("freeQty", 0)),
-                schemeText=(f"{sc['buyQty']} + {sc['freeQty']} free" if sc else ""),
+                schemeDiscountBps=int((sc or {}).get("discountBps", 0)),
+                schemeExp=str((sc or {}).get("exp", "")),
+                schemeExpiryRisk=str((sc or {}).get("expiryRisk", "")),
+                schemeRecommendation=str((sc or {}).get("recommendation", "")),
+                schemeText=_format_scheme_text(
+                    int((sc or {}).get("buyQty", 0)),
+                    int((sc or {}).get("freeQty", 0)),
+                    int((sc or {}).get("discountBps", 0)),
+                ) if sc else "",
                 lastDate=sup.get("date", ""),
+                terms=d_terms,
+                creditDays=_parse_credit_days(d_terms),
+                minOrder=_parse_min_order(d_terms, int(d_info.get("minOrder") or 0)),
                 billNetPerStrip=net, billFreePacks=int(bill.get("freePacks") or 0), billDiscountBps=bill.get("discountBps"),
                 billedOn=bill.get("date", ""), billCount=len((history.get(party_key(dist)) or {}).get("entries") or []),
             ).model_dump())
         rows.sort(key=lambda r: (r["effectiveCost"] or r["perStripCost"], r["distributor"]))
         return SuppliersView(
-            medId=med_id, name=(product or {}).get("brand", ""), packSize=pack, rows=rows,
+            medId=med_id, name=(product or {}).get("brand", ""), packSize=pack,
+            onHand=on_hand, usableOnHand=usable_on_hand, onOrder=on_order, soldMonth=sold_month,
+            rows=rows,
         ).model_dump()
 
 
@@ -884,19 +1351,76 @@ class GetPlacedOrdersQuery:
         return out
 
 
+class RecordRecommendationFeedbackHandler:
+    name = "order.recordFeedback"
+    context = "procurement"
+
+    def handle(self, payload: dict, ctx: HandlerContext) -> HandlerResult:
+        data = RecommendationFeedbackInput(**(payload or {}))
+        rec_id = ctx.idgen.uuid7()
+        ev = NewEvent("recommendation", rec_id, "RecommendationDecided", {
+            "recId": rec_id, "medId": data.medId, "medName": data.medName,
+            "recommendedQty": data.recommendedQty, "decidedQty": data.decidedQty,
+            "action": data.action, "reason": data.reason.strip(),
+        })
+        return HandlerResult(events=[ev], result={"recId": rec_id})
+
+
+class ProcRecommendationProjector:
+    name = "proc_recommendations"
+    context = "procurement"
+    version = 1
+
+    def handles(self, event_type: str) -> bool:
+        return event_type == "RecommendationDecided"
+
+    def apply(self, session: Session, ev: EventRow) -> None:
+        p = json.loads(ev.payload)
+        if session.get(ProcRecommendationRow, p["recId"]) is not None:
+            return
+        session.add(ProcRecommendationRow(
+            rec_id=p["recId"], med_id=p.get("medId", ""), med_name=p.get("medName", ""),
+            recommended_qty=int(p.get("recommendedQty") or 0),
+            decided_qty=int(p.get("decidedQty") or 0),
+            action=p.get("action", "accepted"), reason=p.get("reason", ""),
+            actor=ev.actor or "", at=ev.wall,
+        ))
+
+    def reset(self, session: Session) -> None:
+        session.execute(delete(ProcRecommendationRow))
+
+
+class GetRecommendationStatsQuery:
+    name = "order.getRecommendationFeedback"
+
+    def read(self, params: dict, session: Session) -> list[dict]:
+        rows = session.execute(select(ProcRecommendationRow).order_by(ProcRecommendationRow.rec_id.desc()).limit(100)).scalars()
+        return [{
+            "recId": r.rec_id, "medId": r.med_id, "medName": r.med_name,
+            "recommendedQty": r.recommended_qty, "decidedQty": r.decided_qty,
+            "action": r.action, "reason": r.reason, "actor": r.actor, "at": r.at,
+        } for r in rows]
+
+
 def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
     for h in (
         DistributorUpsertHandler(), OrderComposeHandler(), OrderPlaceHandler(),
         SchemeEvaluateHandler(), SchemeAcceptHandler(), SchemeDeclineHandler(),
         PlaceCustomerOrderHandler(), CloseCustomerOrderHandler(), PlaceOrderNowHandler(),
+        RecordRecommendationFeedbackHandler(),
     ):
         command_bus.register(h)
     for q in (
         GetIncomingQuery(), GetOrderQuery(), GetDistributorMasterQuery(), GetActiveSchemesQuery(),
-        GetOpenCustomerOrdersQuery(), GetPlacedOrdersQuery(), GetAwaitingCustomerOrdersQuery(), GetArrivedCustomerOrdersQuery(),
+        GetOpenCustomerOrdersQuery(), GetPlacedOrdersQuery(), GetAwaitingCustomerOrdersQuery(),
+        GetArrivedCustomerOrdersQuery(), GetCustomerRequestsQuery(query_bus),
         GetDistributorDirectoryQuery(query_bus), GetDistributorAccountQuery(query_bus),
-        GetToOrderQuery(query_bus), GetSuppliersQuery(query_bus),
+        GetToOrderQuery(query_bus), GetTopUpSuggestionsQuery(query_bus), GetSuppliersQuery(query_bus),
+        GetRecommendationStatsQuery(),
     ):
         query_bus.register(q)
-    for p in (ProcDistributorProjector(), ProcPOProjector(), ProcSchemeProjector(), ProcCustomerOrderProjector()):
+    for p in (
+        ProcDistributorProjector(), ProcPOProjector(), ProcSchemeProjector(),
+        ProcCustomerOrderProjector(), ProcRecommendationProjector(),
+    ):
         projections.register(p)

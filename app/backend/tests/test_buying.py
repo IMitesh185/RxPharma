@@ -236,3 +236,26 @@ def test_placed_order_persists_with_channel_and_rich_lines(container):
     cb.dispatch(Command(name="order.place", payload={"poId": poid}, correlation="p2"))
     assert len(qb.dispatch(Query(name="order.getPlaced", params={})).data) == 1
 
+
+def test_whole_pack_cream_does_not_suggest_30_tubes_and_feedback_persists(container):
+    cb, qb = container["command_bus"], container["query_bus"]
+    _catalogue(cb, "prod-cream", "Onabet Cream", pack="", form="cream")
+    _stock(cb, "sc", "prod-cream", 1, rate=20202, pack=1)
+    # 1 tube in hand with 0 sales should not nag to buy 30 tubes
+    rows = {r["productId"]: r for r in qb.dispatch(Query(name="order.getSuggestions", params={})).data["rows"]}
+    assert "prod-cream" not in rows
+
+    # Even if sold and out of stock, whole-pack reorder suggests 2 tubes (never 30)
+    _sell(cb, "sc-sell", "prod-cream", 1)
+    rows2 = {r["productId"]: r for r in qb.dispatch(Query(name="order.getSuggestions", params={})).data["rows"]}
+    assert rows2["prod-cream"]["suggestedQty"] <= 2
+
+    # Recommendation feedback is recorded
+    cb.dispatch(Command(name="order.recordFeedback", payload={
+        "medId": "prod-cream", "medName": "Onabet Cream",
+        "recommendedQty": 2, "decidedQty": 1, "action": "modified", "reason": "slow item",
+    }, correlation="fb1"))
+    fb = qb.dispatch(Query(name="order.getRecommendationFeedback", params={})).data
+    assert len(fb) == 1 and fb[0]["action"] == "modified" and fb[0]["reason"] == "slow item"
+
+

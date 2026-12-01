@@ -27,6 +27,32 @@ export function ArrivedOrders({ version }: { version?: unknown }) {
     } catch { setMsg("Could not close that order."); }
   }
 
+  async function billAtCounter(o: ArrivedOrder) {
+    if (!o.medId) return;
+    try {
+      const started = await sendCommand({
+        name: "sale.start",
+        payload: { label: o.customerName || "Customer", customerId: o.customerId || undefined },
+        correlation: newCorrelation(),
+      });
+      const saleId = String(started.result.saleId);
+      await sendCommand({
+        name: "sale.addLine",
+        payload: {
+          saleId,
+          medId: o.medId,
+          batchId: o.reservedBatchId || undefined,
+          qty: Math.max(1, o.reservedPacks || o.wantedPacks || 1),
+          unit: "strip",
+        },
+        correlation: newCorrelation(),
+      });
+      location.hash = "#/billing";
+    } catch {
+      setMsg("Could not prepare counter bill for that order.");
+    }
+  }
+
   if (!orders.length && !msg) return null;
   return (
     <section className="buy__arrived" aria-label="Arrived for customers">
@@ -39,6 +65,9 @@ export function ArrivedOrders({ version }: { version?: unknown }) {
               {o.reservedBatchNo ? ` (batch ${o.reservedBatchNo})` : ""}</span>
             <small>{TOLD[o.told] ?? o.told}</small>
             <span className="buy__arrivedacts">
+              {o.medId && (
+                <button className="btn btn--sm" onClick={() => void billAtCounter(o)}>Bill at Counter</button>
+              )}
               <button className="btn btn--sm btn--primary" onClick={() => void close(o.orderId, "collected")}>Collected</button>
               <button className="btn btn--sm btn--ghost" onClick={() => void close(o.orderId, "cancelled")}>Cancel order</button>
             </span>

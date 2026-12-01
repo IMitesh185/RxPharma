@@ -32,6 +32,10 @@ class ProductRow(Base):
     # One identity per medicine, tolerant of unit/spelling ("Crocin 650" ==
     # "Crocin 650mg"); catalogue dedups on this so a purchase can't fork a SKU.
     canonical_key: Mapped[str] = mapped_column(String, index=True, default="")
+    hsn: Mapped[str] = mapped_column(String, default="")
+    gst_rate_bps: Mapped[int] = mapped_column(Integer, default=0)
+    mfr: Mapped[str] = mapped_column(String, default="")
+    informal_clues: Mapped[str] = mapped_column(String, default="")
 
 
 class BatchLotRow(Base):
@@ -68,21 +72,36 @@ class HoldingRow(Base):
 class CatalogueProjector:
     name = "inv_products"
     context = "inventory"
-    version = 1
+    version = 2
 
     def handles(self, event_type: str) -> bool:
-        return event_type == "ProductCatalogued"
+        return event_type in ("ProductCatalogued", "ProductMasterEnriched")
 
     def apply(self, session: Session, ev: EventRow) -> None:
         p = json.loads(ev.payload)
+        if ev.type == "ProductMasterEnriched":
+            row = session.get(ProductRow, p["productId"])
+            if row is not None:
+                if p.get("hsn") and not row.hsn:
+                    row.hsn = p["hsn"]
+                if p.get("gstRateBps") and not row.gst_rate_bps:
+                    row.gst_rate_bps = int(p["gstRateBps"])
+                if p.get("mfr") and not row.mfr:
+                    row.mfr = p["mfr"]
+                if p.get("pack") and not row.pack:
+                    row.pack = p["pack"]
+                    row.pack_size = pack_size(row.form, row.pack)
+            return
         if session.get(ProductRow, p["productId"]) is not None:
             return
         key = p.get("canonicalKey") or canonical_key(p["brand"], p.get("strength", ""), p.get("form", ""))
         ps = p.get("packSize") or pack_size(p.get("form", ""), p.get("pack", ""))
         session.add(ProductRow(
-            product_id=p["productId"], brand=p["brand"], molecule=p["molecule"],
-            strength=p["strength"], form=p["form"], pack=p.get("pack", ""),
+            product_id=p["productId"], brand=p["brand"], molecule=p.get("molecule", ""),
+            strength=p.get("strength", ""), form=p.get("form", ""), pack=p.get("pack", ""),
             schedule=p.get("schedule", "otc"), canonical_key=key, pack_size=ps,
+            hsn=p.get("hsn", ""), gst_rate_bps=int(p.get("gstRateBps") or 0), mfr=p.get("mfr", ""),
+            informal_clues=p.get("informalClues", ""),
         ))
 
     def reset(self, session: Session) -> None:

@@ -10,15 +10,25 @@ from . import handlers as handlers  # noqa: F401
 def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
     """Composition hook: wire this context's handlers + projectors to the buses."""
     from .handlers import (
+        BackupNowHandler,
+        GetCctvReferencesQuery,
         GetPingsQueryHandler,
+        GetShopStateQuery,
+        MarkCctvReviewedHandler,
         PingCommandHandler,
         RecordDevicePairedHandler,
         RecordDeviceRevokedHandler,
+        SetShopStateHandler,
+        VerifyBackupHandler,
     )
-    from .projectors import PingProjector
+    from .projectors import CctvRefProjector, PingProjector, ShopStateProjector
 
-    command_bus.register(PingCommandHandler())
-    command_bus.register(RecordDevicePairedHandler())
-    command_bus.register(RecordDeviceRevokedHandler())
-    query_bus.register(GetPingsQueryHandler())
-    projections.register(PingProjector())
+    for h in (
+        PingCommandHandler(), RecordDevicePairedHandler(), RecordDeviceRevokedHandler(),
+        SetShopStateHandler(), BackupNowHandler(), VerifyBackupHandler(), MarkCctvReviewedHandler(),
+    ):
+        command_bus.register(h)
+    for q in (GetPingsQueryHandler(), GetShopStateQuery(), GetCctvReferencesQuery()):
+        query_bus.register(q)
+    for p in (PingProjector(), ShopStateProjector(), CctvRefProjector()):
+        projections.register(p)

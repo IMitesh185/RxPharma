@@ -46,15 +46,15 @@ const open = () => render(<BillCheck receiptId="receipt-1" onClose={() => {}} on
 test("the count starts at the billed quantity plus the free goods", async () => {
   server({ lines: [line()] });
   open();
-  const qty = await screen.findByLabelText("Dolo 650 quantity 1") as HTMLInputElement;
-  assert.equal(qty.value, "12");
-  await screen.findByText(/\+ 2 free/);
+  await screen.findByText("12");
+  await screen.findByText(/10\+2 free/);
 });
 
 test("a correction needs a reason, and sends only what changed", async () => {
   const api = server({ lines: [line()] });
   open();
-  fireEvent.click(await screen.findByRole("button", { name: "Correct the bill for Dolo 650" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Change or report issue for Dolo 650" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Correct the bill for Dolo 650" }));
   fireEvent.change(screen.getByLabelText("Billed qty"), { target: { value: "8" } });
   fireEvent.click(screen.getByRole("button", { name: "Save correction" }));
   await screen.findByText("Say why the bill is being corrected.");
@@ -70,12 +70,12 @@ test("a problem is reported on its line and decided with one of four outcomes", 
   const state: State = { lines: [line()] };
   const api = server(state);
   open();
-  fireEvent.click(await screen.findByRole("button", { name: "Report a problem with Dolo 650" }));
-  fireEvent.change(screen.getByLabelText("Kind of problem"), { target: { value: "breakage" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Change or report issue for Dolo 650" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Damaged / expired" }));
   fireEvent.change(screen.getByLabelText("Units affected"), { target: { value: "3" } });
   state.discrepancies = [{ discrepancyId: "d-1", receiptId: "receipt-1", lineId: "line-1", kind: "breakage", qty: 3,
     status: "open", expectedCn: 0, note: "", outcome: "" }];
-  fireEvent.click(screen.getByRole("button", { name: "Note this problem" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
   await waitFor(() => assert.deepEqual(api.commands.find((c) => c.name === "receiving.raiseDiscrepancy")?.payload,
     { receiptId: "receipt-1", lineId: "line-1", kind: "breakage", qty: 3, note: "" }));
   const group = await screen.findByRole("group", { name: /What to do about Broken/ });

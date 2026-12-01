@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 
 # A strength token: a number with an optional unit -- the unit is optional on
 # purpose, so a bare "650" defaults to mg below (that is the whole point).
@@ -27,10 +28,11 @@ _KEEP = re.compile(r"[^a-z0-9.%\s]")
 # Dosage-form / packaging words that are noise for identity (a "tablet" suffix
 # does not make it a different medicine). Units are stripped as strengths.
 _STOP = {
-    "tablet", "tablets", "tab", "tabs", "capsule", "capsules", "cap", "caps",
+    "tablet", "tablets", "tab", "tabs", "tabsule", "capsule", "capsules", "cap", "caps", "capules",
     "syrup", "syp", "suspension", "susp", "injection", "inj", "drops", "drop",
     "cream", "ointment", "oint", "gel", "solution", "soln", "sachet", "sachets",
-    "strip", "strips", "bottle", "vial", "of", "x", "pack", "the", "and",
+    "strip", "strips", "bottle", "vial", "tube", "jar", "of", "x", "pack", "pk", "the", "and",
+    "dpco", "small", "sml", "mini", "large", "lrg", "big", "std", "regular",
     "mcg", "mg", "ml", "gm", "g", "iu",
 }
 
@@ -209,6 +211,10 @@ def score_match(query_name: str, brand: str, molecule: str = "", strength: str =
         jac = len(qt & bt) / len(qt | bt)
         if jac >= 0.6 and (hit or strength_unknown):
             return round(0.55 + 0.25 * jac, 3), f"similar name ({broot})"
+    if qroot and broot and (hit or strength_unknown):
+        sim = SequenceMatcher(None, qroot, broot).ratio()
+        if sim >= 0.80:
+            return round(0.65 + 0.20 * sim, 3), f"close spelling ({broot})"
     return 0.0, ""
 
 

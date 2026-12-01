@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Menu, Settings as SettingsIcon, X } from "lucide-react";
 import { Notifications } from "./Notifications";
-import { runQuery } from "../ipc";
+import { newCorrelation, runQuery, sendCommand } from "../ipc";
 import type { ShopSettings } from "../printing";
+import type { ShopStateView } from "../types";
 
 const SHOP_NAME = "Sunrise Medical & General Stores";
 
@@ -17,7 +18,6 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "dashboard", label: "Dashboard", icon: "grid" },
       { id: "billing", label: "Sales", icon: "receipt" },
       { id: "bills", label: "Bills", icon: "receipt" },
-      { id: "day", label: "Open / Close", icon: "shop" },
     ],
   },
   {
@@ -65,6 +65,11 @@ function Icon({ name }: { name: string }) {
 export function Shell({ route, onNav, children }: { route: string; onNav: (r: string) => void; children: ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
   const [shopName, setShopName] = useState(SHOP_NAME);
+  const [shopState, setShopState] = useState<ShopStateView>({
+    ownerPresent: true, operatorRole: "owner", operatorName: "Priya",
+    ownerPhone: "", cctvDvrName: "", cctvCameras: [], backupDir: "",
+    lastBackupAt: "", lastBackupPath: "", lastRestoreCheckAt: "", lastRestoreOk: false,
+  });
   const navigation = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const workspace = useRef<HTMLDivElement>(null);
@@ -77,13 +82,37 @@ export function Shell({ route, onNav, children }: { route: string; onNav: (r: st
   useEffect(() => { setNavOpen(false); }, [route]);
   useEffect(() => {
     let mounted = true;
-    const load = () => runQuery<ShopSettings>({ name: "printing.getSettings", params: {} }).then(response => {
-      if (mounted && response.data?.pharmacy?.name) setShopName(response.data.pharmacy.name);
-    }).catch(() => {});
+    const load = () => {
+      runQuery<ShopSettings>({ name: "printing.getSettings", params: {} }).then(response => {
+        if (mounted && response.data?.pharmacy?.name) setShopName(response.data.pharmacy.name);
+      }).catch(() => {});
+      runQuery<ShopStateView>({ name: "admin.getShopState", params: {} }).then(response => {
+        if (mounted && response.data && typeof response.data.ownerPresent === "boolean") {
+          setShopState(response.data);
+        }
+      }).catch(() => {});
+    };
     void load();
     window.addEventListener("rxpharma-settings-saved", load);
-    return () => { mounted = false; window.removeEventListener("rxpharma-settings-saved", load); };
+    window.addEventListener("rxpharma-shopstate-saved", load);
+    return () => {
+      mounted = false;
+      window.removeEventListener("rxpharma-settings-saved", load);
+      window.removeEventListener("rxpharma-shopstate-saved", load);
+    };
   }, []);
+
+  async function togglePresence() {
+    const next = !shopState.ownerPresent;
+    setShopState((s) => ({ ...s, ownerPresent: next }));
+    try {
+      const r = await sendCommand({ name: "admin.setShopState", payload: { ownerPresent: next }, correlation: newCorrelation() });
+      if (r.result && typeof r.result.ownerPresent === "boolean") {
+        setShopState((s) => ({ ...s, ...(r.result as Partial<ShopStateView>) }));
+      }
+      window.dispatchEvent(new Event("rxpharma-shopstate-saved"));
+    } catch { /* revert handled by next load */ }
+  }
   useEffect(() => {
     if (workspace.current) workspace.current.inert = navOpen;
     if (!navOpen) return;
@@ -117,7 +146,11 @@ export function Shell({ route, onNav, children }: { route: string; onNav: (r: st
         </div>
         <nav className="rail__nav">
           {NAV_GROUPS.map((g, gi) => (
-            <div className="rail__group" key={g.header ?? `g${gi}`}>
+            <div
+              className="rail__group"
+              key={g.header ?? `g${gi}`}
+              style={{ flexGrow: g.items.length + (g.header ? 0.55 : 0) }}
+            >
               {g.header && <h6 className="rail__grouphd">{g.header}</h6>}
               {g.items.map((it) => (
                 <button
@@ -138,10 +171,10 @@ export function Shell({ route, onNav, children }: { route: string; onNav: (r: st
           <span className="navitem__ic"><SettingsIcon size={19} aria-hidden="true" /></span><span className="navitem__label">Settings</span>
         </button></div>
         <div className="rail__foot">
-          <span className="avatar">P</span>
+          <span className="avatar">{(shopState.operatorName || "P").slice(0, 1).toUpperCase()}</span>
           <div className="who">
-            <b>Priya</b>
-            <span>Pharmacist</span>
+            <b>{shopState.operatorName || "Priya"}</b>
+            <span>{shopState.operatorRole === "staff" ? "Counter Staff" : "Owner · Pharmacist"}</span>
           </div>
         </div>
       </aside>
@@ -150,6 +183,15 @@ export function Shell({ route, onNav, children }: { route: string; onNav: (r: st
           <button className="nav-toggle" ref={toggle} aria-controls="primary-navigation" aria-expanded={navOpen}
             aria-label="Open navigation" title="Open navigation" onClick={() => setNavOpen(true)}><Menu aria-hidden="true" /></button>
           <div className="topbar__shop">{shopName}</div>
+          <button
+            type="button"
+            className={"presence-pill " + (shopState.ownerPresent ? "presence-pill--present" : "presence-pill--away")}
+            title="Mark whether the owner/lead pharmacist is physically in the shop"
+            onClick={() => void togglePresence()}
+          >
+            <span className="presence-pill__dot" aria-hidden="true" />
+            Owner: {shopState.ownerPresent ? "Present" : "Away"}
+          </button>
           <Notifications />
         </header>
         <main className="content">{children}</main>

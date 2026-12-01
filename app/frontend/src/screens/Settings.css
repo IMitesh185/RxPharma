@@ -1,16 +1,16 @@
 .settings { height: 100%; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
-.settings h1, .saved-bills h1 { font-size: 1.25rem; margin: 0; letter-spacing: 0; }
+.settings h1, .saved-bills h1 { font-size: 1.35rem; margin: 0; letter-spacing: -0.015em; }
 .settings-head, .settings-head > div, .settings-previewbar, .settings-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; flex: none; }
-.settings-head { padding-bottom: 0.75rem; }
+.settings-head { padding-bottom: 0.25rem; }
 .settings .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; }
 .settings-tabs { display: flex; gap: 0.5rem; border-bottom: 1px solid var(--line); flex: none; }
-.settings-tabs button { border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--ink-2); padding: 0.65rem 1rem; cursor: pointer; font-size: 0.875rem; }
-.settings-tabs button[aria-selected="true"] { color: var(--brand); border-bottom-color: var(--brand); font-weight: 650; }
+.settings-tabs button { border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--ink-2); padding: 0.55rem 1rem; cursor: pointer; font-size: 0.9rem; font-weight: 600; }
+.settings-tabs button[aria-selected="true"] { color: var(--brand); border-bottom-color: var(--brand); font-weight: 700; }
 .settings-pharmacy { flex: 1; min-height: 0; overflow: auto; padding: 1rem 0; }
 .settings-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; max-width: 52rem; }
 .settings-wide { grid-column: 1 / -1; }
-.settings label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.8125rem; color: var(--ink-2); min-width: 0; }
-.settings input:not([type="checkbox"]):not([type="range"]), .settings select, .settings textarea { width: 100%; min-width: 0; font-size: 0.875rem; padding: 0.5rem; }
+.settings label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.84rem; font-weight: 600; color: var(--ink-2); min-width: 0; }
+.settings input:not([type="checkbox"]):not([type="range"]), .settings select, .settings textarea { width: 100%; min-width: 0; font-size: 0.9rem; padding: 0.5rem; }
 .settings-logo { display: flex; align-items: center; gap: 1rem; }
 .settings-logo img { max-width: 7rem; max-height: 4rem; object-fit: contain; }
 .settings-print { flex: 1; display: grid; grid-template-columns: 18rem minmax(0, 1fr); min-height: 0; min-width: 0; }
@@ -46,7 +46,7 @@
 .settings-preview-overlay header, .settings-preview-overlay footer { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem; flex: none; }
 .settings-preview-overlay header button { border: 0; background: transparent; cursor: pointer; }
 .settings-preview-overlay iframe { flex: 1; min-height: 0; width: 100%; border: 0; }
-.rail__settings { flex: none; padding: 0.375rem 0; border-top: 1px solid var(--line); }
+.rail__settings { flex: none; padding: clamp(0.2rem, 0.45vh, 0.375rem) 0.5rem; border-top: 1px solid #244a3b; }
 @media (max-width: 48em) { .settings-print { grid-template-columns: 14rem minmax(0, 1fr); } .settings-previewbar { gap: 0.5rem; } }
 @media (max-width: 36em) { .settings-form { grid-template-columns: minmax(0, 1fr); } .settings-print { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } .settings-controls { border-right: 0; } .settings-previewbar { padding: 0.4rem; } .settings-previewbar > b { display: none; } }.settings-phones { flex: 1; min-height: 0; overflow: auto; padding: 1rem 0; display: flex; flex-direction: column; gap: 1rem; max-width: 52rem; }
 .phones-card { border: 1px solid var(--line); border-radius: 0.5rem; padding: 1rem; background: var(--surface); display: flex; flex-direction: column; gap: 0.75rem; }

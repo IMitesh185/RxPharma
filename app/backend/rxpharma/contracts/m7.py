@@ -27,6 +27,47 @@ class CustomerUpsertInput(BaseModel):
     isPatient: bool = False
     remindOptIn: bool = False         # consent to WhatsApp reminders (opt-in enforced at send)
     doctorId: Optional[str] = None    # the doctor this customer usually visits (Doctor master)
+    doctorName: Optional[str] = None  # free-text doctor name when typed directly
+    accountType: str = "individual"   # individual | shared_household
+    creditMode: str = "open"          # open | soft_warn | owner_only
+    softWarningAmount: Money = 0      # paise; soft guidance only, never blocks
+    allowWhenOwnerAway: bool = True
+    ownerGuidance: str = ""
+
+
+class HouseholdMemberInput(BaseModel):
+    memberId: Optional[str] = None
+    primaryCustomerId: str
+    name: str = Field(min_length=1, max_length=120)
+    relation: str = Field(default="family", max_length=40)
+    phone: Optional[str] = None
+    canBuyOnCredit: bool = True
+    canCollect: bool = True
+    isBeneficiary: bool = True
+
+
+class HouseholdMemberRemoveInput(BaseModel):
+    primaryCustomerId: str
+    memberId: str
+
+
+class CreditApprovalRequestInput(BaseModel):
+    customerId: str
+    saleId: str = ""
+    amount: Money = Field(gt=0)
+    buyerName: str = ""
+    note: str = ""
+
+
+class CreditApprovalDecideInput(BaseModel):
+    approvalId: str
+    decision: str = Field(pattern="^(approved|declined)$")
+    note: str = ""
+
+
+class CreditReviewMarkInput(BaseModel):
+    reviewId: str
+    ownerNote: str = ""
 
 
 class UdharChargeInput(BaseModel):
@@ -35,12 +76,20 @@ class UdharChargeInput(BaseModel):
     amount: Money = Field(gt=0)
     reason: str = ""
     at: Optional[str] = None          # business date (ISO) for ageing; defaults to wall time
+    memberId: str = ""
+    buyerName: str = ""
 
 
 class UdharSettleInput(BaseModel):
-    """`udhar.settle` — the customer pays some back (a repayment)."""
+    """`udhar.settle` — the customer pays some back (a repayment / Karka Bhugtan).
+    Omit memberId/memberName to settle at the Household level (FIFO across members)."""
     customerId: str
     amount: Money = Field(gt=0)
+    paidBy: str = ""
+    method: str = "cash"
+    note: str = ""
+    memberId: str = ""
+    memberName: str = ""
 
 
 class UdharBadDebtInput(BaseModel):
@@ -98,11 +147,14 @@ class ReceivableView(BaseModel):
     bucket31_60: Money = 0
     bucket60plus: Money = 0
     oldestDays: int = 0
+    creditMode: str = "open"
+    softWarningAmount: Money = 0
+    ownerGuidance: str = ""
 
 
 class CustomerListView(BaseModel):
     """The Customers directory row (W7+): identity, contact, outstanding udhar,
-    and the doctor they visit (resolved from the Doctor master)."""
+    the doctor they visit, and repeat-order / request status."""
     customerId: str
     name: Optional[str] = None
     phone: Optional[str] = None       # null = verified no-phone (O-16)
@@ -110,9 +162,22 @@ class CustomerListView(BaseModel):
     isPatient: bool = False
     optIn: bool = False
     balance: Money = 0                # outstanding udhar (0 = clear)
+    accountType: str = "individual"
+    creditMode: str = "open"
+    softWarningAmount: Money = 0
+    allowWhenOwnerAway: bool = True
+    ownerGuidance: str = ""
+    householdCount: int = 0
     doctorId: Optional[str] = None
     doctorName: Optional[str] = None
     doctorAddress: Optional[str] = None
+    purchaseCount: int = 0
+    lastPurchaseDate: str = ""
+    expectedReviewDate: str = ""
+    daysUntilReview: Optional[int] = None
+    repeatDueSoon: bool = False
+    openRequestCount: int = 0
+
 
 
 class MessageView(BaseModel):

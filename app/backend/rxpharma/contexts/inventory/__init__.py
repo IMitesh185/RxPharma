@@ -22,6 +22,7 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
         AdjustHandler,
         AllocateBatchQuery,
         CatalogueProductHandler,
+        CheckAvailabilityQuery,
         FindSaleableBatchQuery,
         GetBatchQuery,
         GetCountFlagsQuery,
@@ -70,7 +71,7 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
     ):
         command_bus.register(h)
     for q in (FindSaleableBatchQuery(), GetBatchQuery(), GetProductQuery(), ResolveProductQuery(),
-              GetExpiringQuery(), GetRunningLowQuery(), ListProductsQuery(), GetProductBatchesQuery(),
+              CheckAvailabilityQuery(), GetExpiringQuery(), GetRunningLowQuery(), ListProductsQuery(), GetProductBatchesQuery(),
               IdentifyFromTextQuery(), GetCountFlagsQuery(), InterpretSpokenQuery(), MatchSpokenBatchQuery(),
               AllocateBatchQuery(), GetSiblingLotsQuery(),
               GetColdStateQuery(), GetRecallsQuery(), GetExposureQuery(),

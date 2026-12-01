@@ -25,6 +25,8 @@ class InvoiceLineState:
     gstRateBps: int | None = None
     freeQty: int = 0
     taxable: int = 0                 # paise, whole line, 0 = not stated
+    hsn: str = ""
+    mfr: str = ""
 
 
 @dataclass
@@ -63,6 +65,7 @@ def fold_invoice(events: list[EventRow]) -> InvoiceState:
                     mrp=ln.get("mrp", 0), rate=ln.get("rate", 0), confidence=ln.get("confidence", 1.0),
                     gstRateBps=ln.get("gstRateBps"), freeQty=ln.get("freeQty", 0) or 0,
                     taxable=ln.get("taxable", 0) or 0,
+                    hsn=ln.get("hsn", "") or "", mfr=ln.get("mfr", "") or "",
                 )
         elif ev.type == "LineBound":
             line = st.lines.get(p["lineId"])

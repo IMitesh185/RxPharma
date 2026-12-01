@@ -305,3 +305,241 @@ class ReadinessStatusQuery:
             reconciliation=(_recon_view(row) if row is not None else None),
             receipts=receipts,
         ).model_dump()
+
+
+class GetDayActionSummaryQuery:
+    """`readiness.getActionSummary {date?}` — actionable daily opening and closing
+    summary across all modules. Read-only: never automatically submits orders,
+    posts payments, or modifies discrepancies."""
+    name = "readiness.getActionSummary"
+
+    def __init__(self, query_bus) -> None:  # noqa: ANN001
+        self._qb = query_bus
+
+    def _q(self, name: str, params: dict | None = None):
+        from ...contracts.envelopes import Query
+        return self._qb.dispatch(Query(name=name, params=params or {})).data
+
+    def read(self, params: dict, session: Session) -> dict:
+        from datetime import date as dt_date
+        st = self._q("readiness.status", params) or {}
+        wall = session.query(EventRow.wall).order_by(EventRow.hlc.desc()).first()
+        today_str = st.get("date") or (wall[0][:10] if wall and wall[0] else dt_date.today().isoformat())
+        try:
+            today_d = dt_date.fromisoformat(today_str[:10])
+        except ValueError:
+            today_d = dt_date.today()
+
+        cold = self._q("inventory.getColdState") or {"state": "intact", "hasRecord": False}
+        daybook = self._q("report.dayBook", {"date": today_str}) or {"total": 0, "count": 0, "byMethod": {}}
+        counters = self._q("sale.getCounters") or []
+        open_cust_reqs = self._q("custorder.getOpen") or []
+        arrived_cust_orders = self._q("custorder.getArrived") or []
+        to_order = self._q("order.getSuggestions") or {"rows": []}
+        incoming_pos = self._q("order.getIncoming") or []
+        open_receipts = self._q("receiving.getOpenReceipts") or []
+        discrepancies = [
+            d for d in (self._q("receiving.getDiscrepancies") or [])
+            if not d.get("outcome") or d.get("status") != "resolved"
+        ]
+        provisional = self._q("ledger.getProvisional") or {"count": 0, "lots": []}
+        dist_dir = self._q("distributor.getDirectory") or {}
+        repeat_due = self._q("customer.getRepeatPreviews", {"onlyDue": True, "withinDays": 7}) or []
+        expiring = self._q("inventory.getExpiring") or []
+        returns = self._q("inventory.getReturns") or []
+
+        draft_pos = [p for p in incoming_pos if p.get("status") == "draft"]
+        placed_pos = [p for p in incoming_pos if p.get("status") == "placed"]
+        to_order_rows = to_order.get("rows") or []
+        out_of_stock_cnt = sum(1 for r in to_order_rows if "out" in (r.get("reasons") or []))
+
+        return_eligible_cnt = 0
+        expired_cnt = 0
+        for b in expiring:
+            if int(b.get("qty") or 0) <= 0:
+                continue
+            if b.get("status") == "expired":
+                expired_cnt += 1
+                continue
+            try:
+                days_left = (dt_date.fromisoformat(b["exp"][:10]) - today_d).days
+            except ValueError:
+                continue
+            if days_left < 0:
+                expired_cnt += 1
+            elif days_left <= 90 and not b.get("returnStatus"):
+                return_eligible_cnt += 1
+
+        pending_return_claims = [
+            r for r in returns
+            if r.get("status") in ("prepared", "dispatched") or r.get("creditNoteStatus") in ("expected", "received")
+        ]
+
+        due_soon_bills = int(dist_dir.get("dueSoonBillCount") or 0)
+        overdue_bills = int(dist_dir.get("overdueBillCount") or 0)
+        net_owed = int(dist_dir.get("totalNetOwed") or dist_dir.get("totalOwed") or 0)
+        pending_cns = int(dist_dir.get("totalPendingCns") or 0)
+        recon = st.get("reconciliation") or {}
+        variance = int(recon.get("variance") or 0)
+
+        actions: list[dict] = []
+        if cold.get("state") == "excursion":
+            actions.append({
+                "id": "cold-excursion",
+                "priority": "high",
+                "category": "Cold Chain",
+                "title": "Cold-chain temperature excursion needs disposition",
+                "detail": "Hold or dispose affected cold-storage stock before opening the shop.",
+                "route": "day",
+                "actionLabel": "Resolve on Day screen",
+            })
+        if recon and recon.get("status") in ("reconciled", "closed") and variance != 0:
+            sign = "+" if variance > 0 else "-"
+            actions.append({
+                "id": "cash-variance",
+                "priority": "high",
+                "category": "Cash Drawer",
+                "title": f"Cash drawer variance of {sign}\u20b9{abs(variance) / 100:.2f}",
+                "detail": "Recorded from physical count without modifying sales transactions.",
+                "route": "day",
+                "actionLabel": "Review cash count",
+            })
+        if open_receipts or discrepancies or int(provisional.get("count") or 0) > 0:
+            parts = []
+            if open_receipts:
+                parts.append(f"{len(open_receipts)} open bill check(s)")
+            if discrepancies:
+                parts.append(f"{len(discrepancies)} delivery discrepancy(ies)")
+            if int(provisional.get("count") or 0) > 0:
+                parts.append(f"{provisional['count']} provisional lot(s)")
+            actions.append({
+                "id": "receiving-tasks",
+                "priority": "high",
+                "category": "Receiving",
+                "title": "Supplier deliveries & discrepancies need verification",
+                "detail": " \u00b7 ".join(parts),
+                "route": "receiving",
+                "actionLabel": "Open Receiving",
+            })
+        if open_cust_reqs or arrived_cust_orders:
+            parts = []
+            if open_cust_reqs:
+                parts.append(f"{len(open_cust_reqs)} pending request(s) to order")
+            if arrived_cust_orders:
+                parts.append(f"{len(arrived_cust_orders)} arrived order(s) waiting for pickup")
+            actions.append({
+                "id": "customer-requests",
+                "priority": "high" if open_cust_reqs else "medium",
+                "category": "Customer Orders",
+                "title": "Customer medicine requests need attention",
+                "detail": " \u00b7 ".join(parts),
+                "route": "buying",
+                "actionLabel": "Review in Buying",
+            })
+        if to_order_rows:
+            actions.append({
+                "id": "replenishment",
+                "priority": "high" if out_of_stock_cnt > 0 else "medium",
+                "category": "Replenishment",
+                "title": f"{len(to_order_rows)} medicine(s) recommended for replenishment",
+                "detail": f"{out_of_stock_cnt} out of stock \u00b7 {to_order.get('fastCount', 0)} fast selling",
+                "route": "buying",
+                "actionLabel": "Prepare order",
+            })
+        if draft_pos or placed_pos:
+            actions.append({
+                "id": "purchase-orders",
+                "priority": "medium",
+                "category": "Purchase Orders",
+                "title": f"{len(draft_pos)} draft order(s) & {len(placed_pos)} sent order(s) awaiting delivery",
+                "detail": "Review draft orders before sending or match incoming deliveries.",
+                "route": "buying",
+                "actionLabel": "Open Buying",
+            })
+        if overdue_bills > 0 or due_soon_bills > 0 or pending_cns > 0:
+            parts = []
+            if overdue_bills:
+                parts.append(f"{overdue_bills} overdue bill(s)")
+            if due_soon_bills:
+                parts.append(f"{due_soon_bills} due within 7 days")
+            if pending_cns > 0:
+                parts.append(f"\u20b9{pending_cns / 100:.2f} in pending credit claims")
+            actions.append({
+                "id": "supplier-bills",
+                "priority": "high" if overdue_bills > 0 else "medium",
+                "category": "Supplier Accounts",
+                "title": "Supplier bills & credit claims need review",
+                "detail": " \u00b7 ".join(parts),
+                "route": "distributors",
+                "actionLabel": "Supplier accounts",
+            })
+        if return_eligible_cnt > 0 or expired_cnt > 0 or pending_return_claims:
+            parts = []
+            if return_eligible_cnt:
+                parts.append(f"{return_eligible_cnt} batch(es) in 90d return window")
+            if expired_cnt:
+                parts.append(f"{expired_cnt} expired batch(es) to dispose")
+            if pending_return_claims:
+                parts.append(f"{len(pending_return_claims)} return claim(s) in flight")
+            actions.append({
+                "id": "expiry-returns",
+                "priority": "high" if expired_cnt > 0 else "medium",
+                "category": "Expiry & Returns",
+                "title": "Near-expiry batches & supplier returns",
+                "detail": " \u00b7 ".join(parts),
+                "route": "returns",
+                "actionLabel": "Open Returns",
+            })
+        if repeat_due:
+            names = ", ".join(r["customerName"] for r in repeat_due[:3])
+            actions.append({
+                "id": "repeat-customers",
+                "priority": "medium",
+                "category": "Repeat Customers",
+                "title": f"{len(repeat_due)} repeat-customer refill review(s) expected soon",
+                "detail": f"Review previous order reference for {names} (never auto-ordered).",
+                "route": "customers",
+                "actionLabel": "Review Customers",
+            })
+        if counters:
+            actions.append({
+                "id": "open-counters",
+                "priority": "medium",
+                "category": "Counter Drafts",
+                "title": f"{len(counters)} unsettled sale draft(s) open at the counter",
+                "detail": "Complete or void parked counter drafts before closing.",
+                "route": "billing",
+                "actionLabel": "Go to Counter",
+            })
+
+        return {
+            "date": today_str,
+            "dayState": st.get("dayState", "none"),
+            "coldOk": cold.get("state") != "excursion",
+            "coldState": cold.get("state", "intact"),
+            "salesTotal": int(daybook.get("total") or 0),
+            "salesCount": int(daybook.get("count") or 0),
+            "salesByMethod": daybook.get("byMethod") or {},
+            "cashVariance": variance,
+            "openCounterDraftCount": len(counters),
+            "openCustomerRequestCount": len(open_cust_reqs),
+            "arrivedCustomerOrderCount": len(arrived_cust_orders),
+            "replenishmentCount": len(to_order_rows),
+            "outOfStockCount": out_of_stock_cnt,
+            "draftPoCount": len(draft_pos),
+            "placedPoCount": len(placed_pos),
+            "openReceiptCount": len(open_receipts),
+            "discrepancyCount": len(discrepancies),
+            "provisionalLotCount": int(provisional.get("count") or 0),
+            "dueSoonBillCount": due_soon_bills,
+            "overdueBillCount": overdue_bills,
+            "totalSupplierNetOwed": net_owed,
+            "pendingCreditNoteTotal": pending_cns,
+            "repeatDueCustomerCount": len(repeat_due),
+            "returnEligibleBatchCount": return_eligible_cnt,
+            "expiredBatchCount": expired_cnt,
+            "pendingReturnClaimCount": len(pending_return_claims),
+            "actionItems": actions,
+            "nextDayActions": [a for a in actions if a["id"] != "cash-variance"],
+        }
+

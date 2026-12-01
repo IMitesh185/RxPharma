@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { prescriptionPhotoUrl, runQuery, type Rejection } from "../ipc";
+import { newCorrelation, prescriptionPhotoUrl, runQuery, sendCommand, type Rejection } from "../ipc";
 import { describeRxItem } from "../components/PrescriptionPanel";
 import { NamesToConfirm } from "../components/NamesToConfirm";
 import type {
@@ -45,20 +45,27 @@ export function Trail() {
   const [tab, setTab] = useState<Tab>("batches");
   return (
     <section className="trail">
-      <h2 className="trail__title">Stock trail</h2>
+      <header className="page-head">
+        <div className="page-head__text">
+          <h1 className="page-head__title">Stock trail</h1>
+          <p className="page-head__sub">Trace batch provenance, distributor prices, unconfirmed names, and prescriptions.</p>
+        </div>
+      </header>
       <div className="trail__tabs" role="tablist" aria-label="Stock trail">
         {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={"btn btn--sm" + (tab === t.id ? " btn--primary" : " btn--ghost")}
+          <button key={t.id} role="tab" aria-selected={tab === t.id} className={"seg-tab" + (tab === t.id ? " is-active" : "")}
             onClick={() => setTab(t.id)}>{t.label}</button>
         ))}
       </div>
-      {tab === "batches" && <Batches />}
-      {tab === "offers" && <Offers />}
-      {tab === "names" && <Names />}
-      {tab === "provisional" && <Provisional />}
-      {tab === "customer" && <CustomerReturn />}
-      {tab === "prescriptions" && <Prescriptions />}
-      {tab === "voice" && <Voice />}
+      <div className="trail__body">
+        {tab === "batches" && <Batches />}
+        {tab === "offers" && <Offers />}
+        {tab === "names" && <Names />}
+        {tab === "provisional" && <Provisional />}
+        {tab === "customer" && <CustomerReturn />}
+        {tab === "prescriptions" && <Prescriptions />}
+        {tab === "voice" && <Voice />}
+      </div>
     </section>
   );
 }
@@ -116,7 +123,50 @@ function Batches() {
 }
 
 function Evidence({ row, onClose }: { row: LedgerRow; onClose: () => void }) {
-  const [data, error] = useQuery<LedgerEvidence | null>("ledger.getBatchEvidence", { productId: row.productId, batchNo: row.batchNo }, null);
+  const [rev, setRev] = useState(0);
+  const [data, error] = useQuery<LedgerEvidence | null>("ledger.getBatchEvidence", { productId: row.productId, batchNo: row.batchNo, _r: rev }, null);
+  const [deltaStr, setDeltaStr] = useState("");
+  const [reason, setReason] = useState("physical shelf count / damaged stock");
+  const [shelfLoc, setShelfLoc] = useState("");
+  const [actionMsg, setActionMsg] = useState("");
+
+  const targetBatchId = data?.lots?.[0] ?? row.lots?.[0] ?? data?.sales?.[0]?.batchId ?? data?.adjustments?.[0]?.batchId ?? "";
+
+  async function recordAdjustment() {
+    const delta = Number(deltaStr);
+    if (!targetBatchId || !Number.isInteger(delta) || delta === 0 || !reason.trim()) {
+      setActionMsg("Enter a non-zero unit adjustment (+ or -) and a reason.");
+      return;
+    }
+    try {
+      await sendCommand({
+        name: "inventory.adjust",
+        payload: { batchId: targetBatchId, delta, reason: reason.trim() },
+        correlation: newCorrelation(),
+      });
+      setDeltaStr("");
+      setActionMsg(`Recorded stock adjustment (${delta > 0 ? "+" : ""}${delta} units).`);
+      setRev((x) => x + 1);
+    } catch (e) {
+      setActionMsg("rejected: " + describe(e));
+    }
+  }
+
+  async function saveLocation() {
+    if (!targetBatchId || !shelfLoc.trim()) return;
+    try {
+      await sendCommand({
+        name: "inventory.place",
+        payload: { batchId: targetBatchId, locationId: shelfLoc.trim() },
+        correlation: newCorrelation(),
+      });
+      setActionMsg(`Placed on shelf ${shelfLoc.trim()}.`);
+      setShelfLoc("");
+    } catch (e) {
+      setActionMsg("rejected: " + describe(e));
+    }
+  }
+
   return (
     <aside className="trail__panel" role="dialog" aria-label={`Trail of ${row.brand} batch ${row.batchNo}`}>
       <div className="trail__panelhd">
@@ -131,6 +181,32 @@ function Evidence({ row, onClose }: { row: LedgerRow; onClose: () => void }) {
             {" "}= <b>{data.onHand}</b> in stock{data.agreesWithShelf ? "" : ` (the shelf record says ${data.holdingOnHand})`}.
             {!!data.openingUnits && ` ${data.openingUnits} of what was received is opening stock: no bill supports it.`}
           </p>
+          {targetBatchId && (
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginBottom: "10px", padding: "8px", background: "var(--surface-2, #f8f6f0)", borderRadius: "6px" }}>
+              <input
+                type="number"
+                placeholder="Adjust units (e.g. -2 or +5)"
+                value={deltaStr}
+                onChange={(e) => setDeltaStr(e.target.value)}
+                style={{ width: "160px" }}
+              />
+              <input
+                placeholder="Reason (damaged, missing, shelf count)"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                style={{ flex: 1, minWidth: "160px" }}
+              />
+              <button className="btn btn--sm" onClick={() => void recordAdjustment()}>Record count / damage</button>
+              <input
+                placeholder="Shelf (e.g. Rack A2)"
+                value={shelfLoc}
+                onChange={(e) => setShelfLoc(e.target.value)}
+                style={{ width: "130px" }}
+              />
+              <button className="btn btn--sm btn--ghost" onClick={() => void saveLocation()}>Set shelf</button>
+              {actionMsg && <small className="muted" style={{ width: "100%" }}>{actionMsg}</small>}
+            </div>
+          )}
           <h4>Bought on</h4>
           <table className="trail__table">
             <thead><tr><th>Distributor</th><th>Bill</th><th>Date</th><th className="r">Packs</th><th className="r">Free</th><th className="r">Rate</th><th className="r">Taxable</th></tr></thead>

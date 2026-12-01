@@ -508,8 +508,17 @@
 - **Risks.** An unseen antivirus quarantining the embedded Python.
 - **Future Reconsideration Criteria.** A code‑signing certificate; or a move to a single frozen executable if the embedded Python becomes a support burden.
 
+## ADR‑032 · Medicine therapeutic category is not LLM-inferred; deferred pending clinical classification review
+**Status:** Proposed · Needs Review · 2026‑11‑22. **Drivers:** clinical safety (ADR‑016); avoiding unsafe/ambiguous guesses on multi-indication medicines. **Related:** 016, 028.
+
+- **Context.** When reviewing a family member's purchased medicines (`Category`, `Medicine Name`, `Salt`, `MRP`), categories such as `BP`, `Sugar`, or `General` help the pharmacist scan a patient's chronic medications quickly. However, many medicines serve multiple indications (for example, Dolo 650 / Paracetamol is used for fever as well as general body pain or headache).
+- **Problem.** Should the system use an LLM or salt-keyword heuristic to automatically assign a single therapeutic category to each medicine?
+- **Options Considered.** (a) **Auto-classify via LLM or salt lookup** — rejected for now: clinically ambiguous for multi-use drugs and risks misleading the pharmacist about why a patient takes a medicine. (b) **Defer automatic classification; show `General` / optional manual tag until reviewed** — chosen.
+- **Decision.** Do **not** let an LLM or automated rule decide what condition a medicine treats. Until a clinical/workflow review defines how categories are sourced (e.g., pharmacist-assigned tag, multi-tag, or prescription-linked indication), medicines default to `General` (or an explicitly entered manual tag) without automated inference.
+- **Future Reconsideration Criteria.** Review with pharmacist workflow feedback to decide whether Category should be a manual multi-tag on the product, a per-patient purchase tag, or derived from verified prescriptions.
+
 ---
 
 ## Closing note
 
-These 31 decisions are the **irreversible walls** of RxPharma. Everything else — screens, rules, workflows, terminology — is either frozen product (which ADRs must never contradict) or reversible implementation detail (which needs no ADR). When reality resists one of these walls, the response is a **new, superseding ADR** that preserves the frozen product and the North Star (Law I integrity‑first, Law II human‑last‑checkpoint, Law IV reconciliation‑not‑storage, and offline‑first). This register is append‑only, exactly like the system it describes.
+These 32 decisions are the **irreversible walls** of RxPharma. Everything else — screens, rules, workflows, terminology — is either frozen product (which ADRs must never contradict) or reversible implementation detail (which needs no ADR). When reality resists one of these walls, the response is a **new, superseding ADR** that preserves the frozen product and the North Star (Law I integrity‑first, Law II human‑last‑checkpoint, Law IV reconciliation‑not‑storage, and offline‑first). This register is append‑only, exactly like the system it describes.

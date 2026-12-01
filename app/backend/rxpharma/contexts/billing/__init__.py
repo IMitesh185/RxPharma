@@ -10,20 +10,24 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
     from .handlers import (
         AddLineHandler,
         AddLinesHandler,
+        CheckReturnabilityQuery,
         ConfirmSubstituteHandler,
         CounselHandler,
         GetActiveQuery,
         GetCountersQuery,
         GetParkedQuery,
         GetSaleQuery,
+        ListReturnableBillsQuery,
         RemoveLineHandler,
         ParkHandler,
         ProposeSubstituteHandler,
         RelabelHandler,
         ResumeHandler,
+        ReturnSaleLineHandler,
         SelectBatchHandler,
         SetAdjustmentHandler,
         SetBillDiscountHandler,
+        SetCustomerHandler,
         SetLineDiscountHandler,
         SetLineQuantityHandler,
         SetRoundOffHandler,
@@ -37,11 +41,15 @@ def register(command_bus, query_bus, projections) -> None:  # noqa: ANN001
         StartSaleHandler(), AddLineHandler(), AddLinesHandler(), SetLineQuantityHandler(), RemoveLineHandler(),
         SetLineDiscountHandler(), SetBillDiscountHandler(), SetRoundOffHandler(), SetAdjustmentHandler(),
         ProposeSubstituteHandler(), ConfirmSubstituteHandler(),
-        SelectBatchHandler(), CounselHandler(), ParkHandler(), RelabelHandler(), ResumeHandler(), VoidHandler(), SettleHandler(),
+        SelectBatchHandler(), CounselHandler(), ParkHandler(), RelabelHandler(), SetCustomerHandler(),
+        ResumeHandler(), VoidHandler(), SettleHandler(), ReturnSaleLineHandler(),
     ):
         command_bus.register(handler)
 
-    for q in (GetActiveQuery(), GetParkedQuery(), GetSaleQuery(), GetCountersQuery()):
+    for q in (
+        GetActiveQuery(), GetParkedQuery(), GetSaleQuery(), GetCountersQuery(),
+        ListReturnableBillsQuery(), CheckReturnabilityQuery(),
+    ):
         query_bus.register(q)
 
     projections.register(SaleProjector())

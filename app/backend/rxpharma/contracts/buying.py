@@ -19,6 +19,13 @@ class CustomerOrderInput(BaseModel):
     neededBy: str = ""            # ISO date the customer needs it by
     note: str = ""
     kind: str = "customer"       # customer (from counter/screen) | catch (typed into the buy search)
+    sourceSaleId: Optional[str] = None  # counter sale that spawned this shortfall request (never auto-closed by it)
+    unit: str = "strip"          # strip | tab | unit
+    packSize: int = Field(default=1, ge=1)
+    displayQty: int = Field(default=0, ge=0)
+    estimatedMrp: int = Field(default=0, ge=0)  # paise per pack from existing/past purchase
+    upfrontPaid: bool = False
+    paidAmount: int = Field(default=0, ge=0)    # paise paid upfront by the customer
 
 
 class CustomerOrderCloseInput(BaseModel):
@@ -49,11 +56,18 @@ class SupplierOption(BaseModel):
     distributor: str
     perStripCost: int = 0        # paise per strip (list rate last paid)
     mrp: int = 0                 # paise per strip
-    effectiveCost: int = 0       # paise per strip after any scheme's free goods
+    effectiveCost: int = 0       # paise per strip after any scheme's free goods / discount
     schemeBuyQty: int = 0
     schemeFreeQty: int = 0
-    schemeText: str = ""         # e.g. "10 + 1 free"; blank when no scheme
+    schemeDiscountBps: int = 0
+    schemeExp: str = ""
+    schemeExpiryRisk: str = ""
+    schemeRecommendation: str = ""
+    schemeText: str = ""         # e.g. "10 + 1 free" or "buy 3, 30% off"; blank when no scheme
     lastDate: str = ""
+    terms: str = ""
+    creditDays: int = 0
+    minOrder: int = 0
     # from the distributor's own bills (ledger offer history): what a strip really cost after free packs and cash discount
     billNetPerStrip: int = 0     # paise; 0 when no bill of theirs has a taxable value to work it out from
     billFreePacks: int = 0
@@ -66,6 +80,10 @@ class SuppliersView(BaseModel):
     medId: str = ""
     name: str = ""
     packSize: int = 1
+    onHand: int = 0
+    usableOnHand: int = 0
+    onOrder: int = 0
+    soldMonth: int = 0
     rows: list[SupplierOption] = Field(default_factory=list)
 
 
@@ -111,6 +129,20 @@ class CustomerOrderView(BaseModel):
     reservedBatchNo: str = ""
     arrivedAt: str = ""
     told: str = ""                        # queued | in_person | not_opted_in
+    unit: str = "strip"
+    packSize: int = 1
+    displayQty: int = 1
+    estimatedMrp: int = 0
+    estimatedTotal: int = 0
+    upfrontPaid: bool = False
+    paidAmount: int = 0
+    revisedMrp: int = 0
+    revisedTotal: int = 0
+    mrpDelta: int = 0                     # +ve: customer owes more; -ve: shop owes refund/credit
+    revisedSource: str = ""               # "" | "floating_bill" | "accepted_bill"
+    checkFloatingBill: bool = False       # True when revised MRP is on an unverified/floating bill
+    floatingInvoiceNo: str = ""
+    floatingDistributor: str = ""
 class ToOrderRow(BaseModel):
     productId: str = ""          # blank when a customer asked for an uncatalogued med
     name: str
@@ -119,12 +151,18 @@ class ToOrderRow(BaseModel):
     form: str = ""
     packSize: int = 1
     onHand: int = 0
+    reservedUnits: int = 0       # base units set aside for arrived customer orders
+    usableOnHand: int = 0        # max(0, onHand - reservedUnits)
     onOrder: int = 0             # base units already on an open placed order
     soldRecent: int = 0          # units sold in the recent window (restock signal)
     soldWeek: int = 0            # units sold in the trailing week (velocity)
+    soldMonth: int = 0           # units sold in the trailing 30 days
     reasons: list[str] = Field(default_factory=list)   # customer | fast | recent | low | out
+    reasonExplanation: str = ""
     tier: int = 3                # 1 customer · 2 fast/short-life · 3 recently-sold-and-low
     distributor: str = ""        # last supplier (routes the reorder); blank if never bought
+    distributorTerms: str = ""
+    distributorMinOrder: int = 0
     purchaseRate: int = 0        # paise per pack, last paid
     mrp: int = 0                 # paise per pack, last seen
     schemeText: str = ""         # the default distributor's active scheme, e.g. "10 + 1 free"
@@ -134,6 +172,16 @@ class ToOrderRow(BaseModel):
     neededBy: str = ""
     lowShelfLife: bool = False   # INTERNAL ranking flag — not shown to the pharmacist
     suggestedQty: int = 0
+    confidence: str = "low"      # high | medium | low (cold-start indicator)
+
+
+class RecommendationFeedbackInput(BaseModel):
+    medId: str = ""
+    medName: str
+    recommendedQty: int = Field(ge=0)
+    decidedQty: int = Field(ge=0)
+    action: str = Field(pattern="^(accepted|modified|skipped)$")
+    reason: str = Field(default="", max_length=200)
 
 
 class ToOrderView(BaseModel):
@@ -143,3 +191,6 @@ class ToOrderView(BaseModel):
     restockCount: int = 0
     sentCount: int = 0           # orders already sent, awaiting delivery
     catchCount: int = 0          # medicines the pharmacist caught (typed into the search)
+    distributorMeta: dict[str, dict] = Field(default_factory=dict)
+    topUpByDistributor: dict[str, list[dict]] = Field(default_factory=dict)
+

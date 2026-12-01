@@ -42,27 +42,46 @@ function Kpi({ label, value, tone }: { label: string; value: string; tone?: stri
 // it summarises (O-18). Producible offline; print for an A4/PDF statutory copy.
 export function Reports() {
   const [tab, setTab] = useState<TabId>("dayBook");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [data, setData] = useState<unknown>(null);
+  const [loadedTab, setLoadedTab] = useState<TabId | null>(null);
   const [msg, setMsg] = useState("");
 
-  const load = useCallback(async (id: TabId) => {
-    const spec = TABS.find((t) => t.id === id)!;
+  const load = useCallback(async (id: TabId, f = "", t = "") => {
+    const spec = TABS.find((x) => x.id === id)!;
+    const params: Record<string, unknown> = {};
+    if (id === "gst") {
+      if (f) params.from = f;
+      if (t) params.to = t;
+    }
     try {
-      const r = await runQuery({ name: spec.q, params: {} });
+      const r = await runQuery({ name: spec.q, params });
       setData(r.data);
+      setLoadedTab(id);
       setMsg("");
     } catch (e) {
       setData(null);
+      setLoadedTab(null);
       setMsg("backend not reachable: " + describe(e));
     }
   }, []);
 
   useEffect(() => {
-    load(tab);
-  }, [tab, load]);
+    load(tab, from, to);
+  }, [tab, from, to, load]);
 
   return (
     <div className="rep">
+      <header className="page-head">
+        <div className="page-head__text">
+          <h1 className="page-head__title">Reports</h1>
+          <p className="page-head__sub">Day-book, receivables, payables, expiry, GST turnover, and registers.</p>
+        </div>
+        <div className="page-head__acts">
+          <button className="btn" onClick={() => window.print()}>Print / PDF</button>
+        </div>
+      </header>
       <div className="rep__bar">
         <div className="rep__tabs">
           {TABS.map((t) => (
@@ -71,17 +90,63 @@ export function Reports() {
             </button>
           ))}
         </div>
-        <button className="btn btn--sm" onClick={() => window.print()}>Print / PDF</button>
       </div>
 
       <section className="pane rep__pane">
-        {data === null ? <span className="muted">{msg || "Loading…"}</span> : <Body tab={tab} data={data} />}
+        {data === null || loadedTab !== tab ? (
+          <span className="muted">{msg || "Loading…"}</span>
+        ) : (
+          <Body tab={tab} data={data} from={from} to={to} onDateChange={(f, t) => { setFrom(f); setTo(t); }} />
+        )}
       </section>
     </div>
   );
 }
 
-function Body({ tab, data }: { tab: TabId; data: unknown }) {
+function downloadCaCsv(d: GstReport) {
+  const lines: string[] = [
+    "# RxPharma CA & Tax Records Export (Read-only extract — preparing this export does NOT file a tax return)",
+    `# Period,${d.from || "All"},to,${d.to || "All"}`,
+    `# Sales Turnover (Rs),${(d.turnover / 100).toFixed(2)},Sales Bills,${d.saleCount}`,
+    `# Accepted Purchase Value (Rs),${((d.purchaseTotal ?? 0) / 100).toFixed(2)},Purchase Bills,${d.purchaseCount ?? 0}`,
+    "",
+    "SECTION,DOC_NO,DATE,PARTY,GSTIN,STATUS_OR_METHOD,TAXABLE_OR_GROSS_RS,RECORDED_GST_RS,TOTAL_OR_CREDIT_RS,NOTES",
+  ];
+  for (const s of d.salesInvoices ?? []) {
+    lines.push(`SALES_INVOICE,"${s.billNo}",${s.date},"${s.customerName}",,${s.method},${(s.gross / 100).toFixed(2)},,${(s.total / 100).toFixed(2)},"discount ${(s.discountTotal / 100).toFixed(2)}"`);
+  }
+  for (const p of d.purchaseInvoices ?? []) {
+    const gstStr = p.recordedGstTotal != null ? (p.recordedGstTotal / 100).toFixed(2) : "NOT_RECORDED";
+    lines.push(`PURCHASE_INVOICE,"${p.invoiceNo}",${p.date},"${p.distributor}","${p.supplierGstin}",${p.status},${(p.taxableTotal / 100).toFixed(2)},${gstStr},${(p.amount / 100).toFixed(2)},"missing_gst_lines:${p.missingGstLines}"`);
+  }
+  for (const a of d.amendments ?? []) {
+    lines.push(`BILL_AMENDMENT,"${a.invoiceNo}",${a.date},"${a.distributor}",,${a.noteRaised ? "note_raised" : "note_pending"},${(a.taxableChange / 100).toFixed(2)},,${(a.amountChange / 100).toFixed(2)},"${a.medName}: ${a.reason}"`);
+  }
+  for (const r of d.returnsAndCredits ?? []) {
+    lines.push(`PURCHASE_RETURN,"${r.invoiceNo}",,"${r.distributor}",,${r.status} (${r.creditNoteStatus || "none"}),${(r.acquisitionValue / 100).toFixed(2)},,${(r.credit / 100).toFixed(2)},"${r.brand} batch ${r.batchNo} qty ${r.qty}"`);
+  }
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `rxpharma-ca-export-${d.from || "all"}-to-${d.to || "all"}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function Body({
+  tab,
+  data,
+  from = "",
+  to = "",
+  onDateChange,
+}: {
+  tab: TabId;
+  data: unknown;
+  from?: string;
+  to?: string;
+  onDateChange?: (f: string, t: string) => void;
+}) {
   if (tab === "dayBook") {
     const d = data as DayBookReport;
     return (
@@ -199,14 +264,67 @@ function Body({ tab, data }: { tab: TabId; data: unknown }) {
   }
   if (tab === "gst") {
     const d = data as GstReport;
+    const exceptions = d.exceptions ?? [];
+    const salesInvoices = d.salesInvoices ?? [];
+    const purchaseInvoices = d.purchaseInvoices ?? [];
+    const amendments = d.amendments ?? [];
+    const returnsAndCredits = d.returnsAndCredits ?? [];
     return (
       <>
-        <h3>GST · taxable turnover</h3>
-        <div className="rep__kpis">
-          <Kpi label="turnover" value={money(d.turnover)} tone="strong" />
-          <Kpi label="bills" value={String(d.saleCount)} />
-          <Kpi label="days" value={String(d.rows.length)} />
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "8px" }}>
+          <div>
+            <h3>GST, Tax Records &amp; CA Export</h3>
+            <small className="muted">
+              Read-only transaction records for your CA. Tax rates are never assumed when not recorded on a bill. Exporting does not file a tax return.
+            </small>
+          </div>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "0.84rem" }}>
+              From
+              <input type="date" value={from} onChange={(e) => onDateChange?.(e.target.value, to)} />
+            </label>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "0.84rem" }}>
+              To
+              <input type="date" value={to} onChange={(e) => onDateChange?.(from, e.target.value)} />
+            </label>
+            {(from || to) && (
+              <button className="btn btn--sm btn--ghost" onClick={() => onDateChange?.("", "")}>All dates</button>
+            )}
+            <button className="btn btn--sm btn--primary" onClick={() => downloadCaCsv(d)}>
+              Download CSV for CA
+            </button>
+          </div>
         </div>
+
+        <div className="rep__kpis">
+          <Kpi label="sales turnover" value={money(d.turnover)} tone="strong" />
+          <Kpi label="sales bills" value={String(d.saleCount)} />
+          <Kpi label="accepted purchases" value={money(d.purchaseTotal ?? 0)} />
+          <Kpi label="purchase bills" value={String(d.purchaseCount ?? 0)} />
+          <Kpi label="return credits" value={money(d.returnCreditTotal ?? 0)} />
+          <Kpi label="items to check" value={String(exceptions.length)} tone={exceptions.length > 0 ? "bad" : undefined} />
+        </div>
+
+        {exceptions.length > 0 && (
+          <div style={{ margin: "10px 0", padding: "10px 12px", background: "var(--surface-2, #fdf8ec)", border: "1px solid var(--border, #e6d5a8)", borderRadius: "6px" }}>
+            <b>Incomplete or inconsistent records needing attention before CA export ({exceptions.length})</b>
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginTop: "6px" }}>
+              {exceptions.map((ex) => (
+                <div key={ex.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                  <span>
+                    <span className={ex.severity === "error" ? "bad" : "warn"}>● </span>
+                    {ex.message}
+                  </span>
+                  <button className="btn btn--sm" onClick={() => { location.hash = "#/" + ex.route; }}>
+                    Open &rarr;
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <h4>Daily sales turnover summary</h4>
         <table className="tbl">
           <thead><tr><th>date</th><th className="ta-right">turnover</th></tr></thead>
           <tbody>
@@ -216,6 +334,112 @@ function Body({ tab, data }: { tab: TabId; data: unknown }) {
             {d.rows.length === 0 && <tr><td colSpan={2} className="muted">No turnover in range.</td></tr>}
           </tbody>
         </table>
+
+        {salesInvoices.length > 0 && (
+          <>
+            <h4 style={{ marginTop: "14px" }}>Sales invoices ({salesInvoices.length})</h4>
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Bill no</th>
+                  <th>Date</th>
+                  <th>Customer</th>
+                  <th>Method</th>
+                  <th className="ta-right">Gross</th>
+                  <th className="ta-right">Discount</th>
+                  <th className="ta-right">Net total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {salesInvoices.map((s) => (
+                  <tr key={s.saleId} style={{ cursor: "pointer" }} onClick={() => { location.hash = "#/bills"; }}>
+                    <td className="mono">{s.billNo}</td>
+                    <td>{s.date}</td>
+                    <td>{s.customerName}</td>
+                    <td><span className={"pill pill--" + s.method}>{s.method}</span></td>
+                    <td className="ta-right">{money(s.gross)}</td>
+                    <td className="ta-right">{s.discountTotal ? money(s.discountTotal) : "—"}</td>
+                    <td className="ta-right"><b>{money(s.total)}</b></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+
+        {purchaseInvoices.length > 0 && (
+          <>
+            <h4 style={{ marginTop: "14px" }}>Purchase invoices &amp; supplier GST details ({purchaseInvoices.length})</h4>
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Invoice no</th>
+                  <th>Date</th>
+                  <th>Distributor</th>
+                  <th>Supplier GSTIN</th>
+                  <th>Status</th>
+                  <th className="ta-right">Taxable</th>
+                  <th className="ta-right">Recorded GST</th>
+                  <th className="ta-right">Bill value</th>
+                </tr>
+              </thead>
+              <tbody>
+                {purchaseInvoices.map((p) => (
+                  <tr key={p.invoiceId} style={{ cursor: "pointer" }} onClick={() => { location.hash = p.status === "accepted" ? "#/distributors" : "#/receiving"; }}>
+                    <td className="mono">{p.invoiceNo}</td>
+                    <td>{p.date}</td>
+                    <td><b>{p.distributor}</b></td>
+                    <td className="mono">{p.supplierGstin || <span className="bad">Not recorded</span>}</td>
+                    <td><span className={"pill pill--" + p.status}>{p.status}</span></td>
+                    <td className="ta-right">{money(p.taxableTotal)}</td>
+                    <td className="ta-right">{p.recordedGstTotal != null ? money(p.recordedGstTotal) : <span className="muted">Not recorded</span>}</td>
+                    <td className="ta-right"><b>{money(p.amount)}</b></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+
+        {(amendments.length > 0 || returnsAndCredits.length > 0) && (
+          <>
+            <h4 style={{ marginTop: "14px" }}>Purchase returns &amp; credit/debit adjustments</h4>
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Distributor</th>
+                  <th>Ref / Bill</th>
+                  <th>Item &amp; Details</th>
+                  <th>Status</th>
+                  <th className="ta-right">Amount / Credit</th>
+                </tr>
+              </thead>
+              <tbody>
+                {amendments.map((a) => (
+                  <tr key={a.amendmentId}>
+                    <td>Bill amendment</td>
+                    <td>{a.distributor}</td>
+                    <td className="mono">{a.invoiceNo}</td>
+                    <td>{a.medName} · {a.reason}</td>
+                    <td>{a.noteRaised ? <span className="ok">Note raised</span> : <span className="bad">Note pending</span>}</td>
+                    <td className="ta-right">{a.amountChange > 0 ? "+" : ""}{money(a.amountChange)}</td>
+                  </tr>
+                ))}
+                {returnsAndCredits.map((r) => (
+                  <tr key={r.returnId}>
+                    <td>Expiry return</td>
+                    <td>{r.distributor}</td>
+                    <td className="mono">{r.invoiceNo || "—"}</td>
+                    <td>{r.brand} · {r.batchNo} ({r.qty} units)</td>
+                    <td>{r.status}{r.creditNoteStatus ? ` · CN ${r.creditNoteStatus}` : ""}</td>
+                    <td className="ta-right">{r.credit > 0 ? money(r.credit) : money(r.acquisitionValue)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
       </>
     );
   }

@@ -38,16 +38,23 @@ function statusLabel(status: string): string {
   return status === "accepted" ? "Received" : status === "verified" ? "Checking" : "Arriving";
 }
 
-type BillFilter = "unpaid" | "paid" | null;
-const FILTERS: Exclude<BillFilter, null>[] = ["unpaid", "paid"];
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+type BillFilter = "unpaid" | "dueSoon" | "overdue" | "paid" | null;
+const FILTERS: { id: Exclude<BillFilter, null>; label: string }[] = [
+  { id: "unpaid", label: "Unpaid" },
+  { id: "dueSoon", label: "Due in 7 days" },
+  { id: "overdue", label: "Overdue" },
+  { id: "paid", label: "Paid" },
+];
 
 const isPayable = (b: DistributorBillView) => b.status === "accepted" && !b.paid;
 
 // No filter = every bill, unpaid first then paid (still-arriving bills last).
 // A chip narrows to just that set; clicking it again clears back to this default.
 function matchesFilter(b: DistributorBillView, filter: Exclude<BillFilter, null>): boolean {
-  return filter === "paid" ? b.paid : isPayable(b);
+  if (filter === "paid") return b.paid;
+  if (filter === "dueSoon") return isPayable(b) && Boolean(b.dueSoon || b.overdue);
+  if (filter === "overdue") return isPayable(b) && Boolean(b.overdue);
+  return isPayable(b);
 }
 function billRank(b: DistributorBillView): number {
   if (isPayable(b)) return 0;   // unpaid
@@ -56,16 +63,19 @@ function billRank(b: DistributorBillView): number {
 }
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
+type DirFilter = "all" | "dueSoon" | "pendingCn" | "owed";
+
 // Buy & Stock · Distributors — the supplier side of the shop. The landing lists
-// every distributor, what I owe them (the sum of their unpaid bills) and their
-// latest purchase bill, with a pinned grand total. Open one to see its bills:
-// each is simply Paid or Unpaid and the pharmacist chooses which to pay — one, a
-// clubbed selection, or all — recording how (cheque/cash/UPI), when, and a cheque
-// number. A bounced cheque moves a bill back to Unpaid and adds a penalty.
+// every distributor, what I owe them (the sum of their unpaid bills), applied and
+// pending credit notes, due-soon bills, and their latest purchase bill. Open one
+// to see its bills, manage credit notes/return claims, reconcile statements, and
+// allocate payments.
 export function Distributors() {
   const [dir, setDir] = useState<DistributorDirectoryView | null>(null);
   const [account, setAccount] = useState<DistributorAccountView | null>(null);
   const [mode, setMode] = useState<"directory" | "account">("directory");
+  const [dirFilter, setDirFilter] = useState<DirFilter>("all");
+  const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<BillFilter>(null);
   const [bill, setBill] = useState<InvoiceView | null>(null);
   const [msg, setMsg] = useState("");
@@ -79,8 +89,12 @@ export function Distributors() {
   const [penalty, setPenalty] = useState("");
   const [reason, setReason] = useState("");
   const [infoOpen, setInfoOpen] = useState(false);
-  const [info, setInfo] = useState<{ phones: string[]; email: string; pan: string; gst: string; dl: string }>(
-    { phones: [""], email: "", pan: "", gst: "", dl: "" });
+  const [info, setInfo] = useState<{ terms: string; minOrderRs: string; phones: string[]; email: string; pan: string; gst: string; dl: string }>(
+    { terms: "", minOrderRs: "", phones: [""], email: "", pan: "", gst: "", dl: "" });
+  const [reconOpen, setReconOpen] = useState(false);
+  const [stmtRef, setStmtRef] = useState("");
+  const [stmtAmtRs, setStmtAmtRs] = useState("");
+  const [reconResult, setReconResult] = useState<{ localDue: number; statementAmount: number; variance: number } | null>(null);
 
   const refreshDirectory = useCallback(async () => {
     try {
@@ -199,6 +213,8 @@ export function Distributors() {
   function openInfo() {
     if (!account) return;
     setInfo({
+      terms: account.terms ?? "",
+      minOrderRs: account.minOrder ? String((account.minOrder / 100).toFixed(0)) : "",
       phones: account.phones && account.phones.length ? account.phones : [""],
       email: account.email ?? "",
       pan: account.pan ?? "",
@@ -211,15 +227,74 @@ export function Distributors() {
   async function saveInfo() {
     if (!account) return;
     const phones = info.phones.map((p) => p.trim()).filter(Boolean);
+    const minOrder = info.minOrderRs.trim() ? Math.max(0, Math.round(Number(info.minOrderRs) * 100)) : 0;
     try {
       await sendCommand({
         name: "distributor.upsert",
-        payload: { name: account.distributor, phones, email: info.email.trim(), pan: info.pan.trim(), gst: info.gst.trim(), dl: info.dl.trim() },
+        payload: {
+          name: account.distributor,
+          terms: info.terms.trim(),
+          minOrder: Number.isFinite(minOrder) ? minOrder : 0,
+          phones,
+          email: info.email.trim(),
+          pan: info.pan.trim(),
+          gst: info.gst.trim(),
+          dl: info.dl.trim(),
+        },
         correlation: newCorrelation(),
       });
       setInfoOpen(false);
       await refreshAccount(account.distributor);
+      await refreshDirectory();
       setMsg("Saved distributor details.");
+    } catch (e) {
+      setMsg("rejected: " + describe(e));
+    }
+  }
+
+  async function receiveCn(cnId: string) {
+    if (!account) return;
+    try {
+      await sendCommand({ name: "payments.receiveCreditNote", payload: { cnId }, correlation: newCorrelation() });
+      setMsg("Credit note marked as received — ready to apply to balance.");
+      await refreshAccount(account.distributor);
+      await refreshDirectory();
+    } catch (e) {
+      setMsg("rejected: " + describe(e));
+    }
+  }
+
+  async function applyCn(cnId: string) {
+    if (!account) return;
+    try {
+      await sendCommand({ name: "payments.applyCreditNote", payload: { cnId }, correlation: newCorrelation() });
+      setMsg("Credit note applied — net payable balance reduced.");
+      await refreshAccount(account.distributor);
+      await refreshDirectory();
+    } catch (e) {
+      setMsg("rejected: " + describe(e));
+    }
+  }
+
+  async function submitReconcile() {
+    if (!account) return;
+    const amt = Math.round(Number(stmtAmtRs) * 100);
+    if (!Number.isFinite(amt) || amt < 0) {
+      setMsg("Enter a valid statement amount.");
+      return;
+    }
+    try {
+      const r = await sendCommand({
+        name: "payments.reconcileStatement",
+        payload: { distributor: account.distributor, statementRef: stmtRef.trim() || "Statement", statementAmount: amt },
+        correlation: newCorrelation(),
+      });
+      setReconResult({
+        localDue: Number(r.result.localDue ?? 0),
+        statementAmount: amt,
+        variance: Number(r.result.variance ?? 0),
+      });
+      setMsg("Statement compared with our records.");
     } catch (e) {
       setMsg("rejected: " + describe(e));
     }
@@ -233,13 +308,42 @@ export function Distributors() {
   const sortedBills = [...(account?.bills ?? [])].sort((a, b) => billRank(a) - billRank(b) || (a.date < b.date ? 1 : -1));
   const bills = filter ? sortedBills.filter((b) => matchesFilter(b, filter)) : sortedBills;
 
+  const dirRows = (dir?.rows ?? []).filter((r) => {
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      if (!r.name.toLowerCase().includes(q) && !(r.lastBillNo || "").toLowerCase().includes(q)) return false;
+    }
+    if (dirFilter === "dueSoon") return (r.dueSoonCount ?? 0) > 0 || (r.overdueCount ?? 0) > 0;
+    if (dirFilter === "pendingCn") return (r.pendingCns ?? 0) > 0;
+    if (dirFilter === "owed") return r.owed > 0;
+    return true;
+  });
+
   return (
     <div className="dist">
       {mode === "directory" ? (
         <>
-          <div className="dist__head">
-            <h2>Distributors</h2>
+          <div className="dist__head" style={{ flexWrap: "wrap", gap: "8px" }}>
+            <h1 className="page-head__title">Distributors &amp; Supplier Accounts</h1>
             <span className="muted">{dir ? `${dir.rows.length} supplier${dir.rows.length === 1 ? "" : "s"}` : "loading\u2026"}</span>
+            <input
+              placeholder="Find distributor or bill number…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{ maxWidth: "240px", padding: "4px 8px" }}
+            />
+            <div className="dist__filters">
+              <button className={"dist__filter" + (dirFilter === "all" ? " is-on" : "")} onClick={() => setDirFilter("all")}>All</button>
+              <button className={"dist__filter" + (dirFilter === "dueSoon" ? " is-on" : "")} onClick={() => setDirFilter(dirFilter === "dueSoon" ? "all" : "dueSoon")}>
+                Due in 7 days / Overdue {(dir?.dueSoonBillCount || dir?.overdueBillCount) ? `(${(dir?.dueSoonBillCount ?? 0) + (dir?.overdueBillCount ?? 0)})` : ""}
+              </button>
+              <button className={"dist__filter" + (dirFilter === "pendingCn" ? " is-on" : "")} onClick={() => setDirFilter(dirFilter === "pendingCn" ? "all" : "pendingCn")}>
+                Awaiting credit {dir?.totalPendingCns ? `(${money(dir.totalPendingCns)})` : ""}
+              </button>
+              <button className={"dist__filter" + (dirFilter === "owed" ? " is-on" : "")} onClick={() => setDirFilter(dirFilter === "owed" ? "all" : "owed")}>
+                Unpaid only
+              </button>
+            </div>
             <span className="status">{msg}</span>
           </div>
           <section className="dist__panel">
@@ -247,17 +351,20 @@ export function Distributors() {
               <table className="tbl tbl--flush dist__table">
                 <thead>
                   <tr>
-                    <th>Distributor name</th>
+                    <th>Distributor &amp; Terms</th>
                     <th>Last purchase bill</th>
-                    <th className="ta-right">I owe</th>
+                    <th>Due status &amp; Claims</th>
+                    <th className="ta-right">Unpaid bills</th>
+                    <th className="ta-right">Net payable</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {dir?.rows.map((r) => (
+                  {dirRows.map((r) => (
                     <tr key={r.name} className="dist__row" onClick={() => openAccount(r.name)}>
                       <td>
                         <b>{r.name}</b>
                         {r.billCount > 0 && <small className="muted"> {r.billCount} bill{r.billCount === 1 ? "" : "s"}</small>}
+                        {r.terms ? <div><small className="muted">Terms: {r.terms}{r.minOrder ? ` · Min order ${money(r.minOrder)}` : ""}</small></div> : null}
                       </td>
                       <td>
                         {r.lastBillId ? (
@@ -268,30 +375,48 @@ export function Distributors() {
                           <span className="muted">&mdash;</span>
                         )}
                       </td>
+                      <td>
+                        {(r.overdueCount ?? 0) > 0 && <span className="pill pill--expired">{r.overdueCount} overdue</span>}{" "}
+                        {(r.dueSoonCount ?? 0) > 0 && <span className="pill pill--short_dated">{r.dueSoonCount} due in ≤7d</span>}{" "}
+                        {(r.pendingCns ?? 0) > 0 && <small className="muted">Claims awaiting credit: {money(r.pendingCns ?? 0)}</small>}
+                        {!(r.overdueCount || r.dueSoonCount || r.pendingCns) && <span className="muted">&mdash;</span>}
+                      </td>
                       <td className="ta-right dist__owe">
                         {r.owed > 0 ? money(r.owed) : <span className="muted">clear</span>}
+                        {(r.appliedCn ?? 0) > 0 && <div><small className="ok">&minus;{money(r.appliedCn ?? 0)} CN applied</small></div>}
+                      </td>
+                      <td className="ta-right dist__owe">
+                        <b>{(r.netOwed ?? r.owed) > 0 ? money(r.netOwed ?? r.owed) : <span className="muted">clear</span>}</b>
                       </td>
                     </tr>
                   ))}
-                  {dir && dir.rows.length === 0 && <tr><td colSpan={3} className="muted">No distributors yet.</td></tr>}
+                  {dir && dirRows.length === 0 && <tr><td colSpan={5} className="muted">No distributors match this filter.</td></tr>}
                 </tbody>
               </table>
             </div>
-            <footer className="dist__total">
-              <span>Total I owe</span>
-              <b>{money(dir?.totalOwed ?? 0)}</b>
+            <footer className="dist__total" style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
+              <span>Unpaid bills total: <b>{money(dir?.totalOwed ?? 0)}</b></span>
+              {(dir?.totalPendingCns ?? 0) > 0 && (
+                <span className="muted">Return/shortage claims awaiting credit (not deducted yet): <b>{money(dir?.totalPendingCns ?? 0)}</b></span>
+              )}
+              <span>Net payable (after applied credits): <b>{money(dir?.totalNetOwed ?? dir?.totalOwed ?? 0)}</b></span>
             </footer>
           </section>
         </>
       ) : (
         <>
-          <div className="dist__head">
+          <div className="dist__head" style={{ flexWrap: "wrap", gap: "8px" }}>
             <button className="dist__back" onClick={backToDirectory} title="Back to distributors">&larr;</button>
             <h2>{account?.distributor}</h2>
-            <button className="dist__infobtn" onClick={openInfo} title="Distributor details">&#9432; Info</button>
+            {account?.terms && <span className="pill">{account.terms}</span>}
+            {account?.minOrder ? <span className="muted">Min order {money(account.minOrder)}</span> : null}
+            <button className="dist__infobtn" onClick={openInfo} title="Distributor details">&#9432; Info &amp; Terms</button>
+            <button className="btn btn--sm btn--ghost" onClick={() => { setReconOpen((v) => !v); setReconResult(null); }}>
+              Reconcile statement
+            </button>
             <div className="dist__filters">
               {FILTERS.map((f) => (
-                <button key={f} className={"dist__filter" + (filter === f ? " is-on" : "")} onClick={() => setFilter(filter === f ? null : f)}>{cap(f)}</button>
+                <button key={f.id} className={"dist__filter" + (filter === f.id ? " is-on" : "")} onClick={() => setFilter(filter === f.id ? null : f.id)}>{f.label}</button>
               ))}
             </div>
             {selected.size > 0 ? (
@@ -306,6 +431,64 @@ export function Distributors() {
               )
             )}
           </div>
+
+          {reconOpen && account && (
+            <div className="dist__pay" style={{ marginBottom: "8px" }}>
+              <div className="dist__payrow" style={{ flexWrap: "wrap", gap: "8px" }}>
+                <div className="dist__paysum"><b>Reconcile supplier statement</b> &middot; Our net payable: <b>{money(account.netOwed ?? account.owed)}</b></div>
+                <label className="dist__payfield">
+                  <span>Statement ref</span>
+                  <input type="text" value={stmtRef} onChange={(e) => setStmtRef(e.target.value)} placeholder="e.g. STMT-OCT" />
+                </label>
+                <label className="dist__payfield">
+                  <span>Statement balance (&#8377;)</span>
+                  <input type="number" step="0.01" value={stmtAmtRs} onChange={(e) => setStmtAmtRs(e.target.value)} placeholder="0.00" />
+                </label>
+                <div className="dist__payact">
+                  <button className="btn btn--sm" onClick={() => setReconOpen(false)}>Close</button>
+                  <button className="btn btn--sm btn--primary" onClick={submitReconcile}>Compare</button>
+                </div>
+              </div>
+              {reconResult && (
+                <div style={{ marginTop: "8px", fontSize: "0.9rem" }}>
+                  Our net payable: <b>{money(reconResult.localDue)}</b> &middot; Supplier statement: <b>{money(reconResult.statementAmount)}</b> &middot;{" "}
+                  {reconResult.variance === 0 ? (
+                    <span className="ok"><b>Matches exactly (₹0.00 difference)</b></span>
+                  ) : (
+                    <span className="bad">
+                      <b>Difference: {reconResult.variance > 0 ? "Supplier asks " + money(reconResult.variance) + " more" : "Our record is " + money(-reconResult.variance) + " higher"}</b>
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {(account?.creditNotes?.length ?? 0) > 0 && (
+            <div className="dist__pay" style={{ marginBottom: "8px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "6px" }}>
+                <b>Return claims &amp; shortage credit notes ({account!.creditNotes!.length})</b>
+                <small className="muted">Pending claims do not reduce your payable balance until the credit note is received and applied.</small>
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                {account!.creditNotes!.map((cn) => (
+                  <div key={cn.cnId} style={{ padding: "6px 10px", border: "1px solid var(--border, #ddd)", borderRadius: "6px", display: "flex", alignItems: "center", gap: "8px", background: "#fff" }}>
+                    <span className="mono">{cn.cnId.slice(0, 10)}</span>
+                    <b>{money(cn.amount)}</b>
+                    <span className={"pill pill--" + cn.status}>
+                      {cn.status === "expected" ? "Awaiting credit note" : cn.status === "received" ? "Credit note received" : "Applied to balance"}
+                    </span>
+                    {cn.status === "expected" && (
+                      <button className="btn btn--sm" onClick={() => receiveCn(cn.cnId)}>Mark CN received</button>
+                    )}
+                    {cn.status === "received" && (
+                      <button className="btn btn--sm btn--primary" onClick={() => applyCn(cn.cnId)}>Apply to balance</button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {payOpen && account && (
             <div className="dist__pay">
@@ -368,7 +551,7 @@ export function Distributors() {
                       )}
                     </th>
                     <th>Bill number</th>
-                    <th>Bill date</th>
+                    <th>Bill date &amp; Due</th>
                     <th>Received</th>
                     <th className="ta-right">How much I owe</th>
                   </tr>
@@ -386,7 +569,21 @@ export function Distributors() {
                         <b>{b.invoiceNo}</b>
                         <small>open parsed bill &rsaquo;</small>
                       </td>
-                      <td>{shortDate(b.date)}</td>
+                      <td>
+                        <div>{shortDate(b.date)}</div>
+                        {b.dueDate && !b.paid && (
+                          <small className={b.overdue ? "bad" : b.dueSoon ? "warn" : "muted"}>
+                            Due {shortDate(b.dueDate)}
+                            {b.daysUntilDue != null
+                              ? b.daysUntilDue < 0
+                                ? ` (overdue ${-b.daysUntilDue}d)`
+                                : b.daysUntilDue === 0
+                                  ? " (due today)"
+                                  : ` (in ${b.daysUntilDue}d)`
+                              : ""}
+                          </small>
+                        )}
+                      </td>
                       <td>
                         <span className={"dist__tag " + (b.status === "accepted" ? "dist__tag--recv" : "dist__tag--wait")}>{statusLabel(b.status)}</span>
                       </td>
@@ -420,9 +617,11 @@ export function Distributors() {
                 </tbody>
               </table>
             </div>
-            <footer className="dist__total">
-              <span>I owe {account?.distributor}</span>
-              <b>{money(account?.owed ?? 0)}</b>
+            <footer className="dist__total" style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
+              <span>Unpaid bills ({account?.distributor}): <b>{money(account?.owed ?? 0)}</b></span>
+              {(account?.appliedCn ?? 0) > 0 && <span className="ok">Applied credit notes: <b>&minus;{money(account?.appliedCn ?? 0)}</b></span>}
+              {(account?.pendingCns ?? 0) > 0 && <span className="muted">Claims awaiting credit: <b>{money(account?.pendingCns ?? 0)}</b></span>}
+              <span>Net payable: <b>{money(account?.netOwed ?? account?.owed ?? 0)}</b></span>
             </footer>
           </section>
         </>
@@ -433,7 +632,7 @@ export function Distributors() {
           <div className="dist__overlay" onClick={() => setInfoOpen(false)} />
           <div className="dist__infocard" role="dialog" aria-label="Distributor details">
             <div className="dist__infohd">
-              <b>Distributor details</b>
+              <b>Distributor details &amp; terms</b>
               <button className="linklike" onClick={() => setInfoOpen(false)}>close</button>
             </div>
             <div className="dist__infobody">
@@ -441,6 +640,16 @@ export function Distributors() {
                 <span>Distributor</span>
                 <input value={account.distributor} disabled />
               </label>
+              <div className="dist__inforow">
+                <label className="dist__infofield">
+                  <span>Credit terms &amp; return policy</span>
+                  <input value={info.terms} onChange={(e) => setInfo((s) => ({ ...s, terms: e.target.value }))} placeholder="e.g. net 30 days, return 70%" />
+                </label>
+                <label className="dist__infofield">
+                  <span>Minimum order value (&#8377;)</span>
+                  <input type="number" min={0} value={info.minOrderRs} onChange={(e) => setInfo((s) => ({ ...s, minOrderRs: e.target.value }))} placeholder="e.g. 500" />
+                </label>
+              </div>
               <div className="dist__infofield">
                 <span>Phone number(s)</span>
                 {info.phones.map((ph, i) => (

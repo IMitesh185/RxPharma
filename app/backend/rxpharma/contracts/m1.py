@@ -21,6 +21,10 @@ class CatalogueProductInput(BaseModel):
     form: str
     pack: str = ""
     schedule: str = "otc"
+    hsn: str = ""
+    gstRateBps: int = Field(default=0, ge=0, le=10000)
+    mfr: str = ""
+    informalClues: str = ""
 
 
 class StartSaleInput(BaseModel):
@@ -28,6 +32,15 @@ class StartSaleInput(BaseModel):
     patientId: Optional[str] = None
     label: Optional[str] = None       # counter tag: a name or quick descriptor
     counter: Optional[int] = None     # counter slot 1..10
+
+
+class SaleSetCustomerInput(BaseModel):
+    saleId: str
+    customerId: Optional[str] = None
+    buyerName: str = ""
+    patientName: str = ""
+    collectorName: str = ""
+    payerName: str = ""
 
 
 class RelabelInput(BaseModel):
@@ -135,6 +148,24 @@ class SettleInput(BaseModel):
     customerName: str = Field(default="", max_length=160)
     customerAddress: str = Field(default="", max_length=400)
     prescriber: str = Field(default="", max_length=160)
+    buyerName: str = Field(default="", max_length=160)
+    buyerRelation: str = Field(default="", max_length=64)
+    learnHouseholdMember: bool = True
+    patientName: str = Field(default="", max_length=160)
+    collectorName: str = Field(default="", max_length=160)
+    payerName: str = Field(default="", max_length=160)
+    discretionNote: str = Field(default="", max_length=240)
+    approvalId: str = Field(default="", max_length=64)
+
+
+class CustomerReturnLineInput(BaseModel):
+    saleId: str
+    lineId: str
+    qty: int = Field(ge=1)
+    unit: Literal["strip", "tab", "unit"] = "tab"
+    reason: str = Field(default="", max_length=200)
+    restock: bool = True
+    overrideCaution: bool = False
 
 
 # --------------------------------------------------------------------------- #
@@ -170,9 +201,14 @@ class ProductView(BaseModel):
     strength: str
     form: str
     schedule: str
+    pack: str = ""
     packSize: int = 1        # units per pack (tablets per strip); 1 = sold whole
     stripsPerBox: int = 0    # strips in one outer box; 0 = not stated
     packKnown: bool = True   # False: tablets-per-strip was not in the pack text and is assumed
+    hsn: str = ""
+    gstRateBps: int = 0
+    mfr: str = ""
+    informalClues: str = ""
 
 
 class MedView(BaseModel):
@@ -185,6 +221,7 @@ class MedView(BaseModel):
     packSize: int = 1
     inStock: bool = False
     bestBatch: Optional[BatchRef] = None
+    lastMrp: Money = 0       # most recent known pack MRP (active or previously purchased)
 
 
 class SubstituteProposal(BaseModel):
@@ -224,6 +261,10 @@ class SaleView(BaseModel):
     customerId: Optional[str] = None
     patientId: Optional[str] = None
     label: Optional[str] = None      # counter tag (name/descriptor for recognition)
+    buyerName: str = ""
+    patientName: str = ""
+    collectorName: str = ""
+    payerName: str = ""
     counter: Optional[int] = None    # counter slot 1..10
     method: Optional[str] = None
     scheduled: bool = False

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { newCorrelation, runQuery, sendCommand } from "../ipc";
-import { VOICE_LANGS, useSpeech, type VoiceLang } from "../hooks/useSpeech";
+import { useSpeech } from "../hooks/useSpeech";
 import { usePhoneVoice } from "../hooks/usePhoneVoice";
 import type { SpokenCandidate, SpokenResult } from "../types";
 
@@ -27,12 +27,41 @@ function describePlan(candidate: SpokenCandidate): string {
  *  waits for Enter, because a speech engine can be wrong with confidence; a name that is only close
  *  asks for an explicit "Yes, this one". What happens to the quantity and batch is decided by the
  *  counter from the candidate's plan. */
-export function RequestLine({ disabled, onChoose, onMessage }: {
+export function RequestLine({
+  disabled,
+  onChoose,
+  onMessage,
+  onCommand,
+  inputRef,
+  value,
+  onValueChange,
+  onFocus,
+  onKeyDown,
+  ariaLabel,
+  ariaExpanded,
+  ariaControls,
+  ariaActivedescendant,
+}: {
   disabled?: boolean;
   onChoose: (candidate: SpokenCandidate, result: SpokenResult) => void;
   onMessage: (text: string) => void;
+  onCommand?: (heard: string, isSpoken: boolean) => boolean | Promise<boolean>;
+  inputRef?: RefObject<HTMLInputElement>;
+  value?: string;
+  onValueChange?: (value: string) => void;
+  onFocus?: () => void;
+  onKeyDown?: (event: ReactKeyboardEvent<HTMLInputElement>) => boolean;
+  ariaLabel?: string;
+  ariaExpanded?: boolean;
+  ariaControls?: string;
+  ariaActivedescendant?: string;
 }) {
-  const [text, setText] = useState("");
+  const [internalText, setInternalText] = useState("");
+  const text = value !== undefined ? value : internalText;
+  const setText = (next: string) => {
+    setInternalText(next);
+    onValueChange?.(next);
+  };
   const [choices, setChoices] = useState<SpokenResult | null>(null);
   const [preview, setPreview] = useState<{ result: SpokenResult; candidate: SpokenCandidate } | null>(null);
   const busy = useRef(false);
@@ -74,9 +103,17 @@ export function RequestLine({ disabled, onChoose, onMessage }: {
     busy.current = true;
     if (isSpoken) {
       record("cancelled");                                        // an earlier request still waiting is dropped by this one
-      spoken.current = { id: `utt-${newCorrelation()}`, heard, lang: phone?.lang ?? speech.lang, at: Date.now(), suggestedId: "", close: false };
     }
     try {
+      if (onCommand && await onCommand(heard, isSpoken)) {
+        setChoices(null);
+        setPreview(null);
+        setText("");
+        return;
+      }
+      if (isSpoken) {
+        spoken.current = { id: `utt-${newCorrelation()}`, heard, lang: phone?.lang ?? speech.lang, at: Date.now(), suggestedId: "", close: false };
+      }
       const alternatives = phone?.alternatives.length ? { alternatives: phone.alternatives } : {};
       const result = (await runQuery<SpokenResult>({ name: "inventory.interpretSpoken", params: { text: heard, ...alternatives } })).data;
       setPreview(null);
@@ -115,17 +152,36 @@ export function RequestLine({ disabled, onChoose, onMessage }: {
 
   return (
     <div className="billing__request">
-      <label className="billing__field billing__field--request">
-        <input aria-label="Say or type a request" placeholder="say it — “dolo 650 ten strips 2411”"
-          value={speech.listening && speech.interim ? speech.interim : text} disabled={disabled}
+      <label className="billing__field billing__field--search billing__field--request">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.2 4.2" /></svg>
+        <span className="sr-only">Say or type a request</span>
+        <input
+          ref={inputRef}
+          autoFocus={ Boolean(inputRef) }
+          aria-label={ariaLabel ?? "Say or type a request"}
+          role={ariaLabel ? "combobox" : undefined}
+          aria-autocomplete={ariaLabel ? "list" : undefined}
+          aria-expanded={ariaExpanded}
+          aria-controls={ariaControls}
+          aria-activedescendant={ariaActivedescendant}
+          placeholder="Say it or type it — brand, salt, or “dolo 650 ten strips 2411”"
+          value={speech.listening && speech.interim ? speech.interim : text}
+          disabled={disabled}
+          onFocus={onFocus}
           onChange={(event) => { setText(event.target.value); abandon(); }}
           onKeyDown={(event) => {
+            if (event.key === "Enter" && preview) {
+              event.preventDefault();
+              if (!close) choose(preview.candidate, preview.result);
+              return;
+            }
+            if (onKeyDown?.(event)) return;
             if (event.key === "Enter") {
               event.preventDefault();
-              if (preview && !close) choose(preview.candidate, preview.result);
-              else if (!preview) void interpret(text.trim(), false);
+              if (!preview) void interpret(text.trim(), false);
             } else if (event.key === "Escape") { abandon(); setText(""); }
-          }} />
+          }}
+        />
       </label>
       {speech.supported && (
         <span className="billing__voice">
@@ -136,12 +192,8 @@ export function RequestLine({ disabled, onChoose, onMessage }: {
             onPointerLeave={() => { if (speech.listening) speech.stop(); }}>
             {speech.listening ? "Listening\u2026" : "Talk"}
           </button>
-          <select aria-label="Spoken language" value={speech.lang} onChange={(event) => speech.setLang(event.target.value as VoiceLang)}>
-            {VOICE_LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-          </select>
         </span>
       )}
-      {speech.error && <div className="billing__voiceerr" role="alert">{speech.error}</div>}
       {preview && (
         <div className="billing__heard" role="group" aria-label="What was understood">
           <div>Heard &ldquo;{preview.result.heard}&rdquo;</div>

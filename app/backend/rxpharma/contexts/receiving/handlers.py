@@ -70,7 +70,7 @@ def _bind_line(ctx: HandlerContext, ln, distributor: str = "") -> tuple[str, str
         product = ctx.query("inventory.getProduct", {"id": alias["productId"]}) if alias else None
         if product:
             return alias["productId"], product.get("brand", "")
-        res = ctx.query("inventory.resolveProduct", {"name": ln.medName})
+        res = ctx.query("inventory.resolveProduct", {"name": ln.medName, "threshold": 0.95})
         best = (res or {}).get("best")
         if best:
             return best["productId"], best["brand"]
@@ -168,13 +168,26 @@ class BindLineHandler:
         product = ctx.query("inventory.getProduct", {"id": data.medId})
         if product is None:
             raise DomainRejection(ErrorCode.NOT_FOUND, "product", "no such medicine")
+        ln = inv.lines[data.lineId]
         ev = NewEvent(_INVOICE, data.invoiceId, "LineBound", {
             "invoiceId": data.invoiceId, "lineId": data.lineId, "medId": data.medId,
             "matchedBrand": product.get("brand", ""),
         })
         events = [ev]
+        # Learn this distributor spelling once confirmed by the pharmacist so future bills match automatically.
+        if ln.medName:
+            from ..ledger.catalogue import name_key
+            nk = name_key(ln.medName)
+            if nk:
+                events.append(NewEvent("catalogue", "names", "ProductNameConfirmed", {
+                    "name": ln.medName.strip(), "nameKey": nk, "action": "same", "productId": data.medId,
+                }))
+        # Enrich any missing master fields (HSN, GST, manufacturer) from the bill line.
+        if (ln.hsn and not product.get("hsn")) or (ln.gstRateBps and not product.get("gstRateBps")) or (ln.mfr and not product.get("mfr")):
+            events.append(NewEvent("product", data.medId, "ProductMasterEnriched", {
+                "productId": data.medId, "hsn": ln.hsn or "", "gstRateBps": int(ln.gstRateBps or 0), "mfr": ln.mfr or "",
+            }))
         if inv.provisional:            # now that the line names a medicine it can go on sale as unchecked stock
-            ln = inv.lines[data.lineId]
             events += provisional.lot_events(
                 ctx, invoice_id=data.invoiceId, distributor=inv.distributor, invoice_no=inv.invoiceNo,
                 invoice_date=inv.date, line_id=data.lineId, med_id=data.medId, batch_no=ln.batchNo, exp=ln.exp,
@@ -403,7 +416,9 @@ def _invoice_view(session: Session, invoice_id: str, line_versions: dict[str, in
         lines=[
             InvoiceLineView(
                 lineId=l.line_id, medId=l.med_id, medName=l.med_name, orderedQty=l.ordered_qty, freeQty=l.free_qty,
-                batchNo=l.batch_no, exp=l.exp, mrp=l.mrp, rate=l.rate, verified=l.verified,
+                batchNo=l.batch_no, exp=l.exp, mrp=l.mrp, rate=l.rate,
+                hsn=l.hsn or "", gstRateBps=int(l.gst_rate_bps or 0), mfr=l.mfr or "",
+                verified=l.verified,
                 receivedQty=l.received_qty, confidence=l.confidence, matchedBrand=l.matched_brand,
                 batches=[LineBatchView(**b) for b in json.loads(l.batches_json or "[]")],
                 version=versions.get(l.line_id, 0),
@@ -566,6 +581,45 @@ class GetSupplyByProductQuery:
         for med_id, distributor, rate, mrp, inv_no, date in rows:
             out[med_id] = {"distributor": distributor, "rate": rate, "mrp": mrp, "invoiceNo": inv_no, "date": date}
         return out
+
+
+class GetFloatingMrpsQuery:
+    """`receiving.getFloatingMrps` — latest MRP per medicine from unaccepted
+    (floating/mail-imported/unverified) bills so customer requests with upfront
+    payment flag the pharmacist to verify the incoming bill and show MRP delta."""
+
+    name = "receiving.getFloatingMrps"
+
+    def read(self, params: dict, session: Session) -> dict:
+        rows = session.execute(
+            select(
+                InvoiceLineRow.med_id, InvoiceLineRow.med_name, InvoiceRow.invoice_id,
+                InvoiceRow.invoice_no, InvoiceRow.distributor, InvoiceRow.date,
+                InvoiceRow.status, InvoiceLineRow.verified, InvoiceLineRow.mrp,
+            )
+            .join(InvoiceRow, InvoiceRow.invoice_id == InvoiceLineRow.invoice_id)
+            .where(InvoiceRow.status != "accepted", InvoiceLineRow.mrp > 0)
+            .order_by(InvoiceRow.date, InvoiceRow.invoice_id, InvoiceLineRow.id)
+        ).all()
+        by_med_id: dict[str, dict] = {}
+        by_name: dict[str, dict] = {}
+        for med_id, med_name, inv_id, inv_no, dist, dt, status, verified, mrp in rows:
+            entry = {
+                "medId": med_id or "",
+                "medName": med_name or "",
+                "invoiceId": inv_id,
+                "invoiceNo": inv_no,
+                "distributor": dist,
+                "date": dt,
+                "status": status,
+                "verified": bool(verified),
+                "mrp": int(mrp),
+            }
+            if med_id:
+                by_med_id[med_id] = entry
+            if med_name:
+                by_name[party_key(med_name)] = entry
+        return {"byMedId": by_med_id, "byName": by_name}
 
 
 class GetSuppliersForProductQuery:

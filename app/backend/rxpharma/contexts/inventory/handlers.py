@@ -55,6 +55,8 @@ class CatalogueProductHandler:
             "productId": pid, "brand": display_name(data.brand, data.strength), "molecule": data.molecule,
             "strength": data.strength, "form": data.form, "pack": data.pack,
             "schedule": data.schedule, "canonicalKey": key, "packSize": pack_size(data.form, data.pack),
+            "hsn": data.hsn.strip(), "gstRateBps": int(data.gstRateBps or 0), "mfr": data.mfr.strip(),
+            "informalClues": data.informalClues.strip(),
         })
         return HandlerResult(events=[event], result={"productId": pid})
 
@@ -187,8 +189,9 @@ def _purchase_cost(session: Session, batch: BatchLotRow) -> dict:
             InvoiceLineRow.med_id == batch.product_id,
         )
     ).scalars().all()
-    matching = [row for row in rows if row.batch_no == batch.batch_no or any(
-        item.get("batchNo") == batch.batch_no for item in json.loads(row.batches_json or "[]")
+    matching = [row for row in rows if row.batch_no == batch.batch_no or batch_key(row.batch_no) == batch_key(batch.batch_no) or any(
+        item.get("batchNo") == batch.batch_no or batch_key(item.get("batchNo", "")) == batch_key(batch.batch_no)
+        for item in json.loads(row.batches_json or "[]")
     )]
     if len(matching) != 1 or matching[0].rate <= 0:
         return unknown
@@ -349,23 +352,115 @@ class AllocateBatchQuery:
         return {"parts": parts, "short": left, "batchNo": picked.batch_no}
 
 
+def _parse_recovery_bps(terms: str) -> int | None:
+    """Extract an explicit return recovery percentage from recorded distributor terms
+    (e.g. 'return 65%', '70% return recovery', 'expiry credit 60%'). Never invent a rate."""
+    import re
+    if not terms:
+        return None
+    m = re.search(
+        r"(?:return|recovery|expiry|credit)[^0-9%]{0,24}?(\d{1,3})\s*%|(\d{1,3})\s*%\s*(?:return|recovery|expiry|credit)",
+        terms,
+        re.IGNORECASE,
+    )
+    if not m:
+        return None
+    pct = int(m.group(1) or m.group(2))
+    return pct * 100 if 0 < pct <= 100 else None
+
+
 class GetExpiringQuery:
     name = "inventory.getExpiring"
 
     def read(self, params: dict, session: Session) -> list[dict]:
+        from datetime import date, timedelta
+        from ..procurement import ProcDistributorRow
+        from ..receiving.projectors import InvoiceLineRow, InvoiceRow
+        from .returns import ReturnRow, _RETURN_WINDOW_DAYS
+
         rows = session.execute(
             select(BatchLotRow, HoldingRow)
             .join(HoldingRow, HoldingRow.batch_id == BatchLotRow.batch_id)
             .where(BatchLotRow.status.in_(("saleable", "short_dated", "expired")))
             .order_by(BatchLotRow.exp)
         ).all()
-        return [
-            ExpiringBatchView(
-                batchId=batch.batch_id, productId=batch.product_id, batchNo=batch.batch_no,
-                exp=batch.exp, qty=holding.qty, status=batch.status,
-            ).model_dump()
-            for batch, holding in rows
-        ]
+        products = {
+            p.product_id: p
+            for p in session.execute(select(ProductRow)).scalars()
+        }
+        inv_ids = {b.source_invoice_id for b, _ in rows if b.source_invoice_id}
+        invoices = {
+            inv.invoice_id: inv
+            for inv in session.execute(select(InvoiceRow).where(InvoiceRow.invoice_id.in_(inv_ids))).scalars()
+        } if inv_ids else {}
+        inv_lines_by_key: dict[tuple[str, str], list[InvoiceLineRow]] = {}
+        if inv_ids:
+            for il in session.execute(select(InvoiceLineRow).where(InvoiceLineRow.invoice_id.in_(inv_ids))).scalars():
+                inv_lines_by_key.setdefault((il.invoice_id, il.med_id), []).append(il)
+        dist_terms = {
+            d.name: (d.terms or "")
+            for d in session.execute(select(ProcDistributorRow)).scalars()
+        }
+        ret_by_batch = {
+            r.batch_id: r
+            for r in session.execute(select(ReturnRow)).scalars()
+        }
+        out: list[dict] = []
+        for batch, holding in rows:
+            prod = products.get(batch.product_id)
+            pack = max(int(prod.pack_size if prod else 1), 1)
+            inv = invoices.get(batch.source_invoice_id) if batch.source_invoice_id else None
+            distributor = inv.distributor if inv else ""
+            rate = 0
+            if batch.source_invoice_id:
+                bkey = batch_key(batch.batch_no)
+                cand_lines = inv_lines_by_key.get((batch.source_invoice_id, batch.product_id), [])
+                matching = [
+                    r for r in cand_lines
+                    if r.batch_no == batch.batch_no or batch_key(r.batch_no) == bkey or any(
+                        it.get("batchNo") == batch.batch_no or batch_key(it.get("batchNo", "")) == bkey
+                        for it in json.loads(r.batches_json or "[]")
+                    )
+                ]
+                if len(matching) == 1 and matching[0].rate > 0:
+                    rate = int(matching[0].rate)
+            qty = max(0, int(holding.qty or 0))
+            acq_val = round(qty * rate / pack) if rate > 0 and qty > 0 else 0
+            policy = dist_terms.get(distributor, "")
+            rec_bps = _parse_recovery_bps(policy)
+            est_rec = round(acq_val * rec_bps / 10000) if (rec_bps is not None and acq_val > 0) else None
+            try:
+                deadline = (date.fromisoformat(batch.exp) - timedelta(days=_RETURN_WINDOW_DAYS)).isoformat()
+            except ValueError:
+                deadline = ""
+            ret = ret_by_batch.get(batch.batch_id)
+            out.append(
+                ExpiringBatchView(
+                    batchId=batch.batch_id,
+                    productId=batch.product_id,
+                    brand=prod.brand if prod else batch.product_id,
+                    strength=prod.strength if prod else "",
+                    form=prod.form if prod else "",
+                    packSize=pack,
+                    batchNo=batch.batch_no,
+                    exp=batch.exp,
+                    qty=holding.qty,
+                    status=batch.status,
+                    sourceInvoiceId=batch.source_invoice_id or "",
+                    invoiceNo=inv.invoice_no if inv else "",
+                    invoiceDate=inv.date if inv else "",
+                    distributor=distributor,
+                    purchaseRate=rate,
+                    acquisitionValue=acq_val,
+                    returnDeadline=deadline,
+                    returnPolicy=policy,
+                    recoveryBps=rec_bps,
+                    estimatedRecovery=est_rec,
+                    returnId=ret.return_id if ret else "",
+                    returnStatus=ret.status if ret else "",
+                ).model_dump()
+            )
+        return out
 
 
 class IdentifyFromTextQuery:
@@ -465,8 +560,10 @@ class GetProductQuery:
             return None
         return ProductView(
             productId=row.product_id, brand=row.brand, molecule=row.molecule,
-            strength=row.strength, form=row.form, schedule=row.schedule, packSize=row.pack_size,
+            strength=row.strength, form=row.form, schedule=row.schedule, pack=row.pack, packSize=row.pack_size,
             stripsPerBox=strips_per_box(row.form, row.pack), packKnown=pack_known(row.form, row.pack),
+            hsn=row.hsn or "", gstRateBps=int(row.gst_rate_bps or 0), mfr=row.mfr or "",
+            informalClues=row.informal_clues or "",
         ).model_dump()
 
 
@@ -491,16 +588,21 @@ class GetRunningLowQuery:
                 .group_by(BatchLotRow.product_id)
             ).all()
         }
-        brands = {p.product_id: p.brand for p in session.execute(select(ProductRow)).scalars()}
+        prods = {p.product_id: p for p in session.execute(select(ProductRow)).scalars()}
+        explicit = params.get("level") is not None
         rows, finished, low = [], 0, 0
         for pid in carried:
             qty = on_hand.get(pid, 0)
+            pr = prods.get(pid)
+            pack = max(int(pr.pack_size or 1), 1) if pr is not None else 1
+            thresh = level if explicit else (pack * 3 if pack > 1 else 2)
+            brand = pr.brand if pr is not None else pid
             if qty <= 0:
                 finished += 1
-                rows.append({"productId": pid, "brand": brands.get(pid, pid), "onHand": 0})
-            elif qty <= level:
+                rows.append({"productId": pid, "brand": brand, "onHand": 0})
+            elif qty <= thresh:
                 low += 1
-                rows.append({"productId": pid, "brand": brands.get(pid, pid), "onHand": qty})
+                rows.append({"productId": pid, "brand": brand, "onHand": qty})
         rows.sort(key=lambda r: r["onHand"])   # finished first, then the lowest
         return {"level": level, "finished": finished, "low": low, "count": finished + low, "rows": rows}
 
@@ -525,7 +627,10 @@ class ListProductsQuery:
             {
                 "productId": p.product_id, "brand": p.brand, "molecule": p.molecule,
                 "strength": p.strength, "form": p.form, "schedule": p.schedule,
-                "packSize": p.pack_size, "onHand": on_hand.get(p.product_id, 0),
+                "pack": p.pack or "", "packSize": p.pack_size,
+                "hsn": p.hsn or "", "gstRateBps": int(p.gst_rate_bps or 0), "mfr": p.mfr or "",
+                "informalClues": p.informal_clues or "",
+                "onHand": on_hand.get(p.product_id, 0),
             }
             for p in session.execute(select(ProductRow)).scalars()
         ]
@@ -556,3 +661,207 @@ class GetCountFlagsQuery:
             }
             for batch, holding, brand in rows
         ]
+
+
+class CheckAvailabilityQuery:
+    """`inventory.checkAvailability {medId?, name?, q?}` — comprehensive availability
+    lookup for a medicine ("Check Augmentin 625"): returns catalogue identity,
+    recorded batches, total stock, set-aside customer reservations, usable stock,
+    confirmed incoming purchase-order quantities, and open customer requests."""
+    name = "inventory.checkAvailability"
+
+    def read(self, params: dict, session: Session) -> dict:
+        import re
+        from ..procurement import ProcCustomerOrderRow, ProcPORow
+
+        med_id = (params.get("medId") or "").strip()
+        raw_q = (params.get("name") or params.get("q") or "").strip()
+        raw_q = re.sub(r"^\s*(?:check(?:\s+stock(?:\s+of|\s+for)?)?|is\s+there|do\s+we\s+have)\b\s*", "", raw_q, flags=re.IGNORECASE).strip()
+
+        products = list(session.execute(select(ProductRow)).scalars())
+        target: ProductRow | None = None
+        candidates: list[dict] = []
+        ambiguous = False
+
+        if med_id:
+            target = session.get(ProductRow, med_id)
+        elif raw_q:
+            ranked = rank(raw_q, products)
+            seen: set[str] = set()
+            uniq = []
+            for c in ranked:
+                k = canonical_key(c.brand, c.strength, c.form)
+                if k in seen:
+                    continue
+                seen.add(k)
+                uniq.append(c)
+            candidates = [
+                {"productId": c.productId, "brand": c.brand, "molecule": c.molecule,
+                 "strength": c.strength, "form": c.form, "score": round(c.score, 3)}
+                for c in uniq[:5]
+            ]
+            if uniq:
+                best = uniq[0]
+                ambiguous = bool(len(uniq) >= 2 and uniq[1].score >= best.score - 1e-9)
+                if best.score >= 0.6 and not ambiguous:
+                    target = session.get(ProductRow, best.productId)
+            if target is None:
+                ql = raw_q.lower()
+                sub_matches = [p for p in products if ql in p.brand.lower() or ql in p.molecule.lower()]
+                if len(sub_matches) == 1:
+                    target = sub_matches[0]
+                elif len(sub_matches) > 1:
+                    ambiguous = True
+                    if not candidates:
+                        candidates = [
+                            {"productId": p.product_id, "brand": p.brand, "molecule": p.molecule,
+                             "strength": p.strength, "form": p.form, "score": 0.75}
+                            for p in sub_matches[:5]
+                        ]
+
+        if target is None:
+            return {
+                "query": raw_q or med_id,
+                "found": False,
+                "ambiguous": ambiguous,
+                "productId": "",
+                "brand": raw_q,
+                "molecule": "",
+                "strength": "",
+                "form": "",
+                "schedule": "",
+                "packSize": 1,
+                "onHand": 0,
+                "reservedUnits": 0,
+                "reservedFor": [],
+                "usableOnHand": 0,
+                "incomingUnits": 0,
+                "incomingOrders": [],
+                "openRequestUnits": 0,
+                "openRequests": [],
+                "available": False,
+                "batches": [],
+                "candidates": candidates,
+                "substitutes": [],
+            }
+
+        pid = target.product_id
+        pack = max(int(target.pack_size or 1), 1)
+        lot_rows = session.execute(
+            select(BatchLotRow, HoldingRow)
+            .join(HoldingRow, HoldingRow.batch_id == BatchLotRow.batch_id)
+            .where(BatchLotRow.product_id == pid)
+            .order_by(BatchLotRow.exp, BatchLotRow.batch_no)
+        ).all()
+
+        batch_list: list[dict] = []
+        on_hand = 0
+        for b, h in lot_rows:
+            is_saleable = b.status in ("saleable", "short_dated") and bool(h.saleable)
+            if is_saleable and h.qty > 0:
+                on_hand += int(h.qty)
+            batch_list.append({
+                "batchId": b.batch_id,
+                "batchNo": b.batch_no,
+                "exp": b.exp,
+                "mrp": b.mrp,
+                "qty": h.qty,
+                "status": b.status,
+                "locationId": h.location_id,
+                "provisional": bool(b.provisional),
+                "reservedUnits": 0,
+                "reservedFor": [],
+            })
+        _with_reservations(session, batch_list)
+
+        arrived_rows = list(session.execute(
+            select(ProcCustomerOrderRow).where(
+                ProcCustomerOrderRow.med_id == pid,
+                ProcCustomerOrderRow.status == "arrived",
+            )
+        ).scalars())
+        reserved_units = sum(int(r.reserved_units or 0) for r in arrived_rows)
+        reserved_for = [r.customer_name or "a customer" for r in arrived_rows if int(r.reserved_units or 0) > 0]
+        usable = max(0, on_hand - reserved_units)
+
+        incoming_orders: list[dict] = []
+        incoming_units = 0
+        for po in session.execute(select(ProcPORow).where(ProcPORow.status == "placed")).scalars():
+            for ln in json.loads(po.lines_json or "[]"):
+                if ln.get("medId") == pid:
+                    q_units = int(ln.get("qty") or 0)
+                    incoming_units += q_units
+                    incoming_orders.append({
+                        "poId": po.po_id,
+                        "distributor": po.distributor,
+                        "qty": q_units,
+                        "strips": -(-q_units // pack) if pack > 1 else q_units,
+                    })
+
+        open_req_rows = list(session.execute(
+            select(ProcCustomerOrderRow).where(
+                ProcCustomerOrderRow.med_id == pid,
+                ProcCustomerOrderRow.status.in_(("open", "ordered")),
+            )
+        ).scalars())
+        open_req_units = sum(int(r.qty or 0) for r in open_req_rows)
+        open_requests = [
+            {
+                "orderId": r.order_id,
+                "customerName": r.customer_name or "Customer",
+                "qty": r.qty,
+                "status": r.status,
+                "neededBy": r.needed_by or "",
+            }
+            for r in open_req_rows
+        ]
+
+        substitutes: list[dict] = []
+        if usable <= 0 and target.molecule:
+            for p in products:
+                if p.product_id == pid:
+                    continue
+                if (
+                    p.molecule.lower() == target.molecule.lower()
+                    and p.strength.lower() == target.strength.lower()
+                    and p.form.lower() == target.form.lower()
+                ):
+                    best_b = FindSaleableBatchQuery().read({"medId": p.product_id}, session)
+                    if best_b is not None:
+                        substitutes.append({
+                            "productId": p.product_id,
+                            "brand": p.brand,
+                            "molecule": p.molecule,
+                            "strength": p.strength,
+                            "form": p.form,
+                            "schedule": p.schedule,
+                            "packSize": p.pack_size,
+                            "inStock": True,
+                            "bestBatch": best_b,
+                        })
+
+        return {
+            "query": raw_q or med_id,
+            "found": True,
+            "ambiguous": False,
+            "productId": pid,
+            "brand": target.brand,
+            "molecule": target.molecule,
+            "strength": target.strength,
+            "form": target.form,
+            "schedule": target.schedule,
+            "packSize": pack,
+            "onHand": on_hand,
+            "reservedUnits": reserved_units,
+            "reservedFor": reserved_for,
+            "usableOnHand": usable,
+            "incomingUnits": incoming_units,
+            "incomingOrders": incoming_orders,
+            "openRequestUnits": open_req_units,
+            "openRequests": open_requests,
+            "available": usable > 0,
+            "batches": batch_list,
+            "candidates": candidates,
+            "substitutes": substitutes,
+        }
+
