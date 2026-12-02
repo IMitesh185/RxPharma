@@ -8,6 +8,8 @@
 **Audit branch:** `feature/deterministic-command-pipeline-stage-0-audit`  
 **Scope:** Existing implementation relevant to the proposed deterministic command pipeline. No production code, database schema, or existing workflow was changed in this stage.
 
+**Roadmap alignment:** The master engineering context on the audited baseline records its earlier intelligence Stage 1 and Stage 2 as complete, with **Stage 3 — Pharmacist Intent Catalogue** next. This Stage 0 is a fresh source verification for the newly scoped deterministic command-pipeline work; it does not invalidate or restart those earlier completed stages. The implementation stages below are the work breakdown for this pipeline and should be mapped onto the existing roadmap rather than treated as a competing roadmap.
+
 ## 1. Executive finding
 
 RxPharma already contains most of the foundations needed for a deterministic command pipeline:
@@ -153,7 +155,7 @@ Billing already owns sale and line operations, customer association, discounts, 
 ### Stage 0 — Repository audit
 **Complete.** This document records the source baseline, existing capabilities, trust boundaries, and constraints. No runtime code changed.
 
-### Stage 1 — Intent contracts and capability inventory
+### Pipeline Stage 1 — Intent contracts and capability inventory (aligns with the existing Stage 3 intent-catalogue milestone)
 Deliverables:
 - Enumerate every relevant registered command/query and its exact input/output contract.
 - Define a finite intent catalogue with required slots, optional slots, read/write classification, confirmation policy, and allowed capability mapping.
@@ -234,7 +236,7 @@ Exit criteria: no regression in existing pharmacy workflows and measured perform
 
 ## 10. Handoff to Stage 1
 
-Stage 1 should begin by building a **capability inventory**, not by creating the command router immediately. Inspect context registration functions and handler/query classes, then inspect the corresponding Pydantic contracts and frontend payloads. Produce a traceable matrix:
+Pipeline Stage 1 should begin by building a **capability inventory**, not by creating the command router immediately. Inspect context registration functions and handler/query classes, then inspect the corresponding Pydantic contracts and frontend payloads. Produce a traceable matrix:
 
 `intent -> required slots -> resolver/query -> confirmation policy -> existing command/query -> response contract -> tests`
 
