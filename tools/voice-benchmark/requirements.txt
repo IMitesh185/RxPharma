@@ -1,0 +1,6 @@
+# Isolated benchmark-only dependencies. Never add these to app/backend/requirements.txt.
+numpy>=1.26,<3
+psutil>=5.9,<8
+sherpa-onnx>=1.12,<2
+soundfile>=0.12,<1
+huggingface_hub>=0.27,<2
