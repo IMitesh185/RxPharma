@@ -1,0 +1,1 @@
+"""Offline ASR benchmark adapters."""
