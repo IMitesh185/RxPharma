@@ -141,7 +141,7 @@ Initial engineering gates (to be validated on the actual target machine):
 | Concurrent inferences | 1 |
 | Utterance duration | <= 10 seconds |
 | Warm latency | p95 <= utterance duration |
-| Memory | Must leave practical headroom for Electron, FastAPI and SQLite within 8 GB |
+| Memory | Must leave practical headroom for Electron, FastAPI and SQLite within 4 GB total |
 | Critical command fields | No silent corruption of medicine, strength or quantity; ambiguous output must be surfaced |
 | Offline operation | Works with network disconnected after installation |
 | License | Commercial redistribution permitted |
