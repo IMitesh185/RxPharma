@@ -22,10 +22,9 @@ ROOT = Path(__file__).resolve().parent
 
 def read_wav(path: Path, max_seconds: float) -> tuple[np.ndarray, int]:
     with wave.open(str(path), "rb") as wav:
-        channels = wav.getnchannels()
-        width = wav.getsampwidth()
-        rate = wav.getframerate()
-        frames = wav.getnframes()
+        channels, width, rate, frames = (
+            wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getnframes()
+        )
         if channels != 1 or width != 2 or rate != 16000:
             raise ValueError(
                 f"Expected mono 16-bit PCM at 16000 Hz; got channels={channels}, "
@@ -40,8 +39,7 @@ def read_wav(path: Path, max_seconds: float) -> tuple[np.ndarray, int]:
 
 
 def normalize(text: str) -> list[str]:
-    text = text.lower()
-    text = re.sub(r"[\W_]+", " ", text, flags=re.UNICODE)
+    text = re.sub(r"[\W_]+", " ", text.lower(), flags=re.UNICODE)
     return text.split()
 
 
@@ -110,7 +108,8 @@ def main() -> int:
     audio_root = (manifest_path.parent / manifest.get("audio_root", "audio")).resolve()
     model_root = ROOT / ".models" / "indicconformer"
     adapter_module = importlib.import_module(f"adapters.{args.adapter}")
-    adapter_class = getattr(adapter_module, "IndicConformer" if args.adapter == "indicconformer" else "SraVaani")
+    class_name = "IndicConformer" if args.adapter == "indicconformer" else "SraVaani"
+    adapter_class = getattr(adapter_module, class_name)
 
     process = psutil.Process()
     baseline_rss = process.memory_info().rss
@@ -128,6 +127,8 @@ def main() -> int:
                 "scenario": item.get("scenario"),
                 "status": "pending",
                 "reference": item.get("reference", ""),
+                "expected_critical_fields": json.dumps(item.get("expected", {}), ensure_ascii=False),
+                "critical_fields_review": "manual_required",
                 "hypothesis": "",
                 "wer": None,
                 "audio_seconds": None,
@@ -141,15 +142,17 @@ def main() -> int:
                 language = item["language"]
                 if args.adapter == "indicconformer" and language not in {"hi", "mr"}:
                     row["status"] = "unsupported_language"
-                    row["error"] = "IndicConformer baseline adapter only routes hi/mr; use a separate candidate for code-switch/English."
+                    row["error"] = (
+                        "IndicConformer baseline adapter only routes hi/mr; "
+                        "use a separate candidate for code-switch/English."
+                    )
                     rows.append(row)
                     continue
                 if language not in recognizers:
                     started = time.perf_counter()
                     recognizers[language] = adapter_class(model_root, language, args.threads)
                     load_seconds[language] = time.perf_counter() - started
-                audio_path = audio_root / item["file"]
-                samples, sample_rate = read_wav(audio_path, args.max_seconds)
+                samples, sample_rate = read_wav(audio_root / item["file"], args.max_seconds)
                 duration = len(samples) / sample_rate
                 started = time.perf_counter()
                 transcript = recognizers[language].transcribe(samples, sample_rate)
@@ -194,6 +197,7 @@ def main() -> int:
         "results": rows,
         "limitations": [
             "Process RSS is not total system memory or combined Electron/backend memory.",
+            "Critical pharmacy fields are exported for manual review; no parser is invoked.",
             "Run on the target i3/4 GB PC with RxPharma open for the release gate.",
             "WER normalization is basic; manually inspect pharmacy-critical fields.",
             "This run does not measure idle CPU after the recognizer is unloaded.",
