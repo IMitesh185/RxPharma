@@ -10,7 +10,7 @@ Build a standalone benchmark first. Do not implement the assistant API, determin
 
 The benchmark must answer one question:
 
-> Can a legally distributable, fully offline ASR model transcribe short Hindi, Marathi, English and code-mixed pharmacy utterances accurately and quickly enough on an 8 GB RAM / Intel i3 Windows machine?
+> Can a legally distributable, fully offline ASR model transcribe short Hindi, Marathi, English and code-mixed pharmacy utterances accurately and quickly enough on an 4 GB RAM / Intel Core i3 Windows machine?
 
 A model loading successfully is not a pass.
 
@@ -51,7 +51,22 @@ Language identification is optional and must not be in the critical path initial
 - `onecxi/vakgyata-base` may be evaluated as an optional language-routing experiment after the ASR baseline. Verify its current model card, exact artifact, runtime contract and Apache-2.0 notices before distribution.
 - The UI language selection remains the initial routing mechanism. A language-ID model must demonstrate a measurable improvement over this simpler baseline before it is adopted.
 
-## 4. Benchmark input contract
+## 4. Minimum supported hardware profile
+
+The product baseline is an **older Intel Core i3-class Windows PC with 4 GB system RAM**. This is a generic minimum-market target, not the developer's personal machine. Do not assume a recent i3, multiple high-performance cores, SSD, or spare memory.
+
+Design and evaluate against this constrained profile:
+
+- Windows 10/11, 64-bit, on an Intel Core i3-class CPU (older generations included).
+- 4 GB total physical RAM shared by Windows, Electron, FastAPI, SQLite and the speech subsystem.
+- CPU-only inference; no GPU/NPU requirement.
+- One active transcription at a time; no background inference while idle.
+- Keep the ASR model unloaded until voice input is activated where practical, then load once per active session and release it according to a measured memory policy. Model unload/reload costs must be measured.
+- A model that leaves insufficient memory for normal POS operation is rejected even if its transcription accuracy is good.
+
+The benchmark must report the available-memory headroom before model load, after model load, and at peak inference. Test with the desktop application and backend running together; isolated model-only measurements are insufficient.
+
+## 5. Benchmark input contract
 
 Use prerecorded test clips first; do not begin with a live microphone service.
 
@@ -62,7 +77,7 @@ Use prerecorded test clips first; do not begin with a live microphone service.
 - Keep original audio outside Git. Use synthetic or explicitly consented recordings; do not place identifiable customer/patient information in the benchmark corpus.
 - Include quiet speech, normal counter speech, background counter noise, near/far microphone distance, and varied speakers.
 
-## 5. Test corpus
+## 6. Test corpus
 
 Create a small versioned manifest (metadata only) with utterance IDs, expected language, transcript, duration and scenario. Audio can be stored locally and excluded from Git.
 
@@ -80,7 +95,7 @@ Include at least:
 
 Do not treat a translated general-language sentence set as a pharmacy benchmark.
 
-## 6. Runtime baseline
+## 7. Runtime baseline
 
 For ONNX Runtime candidates, start with:
 
@@ -104,7 +119,7 @@ The benchmark process must:
 
 If the chosen model requires Sherpa-ONNX or another compatible runtime, document that explicitly. Do not force a generic ONNX Runtime-only implementation if the model's decoder contract requires a different supported runtime. Any dependency expansion needs a separate review.
 
-## 7. Measurements and pass/fail gates
+## 8. Measurements and pass/fail gates
 
 Report per-language and per-scenario results:
 
@@ -133,7 +148,7 @@ Initial engineering gates (to be validated on the actual target machine):
 
 These are release gates, not claims about current model performance. A model that misses command-field accuracy is not acceptable even if its WER is attractive.
 
-## 8. Deliverables
+## 9. Deliverables
 
 Stage 1 should produce:
 
@@ -145,7 +160,7 @@ Stage 1 should produce:
 
 No production dependency changes, model downloads, API routes, database schema changes, or existing voice-path modifications are in scope until the benchmark gate passes.
 
-## 9. Follow-on stages (not part of this branch's initial scope)
+## 10. Follow-on stages (not part of this branch's initial scope)
 
 1. Audio capture spike in packaged Electron using raw PCM capture (not Web Speech API).
 2. Optional VAD segmentation, tested for first/last-word clipping.
@@ -154,7 +169,7 @@ No production dependency changes, model downloads, API routes, database schema c
 5. API integration through existing application services and confirmation UI.
 6. Offline Windows packaging and clean-machine verification.
 
-## 10. Stage 1 completion checklist
+## 11. Stage 1 completion checklist
 
 - [ ] Exact candidate artifacts and immutable revisions recorded.
 - [ ] Commercial license and redistribution rights verified.
