@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "audio_root": "audio",
+  "sample_rate": 16000,
+  "max_duration_seconds": 10,
+  "utterances": [
+    {
+      "id": "hi_001",
+      "file": "hi_001.wav",
+      "language": "hi",
+      "scenario": "hindi_pharmacy_counter",
+      "reference": "पैरासिटामोल पाँच सौ की दस गोली देना",
+      "expected": {
+        "medicine": "paracetamol",
+        "strength": "500 mg",
+        "quantity": 10,
+        "unit": "tablet"
+      }
+    },
+    {
+      "id": "mr_001",
+      "file": "mr_001.wav",
+      "language": "mr",
+      "scenario": "marathi_pharmacy_counter",
+      "reference": "पॅरासिटामॉल पाचशेच्या दहा गोळ्या द्या",
+      "expected": {
+        "medicine": "paracetamol",
+        "strength": "500 mg",
+        "quantity": 10,
+        "unit": "tablet"
+      }
+    },
+    {
+      "id": "hi_en_001",
+      "file": "hi_en_001.wav",
+      "language": "hi-hinglish",
+      "scenario": "hinglish_code_switch",
+      "reference": "भैया paracetamol 500 mg की एक strip देना",
+      "expected": {
+        "medicine": "paracetamol",
+        "strength": "500 mg",
+        "quantity": 1,
+        "unit": "strip"
+      }
+    }
+  ]
+}
