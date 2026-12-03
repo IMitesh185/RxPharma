@@ -123,13 +123,22 @@ Whisper Base Q5_1 (after downloading it):
 python benchmark.py --adapter whisper_cpp --manifest corpus\manifest.json --threads 2 --whisper-cli "C:\path\to\whisper-cli.exe" --whisper-model ".models\whisper.cpp\ggml-base-q5_1.bin"
 ```
 
-Optional read-only SQLite footprint snapshot:
+Optional full-app and SQLite footprint snapshot:
+
+First, find the running RxPharma/Electron and backend PIDs in PowerShell:
 
 ```powershell
-python benchmark.py --adapter whisper_cpp --manifest corpus\manifest.json --threads 2 --whisper-cli "C:\path\to\whisper-cli.exe" --db-path "C:\path\to\RxPharma.db"
+Get-Process | Where-Object { $_.ProcessName -match 'RxPharma|electron|python' } |
+  Select-Object ProcessName, Id, WorkingSet64
 ```
 
-The DB option only stats the database, `-wal` and `-shm` files. It does not open or modify SQLite. Omit it if you do not want to provide a DB path; the report then marks DB metrics as not supplied.
+Then pass the relevant desktop-main/renderer and backend PIDs (repeat `--watch-pid` for each) and the existing SQLite path:
+
+```powershell
+python benchmark.py --adapter whisper_cpp --manifest corpus\manifest.json --threads 2 --whisper-cli "C:\path\to\whisper-cli.exe" --watch-pid 1234 --watch-pid 5678 --db-path "C:\path\to\RxPharma.db"
+```
+
+The watcher samples each supplied PID and its descendants. System-wide available RAM remains the combined signal if Electron uses multiple processes. The DB option only stats the database, `-wal` and `-shm` files; it does not open or modify SQLite. Omit it if you do not want to provide a DB path; the report then marks DB metrics as not supplied.
 
 ## 8. What each result contains
 
