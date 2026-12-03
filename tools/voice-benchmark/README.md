@@ -144,12 +144,13 @@ The watcher samples each supplied PID and its descendants. System-wide available
 
 JSON report and CSV rows are written under ignored `results/`.
 
-- Per clip: reference, hypothesis, WER, CER, scenario, inference duration, RTF, status, errors and manual critical-field review placeholder.
+- Per clip: reference, hypothesis, WER, CER, scenario, annotated language-switch sequence/reference segments, inference duration, RTF, status, errors and manual critical-field review placeholder.
+- The CSV repeats run-level RAM, CPU, model/corpus disk and SQLite before/after/delta metrics on each row so runs can be compared in a spreadsheet.
 - Process memory: Python + descendants' sampled peak RSS and USS, so whisper-cli is included; optional watched RxPharma PIDs and their descendants are reported separately and combined.
 - System memory: total RAM, baseline and minimum sampled available RAM, memory percentage and swap usage.
 - CPU: sampled process-tree CPU utilization.
 - Storage: model/runtime file bytes, audio corpus bytes, result-directory bytes.
-- Optional DB: SQLite database, WAL and SHM file sizes and combined footprint.
+- Optional DB: SQLite database, WAL and SHM file sizes before and after the run, combined footprint and byte delta.
 - Hardware: OS/platform, processor string and logical/physical CPU counts.
 
 **Important latency caveat:** this first whisper.cpp adapter invokes the CLI for each utterance, so its measured utterance latency includes process startup, model load and decode. Do not compare that directly with IndicConformer's warm in-process latency as if they were equivalent. Treat it as CLI end-to-end latency. A persistent Whisper runtime/server adapter is a separate follow-up if accuracy and memory justify it.
