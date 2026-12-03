@@ -136,7 +136,7 @@ The DB option only stats the database, `-wal` and `-shm` files. It does not open
 JSON report and CSV rows are written under ignored `results/`.
 
 - Per clip: reference, hypothesis, WER, CER, scenario, inference duration, RTF, status, errors and manual critical-field review placeholder.
-- Process memory: Python + descendants' sampled peak RSS and USS, so whisper-cli is included.
+- Process memory: Python + descendants' sampled peak RSS and USS, so whisper-cli is included; optional watched RxPharma PIDs and their descendants are reported separately and combined.
 - System memory: total RAM, baseline and minimum sampled available RAM, memory percentage and swap usage.
 - CPU: sampled process-tree CPU utilization.
 - Storage: model/runtime file bytes, audio corpus bytes, result-directory bytes.
