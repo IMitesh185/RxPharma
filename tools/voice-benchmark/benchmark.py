@@ -1,4 +1,4 @@
-"""Run the offline ASR benchmark and emit local JSON/CSV measurements."""
+"""Run isolated ASR comparisons and capture process, system, and storage metrics."""
 from __future__ import annotations
 
 import argparse
@@ -34,57 +34,125 @@ def read_wav(path: Path, max_seconds: float) -> tuple[np.ndarray, int]:
         if frames == 0 or duration > max_seconds:
             raise ValueError(f"Invalid duration {duration:.2f}s for {path}")
         raw = wav.readframes(frames)
-    samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
-    return samples, rate
+    return np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0, rate
 
 
 def normalize(text: str) -> list[str]:
-    text = re.sub(r"[\W_]+", " ", text.lower(), flags=re.UNICODE)
-    return text.split()
+    return re.sub(r"[\W_]+", " ", text.lower(), flags=re.UNICODE).split()
 
 
-def wer(reference: str, hypothesis: str) -> float | None:
-    ref, hyp = normalize(reference), normalize(hypothesis)
-    if not ref:
-        return None
-    previous = list(range(len(hyp) + 1))
-    for i, token in enumerate(ref, 1):
+def edit_distance(reference: list[str], hypothesis: list[str]) -> int:
+    previous = list(range(len(hypothesis) + 1))
+    for i, token in enumerate(reference, 1):
         current = [i]
-        for j, candidate in enumerate(hyp, 1):
+        for j, candidate in enumerate(hypothesis, 1):
             current.append(min(
                 current[-1] + 1,
                 previous[j] + 1,
                 previous[j - 1] + (token != candidate),
             ))
         previous = current
-    return previous[-1] / len(ref)
+    return previous[-1]
+
+
+def wer(reference: str, hypothesis: str) -> float | None:
+    ref, hyp = normalize(reference), normalize(hypothesis)
+    return edit_distance(ref, hyp) / len(ref) if ref else None
+
+
+def cer(reference: str, hypothesis: str) -> float | None:
+    ref = "".join(normalize(reference))
+    hyp = "".join(normalize(hypothesis))
+    return edit_distance(list(ref), list(hyp)) / len(ref) if ref else None
+
+
+def folder_bytes(path: Path) -> int:
+    if not path.exists():
+        return 0
+    if path.is_file():
+        return path.stat().st_size
+    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+
+
+def database_footprint(db_path: Path | None) -> dict[str, Any]:
+    if db_path is None:
+        return {
+            "provided": False,
+            "database_path": None,
+            "database_bytes": None,
+            "wal_bytes": None,
+            "shm_bytes": None,
+            "total_bytes": None,
+            "note": "No database path supplied; DB metrics are not applicable to this isolated run.",
+        }
+    candidates = {
+        "database_bytes": db_path,
+        "wal_bytes": Path(str(db_path) + "-wal"),
+        "shm_bytes": Path(str(db_path) + "-shm"),
+    }
+    sizes = {
+        key: path.stat().st_size if path.is_file() else 0
+        for key, path in candidates.items()
+    }
+    return {
+        "provided": True,
+        "database_path": str(db_path),
+        **sizes,
+        "total_bytes": sum(sizes.values()),
+        "note": "Read-only file-size snapshot; benchmark does not open or modify the database.",
+    }
 
 
 class ProcessMonitor:
+    """Samples this process plus descendants (including the whisper.cpp CLI child)."""
     def __init__(self):
-        self.process = psutil.Process()
-        self.peak_rss = self.process.memory_info().rss
+        self.root = psutil.Process()
+        self.peak_tree_rss = 0
+        self.peak_tree_uss = 0
         self.cpu_samples: list[float] = []
+        self.system_available_samples: list[int] = []
+        self.system_percent_samples: list[float] = []
+        self.swap_used_samples: list[int] = []
         self.stop_event = threading.Event()
         self.thread = threading.Thread(target=self._sample, daemon=True)
 
     def _sample(self):
-        while not self.stop_event.wait(0.2):
+        while not self.stop_event.wait(0.1):
             try:
-                self.peak_rss = max(self.peak_rss, self.process.memory_info().rss)
-                self.cpu_samples.append(self.process.cpu_percent(None))
+                processes = [self.root, *self.root.children(recursive=True)]
+                rss = uss = cpu = 0.0
+                for proc in processes:
+                    try:
+                        rss += proc.memory_info().rss
+                        try:
+                            uss += proc.memory_full_info().uss
+                        except (psutil.Error, AttributeError):
+                            pass
+                        cpu += proc.cpu_percent(None)
+                    except psutil.Error:
+                        continue
+                self.peak_tree_rss = max(self.peak_tree_rss, int(rss))
+                self.peak_tree_uss = max(self.peak_tree_uss, int(uss))
+                self.cpu_samples.append(cpu)
+                vm = psutil.virtual_memory()
+                self.system_available_samples.append(vm.available)
+                self.system_percent_samples.append(vm.percent)
+                self.swap_used_samples.append(psutil.swap_memory().used)
             except psutil.Error:
-                break
+                continue
 
     def start(self):
-        self.process.cpu_percent(None)
+        self.root.cpu_percent(None)
         self.thread.start()
 
     def stop(self):
         self.stop_event.set()
-        self.thread.join(timeout=1)
+        self.thread.join(timeout=2)
         try:
-            self.peak_rss = max(self.peak_rss, self.process.memory_info().rss)
+            self.peak_tree_rss = max(
+                self.peak_tree_rss,
+                sum(p.memory_info().rss for p in [self.root, *self.root.children(recursive=True)] if p.is_running()),
+            )
         except psutil.Error:
             pass
 
@@ -95,10 +163,16 @@ def percentile(values: list[float], p: float) -> float | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--adapter", choices=["indicconformer", "sravaani"], required=True)
+    parser.add_argument("--adapter", choices=["indicconformer", "whisper_cpp"], required=True)
     parser.add_argument("--manifest", type=Path, required=True)
-    parser.add_argument("--threads", type=int, choices=[1, 2], default=2)
+    parser.add_argument("--threads", type=int, choices=[1, 2, 4], default=2)
     parser.add_argument("--max-seconds", type=float, default=10.0)
+    parser.add_argument("--whisper-cli", type=Path)
+    parser.add_argument("--whisper-model", type=Path)
+    parser.add_argument(
+        "--db-path", type=Path,
+        help="Optional existing RxPharma SQLite DB path; only DB/WAL/SHM file sizes are read.",
+    )
     args = parser.parse_args()
 
     manifest_path = args.manifest.resolve()
@@ -106,18 +180,29 @@ def main() -> int:
     if manifest.get("schema_version") != 1:
         raise SystemExit("Unsupported manifest schema_version; expected 1")
     audio_root = (manifest_path.parent / manifest.get("audio_root", "audio")).resolve()
-    model_root = ROOT / ".models" / "indicconformer"
-    adapter_module = importlib.import_module(f"adapters.{args.adapter}")
-    class_name = "IndicConformer" if args.adapter == "indicconformer" else "SraVaani"
-    adapter_class = getattr(adapter_module, class_name)
+    if args.adapter == "indicconformer":
+        model_root = ROOT / ".models" / "indicconformer"
+    else:
+        model_root = ROOT / ".models" / "whisper.cpp"
+    module_name = "adapters.indicconformer" if args.adapter == "indicconformer" else "adapters.whisper_cpp"
+    class_name = "IndicConformer" if args.adapter == "indicconformer" else "WhisperCpp"
+    adapter_class = getattr(importlib.import_module(module_name), class_name)
 
-    process = psutil.Process()
-    baseline_rss = process.memory_info().rss
+    whisper_cli = args.whisper_cli
+    whisper_model = args.whisper_model or (model_root / "ggml-small-q5_1.bin")
+    if args.adapter == "whisper_cpp" and whisper_cli is None:
+        raise SystemExit("Whisper requires --whisper-cli <path-to-whisper-cli.exe>")
+
+    baseline_system = psutil.virtual_memory()
+    baseline_process_rss = psutil.Process().memory_info().rss
     monitor = ProcessMonitor()
     monitor.start()
     recognizers: dict[str, Any] = {}
     load_seconds: dict[str, float] = {}
     rows: list[dict[str, Any]] = []
+    model_file_bytes = folder_bytes(model_root)
+    if args.adapter == "whisper_cpp":
+        model_file_bytes += whisper_cli.stat().st_size if whisper_cli and whisper_cli.is_file() else 0
 
     try:
         for item in manifest.get("utterances", []):
@@ -131,11 +216,13 @@ def main() -> int:
                 "critical_fields_review": "manual_required",
                 "hypothesis": "",
                 "wer": None,
+                "cer": None,
                 "audio_seconds": None,
                 "inference_seconds": None,
                 "rtf": None,
                 "load_seconds": None,
                 "process_rss_mb_after": None,
+                "system_available_mb_after": None,
                 "error": "",
             }
             try:
@@ -143,33 +230,43 @@ def main() -> int:
                 if args.adapter == "indicconformer" and language not in {"hi", "mr"}:
                     row["status"] = "unsupported_language"
                     row["error"] = (
-                        "IndicConformer baseline adapter only routes hi/mr; "
-                        "use a separate candidate for code-switch/English."
+                        "IndicConformer adapter routes one language model (hi or mr). "
+                        "For mixed-language clips, set language to the dominant-language "
+                        "route and retain the mixed-language reference/scenario."
                     )
                     rows.append(row)
                     continue
-                if language not in recognizers:
+                cache_key = language if args.adapter == "indicconformer" else "auto"
+                if cache_key not in recognizers:
                     started = time.perf_counter()
-                    recognizers[language] = adapter_class(model_root, language, args.threads)
-                    load_seconds[language] = time.perf_counter() - started
+                    if args.adapter == "indicconformer":
+                        recognizers[cache_key] = adapter_class(model_root, language, args.threads)
+                    else:
+                        recognizers[cache_key] = adapter_class(
+                            model_root, language, args.threads,
+                            cli_path=whisper_cli, model_path=whisper_model,
+                        )
+                    load_seconds[cache_key] = time.perf_counter() - started
                 samples, sample_rate = read_wav(audio_root / item["file"], args.max_seconds)
                 duration = len(samples) / sample_rate
                 started = time.perf_counter()
-                transcript = recognizers[language].transcribe(samples, sample_rate)
+                transcript = recognizers[cache_key].transcribe(samples, sample_rate)
                 elapsed = time.perf_counter() - started
                 row.update({
                     "status": "ok",
                     "hypothesis": transcript,
                     "wer": wer(row["reference"], transcript),
+                    "cer": cer(row["reference"], transcript),
                     "audio_seconds": duration,
                     "inference_seconds": elapsed,
                     "rtf": elapsed / duration,
-                    "load_seconds": load_seconds[language],
+                    "load_seconds": load_seconds[cache_key],
                 })
             except Exception as exc:
                 row["status"] = "error"
                 row["error"] = f"{type(exc).__name__}: {exc}"
-            row["process_rss_mb_after"] = process.memory_info().rss / (1024 * 1024)
+            row["process_rss_mb_after"] = psutil.Process().memory_info().rss / (1024 * 1024)
+            row["system_available_mb_after"] = psutil.virtual_memory().available / (1024 * 1024)
             rows.append(row)
     finally:
         monitor.stop()
@@ -179,15 +276,57 @@ def main() -> int:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     successful = [r for r in rows if r["status"] == "ok"]
     latencies = [r["inference_seconds"] for r in successful]
+    final_system = psutil.virtual_memory()
+    audio_bytes = folder_bytes(audio_root)
+    db_metrics = database_footprint(args.db_path.resolve() if args.db_path else None)
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "adapter": args.adapter,
         "threads": args.threads,
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "manifest": str(manifest_path),
-        "baseline_process_rss_mb": baseline_rss / (1024 * 1024),
-        "peak_process_rss_mb": monitor.peak_rss / (1024 * 1024),
-        "mean_sampled_cpu_percent": statistics.mean(monitor.cpu_samples) if monitor.cpu_samples else None,
+        "hardware": {
+            "platform": __import__("platform").platform(),
+            "processor": __import__("platform").processor(),
+            "logical_cpu_count": psutil.cpu_count(logical=True),
+            "physical_cpu_count": psutil.cpu_count(logical=False),
+            "total_ram_mb": round(baseline_system.total / (1024 * 1024), 1),
+        },
+        "memory": {
+            "baseline_python_process_rss_mb": baseline_process_rss / (1024 * 1024),
+            "peak_process_tree_rss_mb": monitor.peak_tree_rss / (1024 * 1024),
+            "peak_process_tree_uss_mb": monitor.peak_tree_uss / (1024 * 1024),
+            "baseline_system_available_mb": baseline_system.available / (1024 * 1024),
+            "minimum_sampled_system_available_mb": (
+                min(monitor.system_available_samples) / (1024 * 1024)
+                if monitor.system_available_samples else None
+            ),
+            "baseline_system_memory_percent": baseline_system.percent,
+            "peak_sampled_system_memory_percent": (
+                max(monitor.system_percent_samples) if monitor.system_percent_samples else None
+            ),
+            "peak_sampled_swap_used_mb": (
+                max(monitor.swap_used_samples) / (1024 * 1024)
+                if monitor.swap_used_samples else None
+            ),
+            "final_system_available_mb": final_system.available / (1024 * 1024),
+        },
+        "cpu": {
+            "mean_sampled_process_tree_cpu_percent": (
+                statistics.mean(monitor.cpu_samples) if monitor.cpu_samples else None
+            ),
+            "peak_sampled_process_tree_cpu_percent": (
+                max(monitor.cpu_samples) if monitor.cpu_samples else None
+            ),
+        },
+        "storage": {
+            "model_and_runtime_bytes": model_file_bytes,
+            "model_and_runtime_mb": round(model_file_bytes / (1024 * 1024), 2),
+            "audio_corpus_bytes": audio_bytes,
+            "audio_corpus_mb": round(audio_bytes / (1024 * 1024), 2),
+            "results_directory_bytes_before_this_report": folder_bytes(results_dir),
+            "database": db_metrics,
+        },
         "cold_load_seconds_by_language": load_seconds,
         "warm_latency_p50_seconds": percentile(latencies, 50),
         "warm_latency_p95_seconds": percentile(latencies, 95),
@@ -196,11 +335,12 @@ def main() -> int:
         "failed_utterances": sum(r["status"] == "error" for r in rows),
         "results": rows,
         "limitations": [
-            "Process RSS is not total system memory or combined Electron/backend memory.",
-            "Critical pharmacy fields are exported for manual review; no parser is invoked.",
-            "Run on the target i3/4 GB PC with RxPharma open for the release gate.",
-            "WER normalization is basic; manually inspect pharmacy-critical fields.",
-            "This run does not measure idle CPU after the recognizer is unloaded.",
+            "Process-tree sampling includes whisper.cpp child processes but may miss very short-lived peaks.",
+            "System RAM metrics include Windows and unrelated background applications; close unrelated workloads for repeatability.",
+            "SQLite DB/WAL/SHM are measured by read-only file stat only when --db-path is supplied; no database is opened or modified.",
+            "WER/CER are text similarity indicators; manually inspect code-switch segments and pharmacy-critical fields.",
+            "IndicConformer mixed-language tests use the manifest's dominant-language route; it is not a true multilingual decoder.",
+            "Run on target hardware with RxPharma open to measure the combined application working set.",
         ],
     }
     json_path = results_dir / f"results-{stamp}.json"
@@ -214,7 +354,10 @@ def main() -> int:
 
     print(f"Adapter: {args.adapter}; threads: {args.threads}")
     print(f"OK: {len(successful)} | unsupported: {report['unsupported_utterances']} | errors: {report['failed_utterances']}")
-    print(f"Peak benchmark-process RSS: {report['peak_process_rss_mb']:.1f} MB")
+    print(f"Peak process-tree RSS: {report['memory']['peak_process_tree_rss_mb']:.1f} MB")
+    print(f"Minimum system available RAM: {report['memory']['minimum_sampled_system_available_mb']}")
+    print(f"Model/runtime footprint: {report['storage']['model_and_runtime_mb']:.1f} MB")
+    print(f"DB footprint: {db_metrics['total_bytes']} bytes (None means not supplied)")
     print(f"Warm p50/p95: {report['warm_latency_p50_seconds']} / {report['warm_latency_p95_seconds']} seconds")
     print(f"JSON: {json_path}")
     print(f"CSV:  {csv_path}")
