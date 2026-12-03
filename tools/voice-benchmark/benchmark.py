@@ -359,7 +359,7 @@ def main() -> int:
             "results_directory_bytes_before_this_report": folder_bytes(results_dir),
             "database": db_metrics,
         },
-        "cold_adapter_init_seconds_by_language": adapter_init_seconds,
+        "adapter_initialization_seconds_by_route": adapter_init_seconds,
         "measured_utterance_latency_p50_seconds": percentile(latencies, 50),
         "measured_utterance_latency_p95_seconds": percentile(latencies, 95),
         "successful_utterances": len(successful),
