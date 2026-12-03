@@ -1,4 +1,4 @@
-"""whisper.cpp CLI adapter. The CLI is measured as a child process by benchmark.py."""
+"""whisper.cpp CLI adapter; process-tree memory is sampled by benchmark.py."""
 from __future__ import annotations
 
 import subprocess
@@ -39,14 +39,14 @@ class WhisperCpp:
             sf.write(audio_path, samples, sample_rate, subtype="PCM_16")
             command = [
                 str(self.cli_path),
-                "--model", str(self.model_path),
-                "--file", str(audio_path),
-                "--language", "auto",
-                "--threads", str(self.threads),
-                "--no-timestamps",
-                "--output-txt",
-                "--output-file", str(output_prefix),
-                "--no-prints",
+                "-m", str(self.model_path),
+                "-f", str(audio_path),
+                "-l", "auto",
+                "-t", str(self.threads),
+                "-nt",
+                "-otxt",
+                "-of", str(output_prefix),
+                "-np",
             ]
             completed = subprocess.run(
                 command,
