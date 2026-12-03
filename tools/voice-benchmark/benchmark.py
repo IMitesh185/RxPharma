@@ -215,7 +215,7 @@ def main() -> int:
     monitor = ProcessMonitor(args.watch_pid)
     monitor.start()
     recognizers: dict[str, Any] = {}
-    load_seconds: dict[str, float] = {}
+    adapter_init_seconds: dict[str, float] = {}
     rows: list[dict[str, Any]] = []
     model_file_bytes = folder_bytes(model_root)
     if args.adapter == "whisper_cpp":
@@ -241,7 +241,7 @@ def main() -> int:
                 "audio_seconds": None,
                 "inference_seconds": None,
                 "rtf": None,
-                "load_seconds": None,
+                "adapter_init_seconds": None,
                 "process_rss_mb_after": None,
                 "system_available_mb_after": None,
                 "error": "",
@@ -267,7 +267,7 @@ def main() -> int:
                             model_root, language, args.threads,
                             cli_path=whisper_cli, model_path=whisper_model,
                         )
-                    load_seconds[cache_key] = time.perf_counter() - started
+                    adapter_init_seconds[cache_key] = time.perf_counter() - started
                 samples, sample_rate = read_wav(audio_root / item["file"], args.max_seconds)
                 duration = len(samples) / sample_rate
                 started = time.perf_counter()
@@ -281,7 +281,7 @@ def main() -> int:
                     "audio_seconds": duration,
                     "inference_seconds": elapsed,
                     "rtf": elapsed / duration,
-                    "load_seconds": load_seconds[cache_key],
+                    "adapter_init_seconds": adapter_init_seconds[cache_key],
                 })
             except Exception as exc:
                 row["status"] = "error"
@@ -359,9 +359,9 @@ def main() -> int:
             "results_directory_bytes_before_this_report": folder_bytes(results_dir),
             "database": db_metrics,
         },
-        "cold_load_seconds_by_language": load_seconds,
-        "warm_latency_p50_seconds": percentile(latencies, 50),
-        "warm_latency_p95_seconds": percentile(latencies, 95),
+        "cold_adapter_init_seconds_by_language": adapter_init_seconds,
+        "measured_utterance_latency_p50_seconds": percentile(latencies, 50),
+        "measured_utterance_latency_p95_seconds": percentile(latencies, 95),
         "successful_utterances": len(successful),
         "unsupported_utterances": sum(r["status"] == "unsupported_language" for r in rows),
         "failed_utterances": sum(r["status"] == "error" for r in rows),
@@ -405,8 +405,8 @@ def main() -> int:
     print(f"Peak combined RSS: {report['memory']['peak_combined_benchmark_and_watched_app_rss_mb']:.1f} MB")
     print(f"Minimum system available RAM: {report['memory']['minimum_sampled_system_available_mb']}")
     print(f"Model/runtime footprint: {report['storage']['model_and_runtime_mb']:.1f} MB")
-    print(f"DB footprint: {db_metrics['total_bytes']} bytes (None means not supplied)")
-    print(f"Warm p50/p95: {report['warm_latency_p50_seconds']} / {report['warm_latency_p95_seconds']} seconds")
+    print(f"DB footprint after run: {db_metrics_after['total_bytes']} bytes (None means not supplied)")
+    print(f"Measured utterance latency p50/p95: {report['measured_utterance_latency_p50_seconds']} / {report['measured_utterance_latency_p95_seconds']} seconds")
     print(f"JSON: {json_path}")
     print(f"CSV:  {csv_path}")
     return 0 if successful else 2
