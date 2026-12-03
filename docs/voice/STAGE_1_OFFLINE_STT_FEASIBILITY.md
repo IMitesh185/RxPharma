@@ -1,124 +1,97 @@
-# Voice STT Stage 1 — Offline Feasibility Plan
+# Voice STT Stage 1 — Offline ASR Feasibility
 
-**Branch:** `feature/voice-stt-stage-1-feasibility`  
-**Status:** Benchmark-only; no production integration  
-**Scope:** Prove an offline Hindi, Marathi, English and code-mixed pharmacy speech-to-text path on the minimum target PC before adding production dependencies or changing the existing voice workflow.
+**Active benchmark branch:** `feature/voice-whisper-comparator`  
+**Status:** Isolated benchmark only; no production integration  
+**Scope:** Compare AI4Bharat IndicConformer with whisper.cpp on identical Hindi, Marathi and intra-utterance Hindi-Marathi code-switching pharmacy speech.
 
-## 1. Decision
+## 1. Decision being investigated
 
-Build and run a standalone benchmark before implementing the assistant API, deterministic intent parser, database resolver, or production microphone loop.
+The product's proposed minimum hardware profile is now **8 GB total physical RAM**, with 16 GB recommended. This is a target to validate, not a claim that either model already passes. The developer's laptop is not the target PC.
 
-> Can a legally distributable, fully offline ASR stack transcribe short Hindi, Marathi, English and code-mixed pharmacy utterances accurately and quickly enough on an Intel Core i3-class Windows PC with 4 GB total RAM?
+The benchmark must answer whether a fully offline CPU inference path can accurately transcribe natural counter speech while RxPharma is open, with acceptable latency and sufficient system memory headroom.
 
-A model loading successfully is not a pass. The complete app + backend + SQLite + ASR memory footprint matters.
+## 2. Repository constraints
 
-## 2. Existing repository constraints
+- Backend remains Python 3.12+ / FastAPI.
+- Do not change production requirements, database schema, billing, current voice flow or Electron packaging.
+- Benchmark dependencies, model downloads, audio and result files remain isolated under `tools/voice-benchmark`.
+- Do not commit model weights, binaries, recordings, database files, machine identifiers or benchmark output.
+- Benchmark DB metrics are read-only file-size snapshots; no DB is opened or modified.
 
-- Backend is Python 3.12+ and FastAPI.
-- Do not change `app/backend/requirements.txt`, database schema, billing, the existing voice path, or Electron packaging during this stage.
-- Existing voice UI transcript interpretation and pharmacist confirmation remain untouched.
-- No model weights, recorded audio, machine identifiers or benchmark outputs should be committed.
-- Benchmark dependencies belong only in this isolated tool directory.
+## 3. Candidates
 
-## 3. Candidates and what is actually being compared
+### A. AI4Bharat IndicConformer — existing baseline
 
-### Candidate A — AI4Bharat IndicConformer (Hindi and Marathi)
+- Community Sherpa-ONNX export: [parismitaglobalsolutions/indicconformer-sherpa-onnx](https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx)
+- Hindi and Marathi INT8 CTC exports, with shared tokens.
+- Runtime: Sherpa-ONNX Python API.
+- Existing adapter routes one language model (`hi` or `mr`) per utterance. It is not a multilingual code-switch decoder.
+- Verify upstream and community-export licenses and attribution before commercial redistribution.
 
-Benchmark the community Sherpa-ONNX export:
+### B. Whisper — new comparator
 
-- Repository: [parismitaglobalsolutions/indicconformer-sherpa-onnx](https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx)
-- Model files: `hi/model.int8.onnx` and `mr/model.int8.onnx`; shared root `tokens.txt`.
-- Runtime: Sherpa-ONNX Python API, `OfflineRecognizer.from_nemo_ctc`.
-- The model card describes these as CTC-only exports from AI4Bharat IndicConformer checkpoints, with MatMul dynamic INT8 quantization. The reported per-language download is about 190 MB plus shared tokens.
-- This is a **community export**, not an official AI4Bharat Sherpa package. Preserve source attribution and verify the exact upstream and export license notices before commercial redistribution.
-- This candidate is a language-specific baseline. Do not assume that the Hindi or Marathi model handles English medicine names or code-switching correctly.
+- Runtime: [whisper.cpp](https://github.com/ggml-org/whisper.cpp), CPU CLI.
+- Initial models: multilingual `small Q5_1`; optional `base Q5_1` to measure the resource/accuracy trade-off.
+- Language mode: automatic detection (`auto`).
+- CLI process is invoked per utterance in this first feasibility adapter. Its measured latency includes process startup, model loading and decode; do not compare this directly with IndicConformer's warm in-process latency.
+- Verify model and runtime licensing/attribution before any redistribution.
 
-The same repository also provides an optional `hi-hinglish-swift` Whisper-base-derived model (~150 MB) and English model. These are separate model families, not IndicConformer. They can be evaluated as optional routing candidates, but do not silently combine their results with the IndicConformer score.
+The benchmark compares actual local runs on the same WAV corpus. Published WER or timing from unrelated hardware is not an apples-to-apples result.
 
-### Candidate B — SraVaani 1.0
+## 4. Hardware profile
 
-- Official model: [ARTPARK-IISc/SraVaani-1.0](https://huggingface.co/ARTPARK-IISc/SraVaani-1.0).
-- Official card describes a ~430M-parameter FastConformer hybrid TDT–CTC model, FP16 checkpoint around 900 MB, and fine-tuning across 65 Indian languages/dialects. Hugging Face access requires accepting the model conditions.
-- The official usage path uses `torch` and `transformers`; that is not the deployment stack we want on 4 GB PCs.
-- Community ONNX conversion: [killbanhar/sravaani-onnx](https://huggingface.co/killbanhar/sravaani-onnx). It is a separate conversion, not the official deployment artifact. Its card describes an FP32 encoder graph around 1.77 GB plus a ~43 MB decoder/joint graph, SentencePiece tokenizer, and a custom greedy TDT decode loop.
-- The community conversion's sample feature pipeline uses Torch for the STFT frontend. Its reported CPU timing is from a mid-range Android phone, not an older Intel i3 Windows PC. It is not evidence of meeting this product's memory or latency gate.
-- **SraVaani is not yet wired into the executable benchmark adapter.** Before doing so, the frontend and decoder must be ported/isolated, Windows CPU dependencies verified, and peak memory evaluated. Do not install its 1.8 GB ONNX graphs on a 4 GB target as an assumed-safe first step.
-
-This distinction matters: comparing a published model-card WER or Android timing against an actual local IndicConformer run would not be an apples-to-apples benchmark. Both must eventually run against the same local WAV manifest on the same PC.
-
-### Candidate licensing
-
-The model cards' stated licenses are useful starting points, not a completed RxPharma legal review. Record exact repository commit IDs, file hashes, all upstream model licenses/attribution and redistribution obligations before bundling weights in a paid installer. Never treat a community conversion's license statement as proof that every upstream component is cleared.
-
-## 4. Minimum supported hardware profile
-
-The product baseline is an **older Intel Core i3-class Windows PC with 4 GB system RAM**. This is a generic minimum-market target, not the developer's personal machine.
-
-- Windows 10/11, 64-bit; older i3 generations included.
-- 4 GB total physical RAM shared by Windows, Electron, FastAPI, SQLite and speech inference.
+- Proposed minimum: Intel Core i3-class Windows x64 PC with 8 GB physical RAM.
+- Recommended: 16 GB RAM.
 - CPU-only; no GPU/NPU requirement.
-- One active transcription at a time; no background inference while idle.
-- Load the recognizer only when voice input is activated where practical.
-- Measure memory headroom before load, after load and at inference peak, with the actual desktop app and backend running. Model-only measurements are insufficient.
+- One active utterance/inference at a time.
+- Measure with RxPharma open; record total system RAM, process-tree peak, available-memory headroom, CPU, latency and paging/swap.
+- A 4 GB system is not the target for the proposed LLM-first experience and is not a release gate for this stage.
 
-## 5. Input and corpus contract
+## 5. Code-switching corpus
 
-- WAV, mono, signed PCM, 16 kHz; maximum 10 seconds.
-- Reject malformed files, unsupported encodings, empty audio and over-limit duration.
-- Resampling must be explicit. Never relabel 44.1/48 kHz audio as 16 kHz.
-- Keep audio local and out of Git. Use synthetic or explicitly consented speech; never include identifiable patient/customer information.
-- Include Hindi, Marathi, Indian English, Hinglish, Marathi-English, medicine brands/molecules/strengths/forms, quantities/units, similar-sounding names, counter noise, near/far microphone distance and varied speakers.
-- Use the exact same clips and reference transcripts for every candidate.
+WAV format: mono, signed 16-bit PCM, 16 kHz, <=10 seconds. Record synthetic or explicitly consented speakers only; exclude identifying/patient data.
 
-## 6. Metrics and acceptance
+The corpus must include:
+- Hindi-only and Marathi-only controls.
+- Hindi-to-Marathi and Marathi-to-Hindi switches inside a sentence.
+- Hindi/Marathi mixed with English medicine brands, molecules, strengths and units.
+- Mid-sentence language changes, fillers, pauses, restarts and corrections.
+- Aaji vs Azee phonetic trap.
+- Symptom-only statements, explicit orders, ambiguous strength and multi-item orders.
 
-Record per utterance and per language:
+Use the same recordings and exact reference transcripts for every candidate. For IndicConformer, set the manifest route to the dominant language (`hi` or `mr`) and retain the full mixed-language reference. This limitation must be visible in the results.
 
-- WER (with the normalization policy recorded).
-- Pharmacy-critical exact match: medicine, strength, quantity and unit.
-- Warm inference latency, p50/p95, real-time factor and cold model-load time.
-- Peak process RSS/working set and CPU; memory with RxPharma open must be checked separately.
-- Errors, timeouts and unsupported language routes.
+## 6. Metrics
 
-Initial engineering gates:
+Per utterance:
+- Reference and hypothesis transcript.
+- WER and CER (text similarity only).
+- Warm/cold or end-to-end latency, audio duration and RTF.
+- Status, error, and manual critical-field review.
 
-| Measure | Initial gate |
-|---|---:|
-| Idle voice CPU | Near zero; no polling/inference loop |
-| Concurrent inference | 1 |
-| Utterance duration | <= 10 seconds |
-| Warm latency | p95 <= utterance duration |
-| Memory | POS remains responsive within 4 GB total |
-| Critical fields | No silent medicine/strength/quantity corruption; ambiguous output is surfaced |
-| Offline | Works without network after installation |
-| License | Commercial redistribution rights verified |
+Resource and storage:
+- Python + child-process peak RSS/USS, including whisper-cli child process.
+- Total physical RAM, minimum sampled available RAM, system memory pressure and swap use.
+- Process-tree CPU utilization.
+- Model/runtime files' disk footprint.
+- Audio corpus and benchmark-results storage.
+- Optional SQLite DB, WAL and SHM file sizes, measured by read-only file stat.
+- Hardware/OS/CPU metadata.
 
-A low WER alone is not a pass. Pharmacy-critical field accuracy is the priority.
+The monitor samples process/system values periodically and may miss very short peaks. Final release-gate measurement must be repeated on the target PC with RxPharma open.
 
-## 7. Running the isolated benchmark
+## 7. Acceptance criteria
 
-See [tools/voice-benchmark/README.md](../../tools/voice-benchmark/README.md). The benchmark has its own virtual environment and dependencies. It does not import the RxPharma backend and does not modify production dependencies.
+- No silent medicine/strength/quantity corruption.
+- Aaji/symptom-only utterance must never be treated as a purchase request; no POS item may be created from it.
+- Code-switch segments must be manually reviewed, not hidden by aggregate WER.
+- Warm/CLI end-to-end latency and CPU must be acceptable for counter use.
+- Sufficient available RAM remains while RxPharma is open; no sustained paging-induced stalls.
+- Offline inference works after artifacts are installed.
+- Windows x64 runtime and commercial redistribution rights are verified.
 
-The first executable adapter is IndicConformer via Sherpa-ONNX. SraVaani is documented as a gated follow-up until its custom ONNX frontend/decoder is implemented and its 4 GB memory risk is assessed. Results must not imply that SraVaani was tested when it was not.
+## 8. Run instructions
 
-## 8. Follow-on stages (not in this benchmark)
+See [tools/voice-benchmark/README.md](../../tools/voice-benchmark/README.md) for environment setup, model download, whisper.cpp build, corpus preparation, commands and output field definitions.
 
-1. Benchmark both candidates on the same corpus and target PC.
-2. Test app-loaded memory and responsiveness on the actual i3/4 GB profile.
-3. Select and license-clear a model/runtime.
-4. Add raw PCM capture in packaged Electron (not Web Speech API).
-5. Add optional VAD only after clipping tests.
-6. Integrate transcript into existing deterministic interpretation and pharmacist confirmation.
-7. Package model/runtime inside a single offline Windows installer and verify on a clean machine.
-
-## 9. Stage 1 completion checklist
-
-- [ ] Exact candidate artifacts, revisions and hashes recorded.
-- [ ] Commercial redistribution and attribution verified.
-- [ ] Windows CPU runtime verified.
-- [ ] Hindi, Marathi, English and code-mixed pharmacy corpus evaluated on the same clips.
-- [ ] p50/p95 latency, RTF, cold start, peak memory and CPU recorded.
-- [ ] Critical command-field accuracy reviewed manually.
-- [ ] App-loaded 4 GB target test passed.
-- [ ] Offline clean-install test passed.
-- [ ] Decision report reviewed before production integration.
+No candidate is selected for production by this stage. No production integration or packaging change is authorized by a benchmark pass alone.
