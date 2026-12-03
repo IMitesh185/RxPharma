@@ -62,16 +62,20 @@ def download_indicconformer(include_hinglish: bool) -> None:
 
 def download_whisper(model_size: str) -> None:
     filename = f"ggml-{model_size}-q5_1.bin"
+    info = HfApi().model_info(WHISPER_REPO, revision="main")
+    revision = info.sha
     local = Path(hf_hub_download(
         repo_id=WHISPER_REPO,
         filename=filename,
         repo_type="model",
+        revision=revision,
         local_dir=MODEL_ROOT / "whisper.cpp",
     ))
     lock = {
         "candidate": "whisper.cpp",
         "repository": WHISPER_REPO,
-        "revision": "resolved-by-huggingface-hub-cache",
+        "revision": revision,
+        "resolved_at_utc": info.last_modified.isoformat() if info.last_modified else None,
         "files": {
             filename: {"bytes": local.stat().st_size, "sha256": sha256(local)}
         },
