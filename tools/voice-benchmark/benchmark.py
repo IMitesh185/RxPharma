@@ -218,6 +218,8 @@ def main() -> int:
     rows: list[dict[str, Any]] = []
     model_file_bytes = folder_bytes(model_root)
     if args.adapter == "whisper_cpp":
+        if whisper_model.is_file() and model_root.resolve() not in whisper_model.resolve().parents:
+            model_file_bytes += whisper_model.stat().st_size
         model_file_bytes += whisper_cli.stat().st_size if whisper_cli and whisper_cli.is_file() else 0
 
     try:
