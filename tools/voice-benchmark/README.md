@@ -146,7 +146,7 @@ JSON report and CSV rows are written under ignored `results/`.
 
 - Per clip: reference, hypothesis, WER, CER, scenario, annotated language-switch sequence/reference segments, inference duration, RTF, status, errors and manual critical-field review placeholder.
 - The CSV repeats run-level RAM, CPU, model/corpus disk and SQLite before/after/delta metrics on each row so runs can be compared in a spreadsheet.
-- Process memory: Python + descendants' sampled peak RSS and USS, so whisper-cli is included; optional watched RxPharma PIDs and their descendants are reported separately and combined.
+- Process memory: Python + descendants' sampled peak RSS and USS, so whisper-cli is included; optional watched RxPharma PIDs and their descendants are reported separately and combined. Summed RSS can count shared pages more than once; use system available-RAM deltas as the overall physical-memory signal.
 - System memory: total RAM, baseline and minimum sampled available RAM, memory percentage and swap usage.
 - CPU: sampled process-tree CPU utilization.
 - Storage: model/runtime file bytes, audio corpus bytes, result-directory bytes.
@@ -155,7 +155,7 @@ JSON report and CSV rows are written under ignored `results/`.
 
 **Important latency caveat:** this first whisper.cpp adapter invokes the CLI for each utterance, so its measured utterance latency includes process startup, model load and decode. Do not compare that directly with IndicConformer's warm in-process latency as if they were equivalent. Treat it as CLI end-to-end latency. A persistent Whisper runtime/server adapter is a separate follow-up if accuracy and memory justify it.
 
-The process-tree monitor samples every 100 ms and can miss very short-lived peaks. System RAM includes Windows and unrelated applications. For a release decision, repeat on the target PC with RxPharma open and close unrelated workloads.
+The process-tree monitor samples every 100 ms and can miss very short-lived peaks. The adapter-initialization timer is not the Whisper model-load time: each CLI invocation loads the model, and that load is included in measured utterance latency. System RAM includes Windows and unrelated applications. For a release decision, repeat on the target PC with RxPharma open and close unrelated workloads.
 
 WER/CER are text similarity metrics, not clinical or sales correctness. Manually inspect:
 - medicine/brand and generic name
