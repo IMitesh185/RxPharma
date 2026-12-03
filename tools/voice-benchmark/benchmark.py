@@ -104,11 +104,14 @@ def database_footprint(db_path: Path | None) -> dict[str, Any]:
 
 
 class ProcessMonitor:
-    """Samples this process plus descendants (including the whisper.cpp CLI child)."""
-    def __init__(self):
+    """Samples benchmark descendants and optional RxPharma process trees."""
+    def __init__(self, watch_pids: list[int] | None = None):
         self.root = psutil.Process()
+        self.watch_pids = watch_pids or []
         self.peak_tree_rss = 0
         self.peak_tree_uss = 0
+        self.peak_watched_rss = 0
+        self.peak_combined_rss = 0
         self.cpu_samples: list[float] = []
         self.system_available_samples: list[int] = []
         self.system_percent_samples: list[float] = []
@@ -119,9 +122,23 @@ class ProcessMonitor:
     def _sample(self):
         while not self.stop_event.wait(0.1):
             try:
-                processes = [self.root, *self.root.children(recursive=True)]
+                benchmark_processes = [self.root, *self.root.children(recursive=True)]
+                watched_processes = []
+                for pid in self.watch_pids:
+                    try:
+                        watched_root = psutil.Process(pid)
+                        watched_processes.extend([watched_root, *watched_root.children(recursive=True)])
+                    except psutil.Error:
+                        continue
+                benchmark_rss = sum(
+                    proc.memory_info().rss for proc in benchmark_processes if proc.is_running()
+                )
+                watched_rss = sum(
+                    proc.memory_info().rss for proc in watched_processes if proc.is_running()
+                )
+                unique = {proc.pid: proc for proc in benchmark_processes + watched_processes}
                 rss = uss = cpu = 0.0
-                for proc in processes:
+                for proc in unique.values():
                     try:
                         rss += proc.memory_info().rss
                         try:
@@ -131,7 +148,9 @@ class ProcessMonitor:
                         cpu += proc.cpu_percent(None)
                     except psutil.Error:
                         continue
-                self.peak_tree_rss = max(self.peak_tree_rss, int(rss))
+                self.peak_tree_rss = max(self.peak_tree_rss, int(benchmark_rss))
+                self.peak_watched_rss = max(self.peak_watched_rss, int(watched_rss))
+                self.peak_combined_rss = max(self.peak_combined_rss, int(rss))
                 self.peak_tree_uss = max(self.peak_tree_uss, int(uss))
                 self.cpu_samples.append(cpu)
                 vm = psutil.virtual_memory()
@@ -148,13 +167,6 @@ class ProcessMonitor:
     def stop(self):
         self.stop_event.set()
         self.thread.join(timeout=2)
-        try:
-            self.peak_tree_rss = max(
-                self.peak_tree_rss,
-                sum(p.memory_info().rss for p in [self.root, *self.root.children(recursive=True)] if p.is_running()),
-            )
-        except psutil.Error:
-            pass
 
 
 def percentile(values: list[float], p: float) -> float | None:
@@ -172,6 +184,10 @@ def main() -> int:
     parser.add_argument(
         "--db-path", type=Path,
         help="Optional existing RxPharma SQLite DB path; only DB/WAL/SHM file sizes are read.",
+    )
+    parser.add_argument(
+        "--watch-pid", type=int, action="append", default=[],
+        help="Optional RxPharma/Electron/backend PID to include; repeat for multiple PIDs. Descendants are included.",
     )
     args = parser.parse_args()
 
@@ -195,7 +211,7 @@ def main() -> int:
 
     baseline_system = psutil.virtual_memory()
     baseline_process_rss = psutil.Process().memory_info().rss
-    monitor = ProcessMonitor()
+    monitor = ProcessMonitor(args.watch_pid)
     monitor.start()
     recognizers: dict[str, Any] = {}
     load_seconds: dict[str, float] = {}
@@ -294,8 +310,11 @@ def main() -> int:
         },
         "memory": {
             "baseline_python_process_rss_mb": baseline_process_rss / (1024 * 1024),
-            "peak_process_tree_rss_mb": monitor.peak_tree_rss / (1024 * 1024),
+            "peak_benchmark_and_child_rss_mb": monitor.peak_tree_rss / (1024 * 1024),
+            "peak_watched_rxpharma_process_tree_rss_mb": monitor.peak_watched_rss / (1024 * 1024),
+            "peak_combined_benchmark_and_watched_app_rss_mb": monitor.peak_combined_rss / (1024 * 1024),
             "peak_process_tree_uss_mb": monitor.peak_tree_uss / (1024 * 1024),
+            "watched_pids": args.watch_pid,
             "baseline_system_available_mb": baseline_system.available / (1024 * 1024),
             "minimum_sampled_system_available_mb": (
                 min(monitor.system_available_samples) / (1024 * 1024)
@@ -354,7 +373,9 @@ def main() -> int:
 
     print(f"Adapter: {args.adapter}; threads: {args.threads}")
     print(f"OK: {len(successful)} | unsupported: {report['unsupported_utterances']} | errors: {report['failed_utterances']}")
-    print(f"Peak process-tree RSS: {report['memory']['peak_process_tree_rss_mb']:.1f} MB")
+    print(f"Peak benchmark + whisper child RSS: {report['memory']['peak_benchmark_and_child_rss_mb']:.1f} MB")
+    print(f"Peak watched RxPharma process-tree RSS: {report['memory']['peak_watched_rxpharma_process_tree_rss_mb']:.1f} MB")
+    print(f"Peak combined RSS: {report['memory']['peak_combined_benchmark_and_watched_app_rss_mb']:.1f} MB")
     print(f"Minimum system available RAM: {report['memory']['minimum_sampled_system_available_mb']}")
     print(f"Model/runtime footprint: {report['storage']['model_and_runtime_mb']:.1f} MB")
     print(f"DB footprint: {db_metrics['total_bytes']} bytes (None means not supplied)")
