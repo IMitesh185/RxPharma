@@ -209,6 +209,7 @@ def main() -> int:
     if args.adapter == "whisper_cpp" and whisper_cli is None:
         raise SystemExit("Whisper requires --whisper-cli <path-to-whisper-cli.exe>")
 
+    db_metrics_before = database_footprint(args.db_path.resolve() if args.db_path else None)
     baseline_system = psutil.virtual_memory()
     baseline_process_rss = psutil.Process().memory_info().rss
     monitor = ProcessMonitor(args.watch_pid)
@@ -228,6 +229,8 @@ def main() -> int:
                 "id": item.get("id"),
                 "language": item.get("language"),
                 "scenario": item.get("scenario"),
+                "switch_pattern": json.dumps(item.get("switch_pattern", []), ensure_ascii=False),
+                "reference_segments": json.dumps(item.get("reference_segments", []), ensure_ascii=False),
                 "status": "pending",
                 "reference": item.get("reference", ""),
                 "expected_critical_fields": json.dumps(item.get("expected", {}), ensure_ascii=False),
@@ -296,7 +299,15 @@ def main() -> int:
     latencies = [r["inference_seconds"] for r in successful]
     final_system = psutil.virtual_memory()
     audio_bytes = folder_bytes(audio_root)
-    db_metrics = database_footprint(args.db_path.resolve() if args.db_path else None)
+    db_metrics_after = database_footprint(args.db_path.resolve() if args.db_path else None)
+    db_metrics = {
+        "before": db_metrics_before,
+        "after": db_metrics_after,
+        "delta_bytes": (
+            db_metrics_after["total_bytes"] - db_metrics_before["total_bytes"]
+            if args.db_path else None
+        ),
+    }
     report = {
         "schema_version": 2,
         "adapter": args.adapter,
@@ -366,6 +377,20 @@ def main() -> int:
     }
     json_path = results_dir / f"results-{stamp}.json"
     csv_path = results_dir / f"results-{stamp}.csv"
+    for row in rows:
+        row.update({
+            "peak_benchmark_and_child_rss_mb": report["memory"]["peak_benchmark_and_child_rss_mb"],
+            "peak_watched_rxpharma_process_tree_rss_mb": report["memory"]["peak_watched_rxpharma_process_tree_rss_mb"],
+            "peak_combined_benchmark_and_watched_app_rss_mb": report["memory"]["peak_combined_benchmark_and_watched_app_rss_mb"],
+            "minimum_sampled_system_available_mb": report["memory"]["minimum_sampled_system_available_mb"],
+            "peak_sampled_system_memory_percent": report["memory"]["peak_sampled_system_memory_percent"],
+            "mean_sampled_process_tree_cpu_percent": report["cpu"]["mean_sampled_process_tree_cpu_percent"],
+            "model_and_runtime_mb": report["storage"]["model_and_runtime_mb"],
+            "audio_corpus_mb": report["storage"]["audio_corpus_mb"],
+            "database_before_bytes": db_metrics_before["total_bytes"],
+            "database_after_bytes": db_metrics_after["total_bytes"],
+            "database_delta_bytes": db_metrics["delta_bytes"],
+        })
     json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     if rows:
         with csv_path.open("w", newline="", encoding="utf-8-sig") as stream:
