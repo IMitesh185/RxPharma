@@ -157,3 +157,18 @@ Do not select a model based on the two-sample preliminary measurements. Sherpa-O
 - Whisper import/model error: capture the full exception and package versions; do not install CMake/VS Build Tools as the first workaround.
 - WAV rejected: resample the audio to mono 16 kHz PCM; changing only the file header is not resampling.
 - 4 GB target becomes unresponsive: stop the run and record it as a failed memory gate.
+
+
+## 9. Mandatory corpus preflight
+
+Before **every** benchmark run, validate the manifest and all referenced WAV files:
+
+```powershell
+python .\\validate_manifest.py --manifest .\\corpus\\manifest.json --max-seconds 10
+```
+
+The preflight rejects empty references/expected fields, generic `lookup` scenarios, invalid language labels, duplicate IDs/files, missing recordings, non-mono/non-PCM16/non-16kHz audio, and recordings longer than the configured limit. Do not run a model benchmark unless preflight exits with code 0.
+
+The committed active manifest restores the seven fully annotated scenarios from `manifest.example.json`. The extra local recording `hi_en_001.wav` is intentionally not scored yet because its human-verified transcript and expected pharmacy fields have not been added. Add it only after annotating those fields. The current `hi_mr_001.wav` recording previously measured 10.50 seconds; re-record it within 10 seconds, preserving the complete utterance, before running the corpus.
+
+The Whisper Python adapter passes an empty language code plus `detect_language=True` for automatic detection, and explicitly disables translation on initialization and each transcription call. Check the terminal logs to confirm it no longer reports `unknown language 'auto'`.
