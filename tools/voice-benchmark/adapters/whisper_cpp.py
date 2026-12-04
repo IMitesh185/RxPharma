@@ -1,12 +1,16 @@
-"""whisper.cpp CLI adapter; process-tree memory is sampled by benchmark.py."""
+"""In-process Whisper.cpp adapter using the existing pywhispercpp Python package.
+
+No CMake or Visual Studio Build Tools are required by this benchmark adapter.
+"""
 from __future__ import annotations
 
-import subprocess
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import soundfile as sf
+import pywhispercpp
 
 
 class WhisperCpp:
@@ -15,57 +19,36 @@ class WhisperCpp:
     def __init__(
         self,
         model_root: Path,
-        language: str,
+        language: str = "auto",
         threads: int = 2,
         *,
-        cli_path: Path,
-        model_path: Path,
+        model_path: Path | None = None,
+        **kwargs: Any,
     ):
-        self.cli_path = cli_path.resolve()
-        self.model_path = model_path.resolve()
-        if not self.cli_path.is_file():
-            raise FileNotFoundError(f"whisper-cli not found: {self.cli_path}")
+        self.model_path = Path(model_path or model_root / "ggml-small-q5_1.bin").resolve()
         if not self.model_path.is_file():
             raise FileNotFoundError(f"Whisper model not found: {self.model_path}")
         self.threads = threads
+        self.language = language or "auto"
+        self.model = pywhispercpp.Model(
+            str(self.model_path),
+            n_threads=threads,
+            language=self.language,
+            print_progress=False,
+            print_realtime=False,
+            print_timestamps=False,
+        )
 
     def transcribe(self, samples: np.ndarray, sample_rate: int) -> str:
         if sample_rate != 16000:
             raise ValueError(f"Whisper adapter expects 16000 Hz; got {sample_rate}")
         with tempfile.TemporaryDirectory(prefix="rxpharma-whisper-") as temp:
-            temp_path = Path(temp)
-            audio_path = temp_path / "input.wav"
-            output_prefix = temp_path / "transcript"
+            audio_path = Path(temp) / "input.wav"
             sf.write(audio_path, samples, sample_rate, subtype="PCM_16")
-            command = [
-                str(self.cli_path),
-                "-m", str(self.model_path),
-                "-f", str(audio_path),
-                "-l", "auto",
-                "-t", str(self.threads),
-                "-nt",
-                "-otxt",
-                "-of", str(output_prefix),
-                "-np",
-            ]
-            completed = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=180,
-                check=False,
-            )
-            transcript_path = output_prefix.with_suffix(".txt")
-            if completed.returncode != 0:
-                detail = (completed.stderr or completed.stdout).strip()
-                raise RuntimeError(
-                    f"whisper-cli exited {completed.returncode}: {detail[-2000:]}"
-                )
-            if not transcript_path.is_file():
-                raise RuntimeError(
-                    "whisper-cli completed without creating transcript.txt. "
-                    f"stdout={completed.stdout[-1000:]!r}; stderr={completed.stderr[-1000:]!r}"
-                )
-            return transcript_path.read_text(encoding="utf-8", errors="replace").strip()
+            segments = self.model.transcribe(str(audio_path))
+        texts = []
+        for segment in segments or []:
+            value = getattr(segment, "text", segment)
+            if value:
+                texts.append(str(value))
+        return " ".join(texts).strip()
