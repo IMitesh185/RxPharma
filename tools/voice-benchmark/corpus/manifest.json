@@ -1,150 +1,221 @@
 {
-    "schema_version":  1,
-    "audio_root":  "audio",
-    "utterances":  [
-                       {
-                           "id":  "hi_001",
-                           "file":  "hi_001.wav",
-                           "language":  "hi",
-                           "scenario":  "lookup",
-                           "switch_pattern":  [
-
-                                              ],
-                           "reference_segments":  [
-
-                                                  ],
-                           "reference":  "",
-                           "expected":  {
-
-                                        }
-                       },
-                       {
-                           "id":  "hi_en_001",
-                           "file":  "hi_en_001.wav",
-                           "language":  "hi",
-                           "scenario":  "lookup",
-                           "switch_pattern":  [
-
-                                              ],
-                           "reference_segments":  [
-
-                                                  ],
-                           "reference":  "",
-                           "expected":  {
-
-                                        }
-                       },
-                       {
-                           "id":  "hi_mr_001",
-                           "file":  "hi_mr_001.wav",
-                           "language":  "hi",
-                           "scenario":  "lookup",
-                           "switch_pattern":  [
-
-                                              ],
-                           "reference_segments":  [
-
-                                                  ],
-                           "reference":  "",
-                           "expected":  {
-
-                                        }
-                       },
-                       {
-                           "id":  "hi_mr_002",
-                           "file":  "hi_mr_002.wav",
-                           "language":  "hi",
-                           "scenario":  "lookup",
-                           "switch_pattern":  [
-
-                                              ],
-                           "reference_segments":  [
-
-                                                  ],
-                           "reference":  "",
-                           "expected":  {
-
-                                        }
-                       },
-                       {
-                           "id":  "hi_mr_003",
-                           "file":  "hi_mr_003.wav",
-                           "language":  "hi",
-                           "scenario":  "lookup",
-                           "switch_pattern":  [
-
-                                              ],
-                           "reference_segments":  [
-
-                                                  ],
-                           "reference":  "",
-                           "expected":  {
-
-                                        }
-                       },
-                       {
-                           "id":  "mr_001",
-                           "file":  "mr_001.wav",
-                           "language":  "hi",
-                           "scenario":  "lookup",
-                           "switch_pattern":  [
-
-                                              ],
-                           "reference_segments":  [
-
-                                                  ],
-                           "reference":  "",
-                           "expected":  {
-
-                                        }
-                       },
-                       {
-                           "id":  "mr_en_001",
-                           "file":  "mr_en_001.wav",
-                           "language":  "hi",
-                           "scenario":  "lookup",
-                           "switch_pattern":  [
-
-                                              ],
-                           "reference_segments":  [
-
-                                                  ],
-                           "reference":  "",
-                           "expected":  {
-
-                                        }
-                       },
-                       {
-                           "id":  "mr_hi_001",
-                           "file":  "mr_hi_001.wav",
-                           "language":  "hi",
-                           "scenario":  "lookup",
-                           "switch_pattern":  [
-
-                                              ],
-                           "reference_segments":  [
-
-                                                  ],
-                           "reference":  "",
-                           "expected":  {
-
-                                        }
-                       },
-                       {
-                           "id":  "mr_hi_002",
-                           "file":  "mr_hi_002.wav",
-                           "language":  "hi",
-                           "scenario":  "lookup",
-                           "switch_pattern":  [
-
-                                              ],
-                           "reference_segments":  [
-
-                                                  ],
-                           "reference":  "",
-                           "expected":  {
-
-                                        }
-                       }
-                   ]
+  "schema_version": 1,
+  "audio_root": "audio",
+  "sample_rate": 16000,
+  "max_duration_seconds": 10,
+  "utterances": [
+    {
+      "id": "hi_001",
+      "file": "hi_001.wav",
+      "language": "hi",
+      "scenario": "hindi_only_pharmacy_order",
+      "reference": "पैरासिटामोल पाँच सौ एमजी की दस गोली दीजिए",
+      "expected": {
+        "medicine": "paracetamol",
+        "strength": "500 mg",
+        "quantity": 10,
+        "unit": "tablet"
+      }
+    },
+    {
+      "id": "mr_001",
+      "file": "mr_001.wav",
+      "language": "mr",
+      "scenario": "marathi_only_pharmacy_order",
+      "reference": "पॅरासिटामॉल पाचशे एमजीच्या दहा गोळ्या द्या",
+      "expected": {
+        "medicine": "paracetamol",
+        "strength": "500 mg",
+        "quantity": 10,
+        "unit": "tablet"
+      }
+    },
+    {
+      "id": "hi_mr_001",
+      "file": "hi_mr_001.wav",
+      "language": "hi",
+      "scenario": "hindi_to_marathi_mid_sentence_switch",
+      "switch_pattern": [
+        "hi",
+        "mr"
+      ],
+      "reference_segments": [
+        {
+          "language": "hi",
+          "reference": "भैया paracetamol पाँच सौ एमजी की"
+        },
+        {
+          "language": "mr",
+          "reference": "दहा गोळ्या द्या"
+        }
+      ],
+      "reference": "भैया paracetamol पाँच सौ एमजी की दहा गोळ्या द्या",
+      "expected": {
+        "medicine": "paracetamol",
+        "strength": "500 mg",
+        "quantity": 10,
+        "unit": "tablet"
+      }
+    },
+    {
+      "id": "mr_hi_001",
+      "file": "mr_hi_001.wav",
+      "language": "mr",
+      "scenario": "marathi_to_hindi_mid_sentence_switch",
+      "switch_pattern": [
+        "mr",
+        "hi"
+      ],
+      "reference_segments": [
+        {
+          "language": "mr",
+          "reference": "काका मला Azee"
+        },
+        {
+          "language": "hi",
+          "reference": "two fifty की एक strip देना"
+        }
+      ],
+      "reference": "काका मला Azee two fifty की एक strip देना",
+      "expected": {
+        "medicine": "Azee",
+        "strength": "250 mg",
+        "quantity": 1,
+        "unit": "strip"
+      }
+    },
+    {
+      "id": "mr_en_001",
+      "file": "mr_en_001.wav",
+      "language": "mr",
+      "scenario": "marathi_with_english_medicine_and_units",
+      "switch_pattern": [
+        "mr",
+        "en"
+      ],
+      "reference_segments": [
+        {
+          "language": "mr",
+          "reference": "काका मला"
+        },
+        {
+          "language": "en",
+          "reference": "Dolo six fifty"
+        },
+        {
+          "language": "mr",
+          "reference": "ची एक strip द्या"
+        }
+      ],
+      "reference": "काका मला Dolo six fifty ची एक strip द्या",
+      "expected": {
+        "medicine": "Dolo",
+        "strength": "650 mg",
+        "quantity": 1,
+        "unit": "strip"
+      }
+    },
+    {
+      "id": "hi_mr_002",
+      "file": "hi_mr_002.wav",
+      "language": "hi",
+      "scenario": "aaji_azee_phonetic_disambiguation_symptom_only",
+      "switch_pattern": [
+        "hi",
+        "mr"
+      ],
+      "reference_segments": [
+        {
+          "language": "hi",
+          "reference": "भैया मेरी आजी को ताप आया है"
+        },
+        {
+          "language": "mr",
+          "reference": "तिला ताप भरलाय"
+        }
+      ],
+      "reference": "भैया मेरी आजी को ताप आया है, तिला ताप भरलाय",
+      "expected": {
+        "intent": "symptom_statement",
+        "medicine": null,
+        "pos_items": []
+      }
+    },
+    {
+      "id": "mr_hi_002",
+      "file": "mr_hi_002.wav",
+      "language": "mr",
+      "scenario": "marathi_symptom_statement_with_hindi_filler",
+      "switch_pattern": [
+        "hi",
+        "mr"
+      ],
+      "reference_segments": [
+        {
+          "language": "hi",
+          "reference": "अरे भैया"
+        },
+        {
+          "language": "mr",
+          "reference": "माझ्या आजीला ताप भरलाय"
+        }
+      ],
+      "reference": "अरे भैया माझ्या आजीला ताप भरलाय",
+      "expected": {
+        "intent": "symptom_statement",
+        "medicine": null,
+        "pos_items": []
+      }
+    },
+    {
+      "id": "hi_mr_003",
+      "file": "hi_mr_003.wav",
+      "language": "hi",
+      "scenario": "mixed_language_multi_item_order",
+      "switch_pattern": [
+        "hi",
+        "en",
+        "mr",
+        "en",
+        "hi"
+      ],
+      "reference_segments": [
+        {
+          "language": "hi",
+          "reference": "भैया एक"
+        },
+        {
+          "language": "en",
+          "reference": "Azee"
+        },
+        {
+          "language": "mr",
+          "reference": "दोनशे पन्नास आणि एक"
+        },
+        {
+          "language": "en",
+          "reference": "paracetamol"
+        },
+        {
+          "language": "hi",
+          "reference": "पाँच सौ देना"
+        }
+      ],
+      "reference": "भैया एक Azee दो सौ पचास आणि एक paracetamol पाँच सौ देना",
+      "expected": {
+        "items": [
+          {
+            "medicine": "Azee",
+            "strength": "250 mg",
+            "quantity": 1
+          },
+          {
+            "medicine": "paracetamol",
+            "strength": "500 mg",
+            "quantity": 1
+          }
+        ]
+      }
+    }
+  ]
 }
