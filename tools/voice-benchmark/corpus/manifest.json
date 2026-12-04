@@ -1,0 +1,150 @@
+{
+    "schema_version":  1,
+    "audio_root":  "audio",
+    "utterances":  [
+                       {
+                           "id":  "hi_001",
+                           "file":  "hi_001.wav",
+                           "language":  "hi",
+                           "scenario":  "lookup",
+                           "switch_pattern":  [
+
+                                              ],
+                           "reference_segments":  [
+
+                                                  ],
+                           "reference":  "",
+                           "expected":  {
+
+                                        }
+                       },
+                       {
+                           "id":  "hi_en_001",
+                           "file":  "hi_en_001.wav",
+                           "language":  "hi",
+                           "scenario":  "lookup",
+                           "switch_pattern":  [
+
+                                              ],
+                           "reference_segments":  [
+
+                                                  ],
+                           "reference":  "",
+                           "expected":  {
+
+                                        }
+                       },
+                       {
+                           "id":  "hi_mr_001",
+                           "file":  "hi_mr_001.wav",
+                           "language":  "hi",
+                           "scenario":  "lookup",
+                           "switch_pattern":  [
+
+                                              ],
+                           "reference_segments":  [
+
+                                                  ],
+                           "reference":  "",
+                           "expected":  {
+
+                                        }
+                       },
+                       {
+                           "id":  "hi_mr_002",
+                           "file":  "hi_mr_002.wav",
+                           "language":  "hi",
+                           "scenario":  "lookup",
+                           "switch_pattern":  [
+
+                                              ],
+                           "reference_segments":  [
+
+                                                  ],
+                           "reference":  "",
+                           "expected":  {
+
+                                        }
+                       },
+                       {
+                           "id":  "hi_mr_003",
+                           "file":  "hi_mr_003.wav",
+                           "language":  "hi",
+                           "scenario":  "lookup",
+                           "switch_pattern":  [
+
+                                              ],
+                           "reference_segments":  [
+
+                                                  ],
+                           "reference":  "",
+                           "expected":  {
+
+                                        }
+                       },
+                       {
+                           "id":  "mr_001",
+                           "file":  "mr_001.wav",
+                           "language":  "hi",
+                           "scenario":  "lookup",
+                           "switch_pattern":  [
+
+                                              ],
+                           "reference_segments":  [
+
+                                                  ],
+                           "reference":  "",
+                           "expected":  {
+
+                                        }
+                       },
+                       {
+                           "id":  "mr_en_001",
+                           "file":  "mr_en_001.wav",
+                           "language":  "hi",
+                           "scenario":  "lookup",
+                           "switch_pattern":  [
+
+                                              ],
+                           "reference_segments":  [
+
+                                                  ],
+                           "reference":  "",
+                           "expected":  {
+
+                                        }
+                       },
+                       {
+                           "id":  "mr_hi_001",
+                           "file":  "mr_hi_001.wav",
+                           "language":  "hi",
+                           "scenario":  "lookup",
+                           "switch_pattern":  [
+
+                                              ],
+                           "reference_segments":  [
+
+                                                  ],
+                           "reference":  "",
+                           "expected":  {
+
+                                        }
+                       },
+                       {
+                           "id":  "mr_hi_002",
+                           "file":  "mr_hi_002.wav",
+                           "language":  "hi",
+                           "scenario":  "lookup",
+                           "switch_pattern":  [
+
+                                              ],
+                           "reference_segments":  [
+
+                                                  ],
+                           "reference":  "",
+                           "expected":  {
+
+                                        }
+                       }
+                   ]
+}

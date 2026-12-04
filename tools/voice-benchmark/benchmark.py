@@ -175,13 +175,17 @@ def percentile(values: list[float], p: float) -> float | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--adapter", choices=["indicconformer", "whisper_cpp"], required=True)
+    parser.add_argument("--adapter", choices=["indicconformer", "whisper_cpp", "sherpa_whisper"], required=True)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--threads", type=int, choices=[1, 2, 4], default=2)
     parser.add_argument("--max-seconds", type=float, default=10.0)
     parser.add_argument(
         "--whisper-model", type=Path,
         help="Optional GGML model path; defaults to .models/whisper.cpp/ggml-small-q5_1.bin.",
+    )
+    parser.add_argument(
+        "--sherpa-whisper-dir", type=Path,
+        help="Optional Sherpa ONNX Whisper directory; defaults to .models/sherpa-onnx-whisper.",
     )
     parser.add_argument(
         "--db-path", type=Path,
@@ -200,18 +204,26 @@ def main() -> int:
     audio_root = (manifest_path.parent / manifest.get("audio_root", "audio")).resolve()
     if args.adapter == "indicconformer":
         model_root = ROOT / ".models" / "indicconformer"
+        module_name = "adapters.indicconformer"
+        class_name = "IndicConformer"
+    elif args.adapter == "sherpa_whisper":
+        model_root = (args.sherpa_whisper_dir or (ROOT / ".models" / "sherpa-onnx-whisper")).resolve()
+        module_name = "adapters.sherpa_whisper"
+        class_name = "SherpaWhisper"
     else:
         model_root = ROOT / ".models" / "whisper.cpp"
-    module_name = "adapters.indicconformer" if args.adapter == "indicconformer" else "adapters.whisper_cpp"
-    class_name = "IndicConformer" if args.adapter == "indicconformer" else "WhisperCpp"
+        module_name = "adapters.whisper_cpp"
+        class_name = "WhisperCpp"
     adapter_class = getattr(importlib.import_module(module_name), class_name)
 
-    whisper_model = args.whisper_model or (model_root / "ggml-small-q5_1.bin")
+    whisper_model = args.whisper_model or (ROOT / ".models" / "whisper.cpp" / "ggml-small-q5_1.bin")
     if args.adapter == "whisper_cpp" and not whisper_model.is_file():
         raise SystemExit(
             f"Whisper model not found: {whisper_model}. "
             "Download it with download_models.py --candidate whisper."
         )
+    if args.adapter == "sherpa_whisper" and not model_root.is_dir():
+        raise SystemExit(f"Sherpa Whisper model directory not found: {model_root}.")
 
     db_metrics_before = database_footprint(args.db_path.resolve() if args.db_path else None)
     baseline_system = psutil.virtual_memory()
@@ -265,6 +277,10 @@ def main() -> int:
                     started = time.perf_counter()
                     if args.adapter == "indicconformer":
                         recognizers[cache_key] = adapter_class(model_root, language, args.threads)
+                    elif args.adapter == "sherpa_whisper":
+                        recognizers[cache_key] = adapter_class(
+                            model_root, language="auto", threads=args.threads,
+                        )
                     else:
                         recognizers[cache_key] = adapter_class(
                             model_root, language="auto", threads=args.threads,

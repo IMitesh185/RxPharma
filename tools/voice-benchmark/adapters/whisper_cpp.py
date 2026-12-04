@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 import soundfile as sf
-import pywhispercpp
+from pywhispercpp.model import Model
 
 
 class WhisperCpp:
@@ -30,7 +30,7 @@ class WhisperCpp:
             raise FileNotFoundError(f"Whisper model not found: {self.model_path}")
         self.threads = threads
         self.language = language or "auto"
-        self.model = pywhispercpp.Model(
+        self.model = Model(
             str(self.model_path),
             n_threads=threads,
             language=self.language,
