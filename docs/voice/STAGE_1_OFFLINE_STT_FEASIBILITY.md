@@ -1,97 +1,110 @@
-# Voice STT Stage 1 — Offline ASR Feasibility
+# RxPharma Voice STT — Stage 1 Feasibility and Benchmark Decision
 
-**Active benchmark branch:** `feature/voice-whisper-comparator`  
-**Status:** Isolated benchmark only; no production integration  
-**Scope:** Compare AI4Bharat IndicConformer with whisper.cpp on identical Hindi, Marathi and intra-utterance Hindi-Marathi code-switching pharmacy speech.
+**Branch:** `feature/voice-stt-python-whisper-no-cmake`  
+**Status:** Isolated benchmark; no production integration  
+**Deployment target:** Windows x64, Intel i3-class CPU, 4 GB RAM  
+**Product workflow:** pharmacist-controlled, press-and-hold voice entry
 
-## 1. Decision being investigated
+## 1. Product workflow boundary
 
-The product's proposed minimum hardware profile is now **8 GB total physical RAM**, with 16 GB recommended. This is a target to validate, not a claim that either model already passes. The developer's laptop is not the target PC.
+The pharmacist has already understood the customer's request and verbalizes the order while holding the microphone key/button. On release, RxPharma transcribes that single pharmacist utterance and prepares a draft for review.
 
-The benchmark must answer whether a fully offline CPU inference path can accurately transcribe natural counter speech while RxPharma is open, with acceptable latency and sufficient system memory headroom.
+V1 does not need to understand the customer's live conversation. It does not require speaker diarization, speaker identification, turn-taking, conversational LLM reasoning or continuous listening.
 
-## 2. Repository constraints
+The intended pipeline is:
 
-- Backend remains Python 3.12+ / FastAPI.
-- Do not change production requirements, database schema, billing, current voice flow or Electron packaging.
-- Benchmark dependencies, model downloads, audio and result files remain isolated under `tools/voice-benchmark`.
-- Do not commit model weights, binaries, recordings, database files, machine identifiers or benchmark output.
-- Benchmark DB metrics are read-only file-size snapshots; no DB is opened or modified.
+1. Press-and-hold Space or microphone button; record locally.
+2. Release to finalize the audio clip.
+3. Run offline STT.
+4. Parse the pharmacist's utterance with deterministic pharmacy-aware rules.
+5. Resolve medicine/strength against the local medicine master.
+6. Resolve an optional batch only within the selected medicine's available batches.
+7. Flag uncertainty; never silently guess critical fields.
+8. Prepare a draft POS cart.
+9. Require pharmacist review and explicit confirmation.
 
-## 3. Candidates
+Voice is an input adapter. Future WhatsApp/email order text can feed the same order-resolution engine without STT.
 
-### A. AI4Bharat IndicConformer — existing baseline
+## 2. STT selection status
 
-- Community Sherpa-ONNX export: [parismitaglobalsolutions/indicconformer-sherpa-onnx](https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx)
-- Hindi and Marathi INT8 CTC exports, with shared tokens.
-- Runtime: Sherpa-ONNX Python API.
-- Existing adapter routes one language model (`hi` or `mr`) per utterance. It is not a multilingual code-switch decoder.
-- Verify upstream and community-export licenses and attribution before commercial redistribution.
+Do not select the production engine from the current two-sample measurements.
 
-### B. Whisper — new comparator
+| Candidate | Status | Why it remains in the comparison |
+|---|---|---|
+| IndicConformer INT8 + Sherpa-ONNX | Primary lightweight candidate | Small runtime footprint and fast preliminary inference; Marathi accuracy needs improvement/validation |
+| Whisper Base Q5_1 via pywhispercpp | Comparator | Test smaller Whisper model for speed/RAM/accuracy trade-off |
+| Whisper Small Q5_1 via pywhispercpp | Comparator | Test whether larger model improves critical pharmacy field recognition enough to justify resources |
 
-- Runtime: [whisper.cpp](https://github.com/ggml-org/whisper.cpp), CPU CLI.
-- Initial models: multilingual `small Q5_1`; optional `base Q5_1` to measure the resource/accuracy trade-off.
-- Language mode: automatic detection (`auto`).
-- CLI process is invoked per utterance in this first feasibility adapter. Its measured latency includes process startup, model loading and decode; do not compare this directly with IndicConformer's warm in-process latency.
-- Verify model and runtime licensing/attribution before any redistribution.
+### Important implementation correction
 
-The benchmark compares actual local runs on the same WAV corpus. Published WER or timing from unrelated hardware is not an apples-to-apples result.
+The previously reported Whisper.cpp measurements were run through the **`pywhispercpp` Python binding**, not a CMake-built `whisper-cli.exe`. Do not label those measurements as a CMake build.
 
-## 4. Hardware profile
+For this benchmark iteration:
+- Continue using the Python binding.
+- Do not install CMake or Visual Studio Build Tools.
+- If the Python package cannot install/load in the isolated venv, capture the exact failure and reassess. Do not add a large native toolchain without evidence it is necessary.
+- A CMake-built CLI is a separate optional experiment only if full-corpus results show a meaningful reason to compare deployment/performance paths.
 
-- Proposed minimum: Intel Core i3-class Windows x64 PC with 8 GB physical RAM.
-- Recommended: 16 GB RAM.
-- CPU-only; no GPU/NPU requirement.
-- One active utterance/inference at a time.
-- Measure with RxPharma open; record total system RAM, process-tree peak, available-memory headroom, CPU, latency and paging/swap.
-- A 4 GB system is not the target for the proposed LLM-first experience and is not a release gate for this stage.
+ONNX Runtime is an inference runtime, not a Whisper model size. Whisper Base/Small are model sizes. The model and decoding configuration drive recognition behavior; runtime/build choices affect compatibility and performance.
 
-## 5. Code-switching corpus
+## 3. Preliminary evidence (not a decision)
 
-WAV format: mono, signed 16-bit PCM, 16 kHz, <=10 seconds. Record synthetic or explicitly consented speakers only; exclude identifying/patient data.
+Earlier tests covered only two audio samples per candidate on the developer machine:
 
-The corpus must include:
-- Hindi-only and Marathi-only controls.
-- Hindi-to-Marathi and Marathi-to-Hindi switches inside a sentence.
-- Hindi/Marathi mixed with English medicine brands, molecules, strengths and units.
-- Mid-sentence language changes, fillers, pauses, restarts and corrections.
-- Aaji vs Azee phonetic trap.
-- Symptom-only statements, explicit orders, ambiguous strength and multi-item orders.
+| Engine | Hindi WER | Marathi WER | Reported inference |
+|---|---:|---:|---:|
+| Sherpa-ONNX / IndicConformer | 0.412 | 0.647 | ~0.61 sec average |
+| Whisper.cpp via pywhispercpp | 0.471 | 0.588 | ~16.37 sec average |
 
-Use the same recordings and exact reference transcripts for every candidate. For IndicConformer, set the manifest route to the dominant language (`hi` or `mr`) and retain the full mixed-language reference. This limitation must be visible in the results.
+These values are provisional. Only two utterances were available, and Whisper's two inference times differed substantially. Do not treat the averages as stable latency estimates or infer target-PC performance from them.
 
-## 6. Metrics
+Six manifest audio files were missing in the earlier run. Complete all eight recordings before comparing candidates. Preserve the same audio and references across model runs.
 
-Per utterance:
-- Reference and hypothesis transcript.
-- WER and CER (text similarity only).
-- Warm/cold or end-to-end latency, audio duration and RTF.
-- Status, error, and manual critical-field review.
+## 4. Benchmark implementation
 
-Resource and storage:
-- Python + child-process peak RSS/USS, including whisper-cli child process.
-- Total physical RAM, minimum sampled available RAM, system memory pressure and swap use.
-- Process-tree CPU utilization.
-- Model/runtime files' disk footprint.
-- Audio corpus and benchmark-results storage.
-- Optional SQLite DB, WAL and SHM file sizes, measured by read-only file stat.
-- Hardware/OS/CPU metadata.
+The isolated harness supports:
+- IndicConformer through Sherpa-ONNX.
+- Whisper Base/Small through pywhispercpp.
+- WER and CER.
+- Per-utterance inference time and RTF.
+- Adapter initialization time and warm p50/p95 latency.
+- Process-tree RSS/USS, system available RAM, memory pressure and swap.
+- CPU utilization and model/runtime disk footprint.
+- Optional RxPharma process-tree monitoring.
+- Optional read-only SQLite DB/WAL/SHM file-size snapshots.
 
-The monitor samples process/system values periodically and may miss very short peaks. Final release-gate measurement must be repeated on the target PC with RxPharma open.
+All benchmark dependencies remain in `tools/voice-benchmark/requirements.txt`. They must not be added to production backend requirements. Model files, audio and result files remain local/ignored and are not committed.
 
-## 7. Acceptance criteria
+## 5. Accuracy evaluation must be pharmacy-aware
 
-- No silent medicine/strength/quantity corruption.
-- Aaji/symptom-only utterance must never be treated as a purchase request; no POS item may be created from it.
-- Code-switch segments must be manually reviewed, not hidden by aggregate WER.
-- Warm/CLI end-to-end latency and CPU must be acceptable for counter use.
-- Sufficient available RAM remains while RxPharma is open; no sustained paging-induced stalls.
-- Offline inference works after artifacts are installed.
-- Windows x64 runtime and commercial redistribution rights are verified.
+WER/CER are useful diagnostics but do not decide the engine.
 
-## 8. Run instructions
+Manually review:
+- Medicine brand/generic identity.
+- Strength, including decimal strengths.
+- Quantity and packaging unit.
+- Hindi/Marathi/English code-switch segments.
+- Similar-sounding medicine/non-medicine phrases (Aaji vs Azee).
+- Symptom-only utterances and false POS item insertion.
+- Batch identifiers if included in the next corpus revision.
 
-See [tools/voice-benchmark/README.md](../../tools/voice-benchmark/README.md) for environment setup, model download, whisper.cpp build, corpus preparation, commands and output field definitions.
+The parser must not use simplistic number-size heuristics to decide strength versus quantity. Resolve against the medicine master, grammar and unit cues. Ambiguous fields remain unresolved for pharmacist review.
 
-No candidate is selected for production by this stage. No production integration or packaging change is authorized by a benchmark pass alone.
+## 6. Target-machine release gate
+
+Run on an actual i3-class, 4 GB Windows machine with RxPharma open. Measure:
+- STT cold start and warm latency.
+- Time from audio release to usable transcript/draft.
+- Peak benchmark process-tree and combined application RSS.
+- Minimum system available RAM and system memory pressure.
+- CPU utilization and paging/swap.
+- Model/runtime install footprint.
+- Offline operation after installation.
+
+A developer laptop result is not a substitute for this test. The initial 1–2 second post-release draft target is a hypothesis to measure, not a guaranteed SLA.
+
+## 7. Decision
+
+**For now, proceed with Sherpa-ONNX as the lightweight development candidate and keep Whisper Base/Small as comparators. Do not install CMake/Visual Studio Build Tools. Do not integrate either engine into production until the complete corpus and i3/4 GB release gate are measured.**
+
+See [the benchmark README](../../tools/voice-benchmark/README.md) for exact setup and run commands.
