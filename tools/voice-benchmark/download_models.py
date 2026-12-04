@@ -80,7 +80,7 @@ def download_whisper(model_size: str) -> None:
             filename: {"bytes": local.stat().st_size, "sha256": sha256(local)}
         },
         "license_review": "Pending: verify upstream model and repository terms before commercial redistribution.",
-        "note": "The whisper.cpp executable is built or obtained separately; see README.",
+        "note": "Inference uses the isolated pywhispercpp Python binding; no separate whisper-cli executable or CMake build is used.",
     }
     (MODEL_ROOT / "whisper-model-lock.json").write_text(
         json.dumps(lock, ensure_ascii=False, indent=2), encoding="utf-8"
