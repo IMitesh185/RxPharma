@@ -179,8 +179,10 @@ def main() -> int:
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--threads", type=int, choices=[1, 2, 4], default=2)
     parser.add_argument("--max-seconds", type=float, default=10.0)
-    parser.add_argument("--whisper-cli", type=Path)
-    parser.add_argument("--whisper-model", type=Path)
+    parser.add_argument(
+        "--whisper-model", type=Path,
+        help="Optional GGML model path; defaults to .models/whisper.cpp/ggml-small-q5_1.bin.",
+    )
     parser.add_argument(
         "--db-path", type=Path,
         help="Optional existing RxPharma SQLite DB path; only DB/WAL/SHM file sizes are read.",
@@ -204,10 +206,12 @@ def main() -> int:
     class_name = "IndicConformer" if args.adapter == "indicconformer" else "WhisperCpp"
     adapter_class = getattr(importlib.import_module(module_name), class_name)
 
-    whisper_cli = args.whisper_cli
     whisper_model = args.whisper_model or (model_root / "ggml-small-q5_1.bin")
-    if args.adapter == "whisper_cpp" and whisper_cli is None:
-        raise SystemExit("Whisper requires --whisper-cli <path-to-whisper-cli.exe>")
+    if args.adapter == "whisper_cpp" and not whisper_model.is_file():
+        raise SystemExit(
+            f"Whisper model not found: {whisper_model}. "
+            "Download it with download_models.py --candidate whisper."
+        )
 
     db_metrics_before = database_footprint(args.db_path.resolve() if args.db_path else None)
     baseline_system = psutil.virtual_memory()
@@ -221,7 +225,6 @@ def main() -> int:
     if args.adapter == "whisper_cpp":
         if whisper_model.is_file() and model_root.resolve() not in whisper_model.resolve().parents:
             model_file_bytes += whisper_model.stat().st_size
-        model_file_bytes += whisper_cli.stat().st_size if whisper_cli and whisper_cli.is_file() else 0
 
     try:
         for item in manifest.get("utterances", []):
@@ -264,8 +267,8 @@ def main() -> int:
                         recognizers[cache_key] = adapter_class(model_root, language, args.threads)
                     else:
                         recognizers[cache_key] = adapter_class(
-                            model_root, language, args.threads,
-                            cli_path=whisper_cli, model_path=whisper_model,
+                            model_root, language="auto", threads=args.threads,
+                            model_path=whisper_model,
                         )
                     adapter_init_seconds[cache_key] = time.perf_counter() - started
                 samples, sample_rate = read_wav(audio_root / item["file"], args.max_seconds)
